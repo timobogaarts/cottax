@@ -23,7 +23,7 @@ from cottax.core import (
     Condition, ConditionalNode, Delete, Executable,
     Graph, NodeDefinition, violations,
 )
-from cottax.core.conditional import Driver, DriverContract
+from cottax.core.conditional import Driver, DriverFamily
 from cottax.core.frozen import OrderedMap, answers
 from cottax.core.maths.definition import ReadsOwn
 from cottax.core.plan.edit import NameTaken
@@ -87,10 +87,10 @@ class UnjoinedReading(ModelReading):
     def combines_as(self, condition):       return None
 
 
-class Anything(DriverContract):
-    '''A contract answering any condition, taking and reporting nothing.'''
+class Anything(DriverFamily):
+    '''A family answering any condition, taking and offering nothing.'''
     accepts = staticmethod(lambda condition: True)
-    takes   = ()
+    requires = ()
 
 
 class Note:
@@ -155,7 +155,7 @@ def test_a_fold_joins_conditions_and_neither_what_they_carry_nor_what_drives_the
     noted = G({a: dataclasses.replace(states(['y'], ['u']), attributes=OrderedMap({Note: 'n'})),
                b: states(['z'], ['v'])})
     assert [type(v) for v in refusals(Combine(a, (a, b), States), noted)] == [CarriesAttributes]
-    driven = G({a: dataclasses.replace(states(['y'], ['u']), driver=Driver(Anything())),
+    driven = G({a: dataclasses.replace(states(['y'], ['u']), driver=Driver(Anything)),
                 b: states(['z'], ['v'])})
     assert list(refusals(Combine(a, (a, b), States), driven)) == [FoldsDriven((a,))]
 

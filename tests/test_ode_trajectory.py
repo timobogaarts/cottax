@@ -34,18 +34,16 @@ from cottax.consumers.architectures.refusals import NotCombinable
 from cottax.consumers.declaration import declare
 from cottax.consumers.execution import Runnable, Drive, run
 from cottax.consumers.execution.interface import DriverImplementation
-from cottax.consumers.execution.refusals import NoneImplements, ReportUnavailable
+from cottax.consumers.execution.refusals import NoneImplements, NotSupported
 from cottax.consumers.json import read_json, write_json
 from cottax.consumers.visualization import render_html, render_matrix_svg, render_xdsm_svg, to_dot
 from cottax.consumers.visualization.xdsm import xdsm_struct
 from cottax.pytree.consumers.surface import node_of as node
 from cottax.pytree.path import NodePath, VarPath
 from cottax.relational.consumers.architectures import FixedPointClosing
-from cottax.relational.contracts import CONTRACTS as RELATIONAL_CONTRACTS, RootFinder
+from cottax.relational.contracts import RootFinding
 from cottax.ode import Dt, OdeCondition
-from cottax.ode.contracts import (
-    CONTRACTS as ODE_CONTRACTS, Integration, Integrator, Times, Trajectory,
-)
+from cottax.ode.contracts import Integration, Times, Trajectory
 from cottax.ode.consumers.declaration import NotAState, Rate, RecordUnpaired
 from cottax.ode.consumers.visualization import INTEGRATE
 from cottax.consumers.execution import GraphWithValues
@@ -62,7 +60,7 @@ def x64():
 s = cx.flat
 '''The shipped surface over a plain dict, relational's and the ODE's parts among its own.'''
 
-RECORDING = Integration()
+RECORDING = Integration
 
 
 def diffrax_run(**settings):
@@ -72,8 +70,8 @@ def diffrax_run(**settings):
     return Diffrax(**{'rtol': 1e-10, 'atol': 1e-10, **settings})
 
 
-def drive(*implementations, contracts=ODE_CONTRACTS, asks=()) -> Drive:
-    return Drive(implementations, (*RELATIONAL_CONTRACTS, *contracts), s.role_places, asks)
+def drive(*implementations, optional=()) -> Drive:
+    return Drive(implementations, s.role_places, optional)
 
 
 def problem(at: str) -> NodePath:
@@ -132,10 +130,10 @@ def test_a_history_declares_the_ode_driven_its_initial_values_and_span_on_the_co
     ode = g[problem('oscillator')]
     undriven = declare(s.rate(oscillator.fn, 'x', 'v', initial={'x': 'x0', 'v': 'v0'},
                               span='span')).graph[problem('oscillator')]
-    assert ode.driver.contract == RECORDING and ode.condition == undriven.condition
+    assert ode.driver.family is RECORDING and ode.condition == undriven.condition
     assert ode.condition.reads_outside == (s.place('x0'), s.place('v0'), s.place('span'))
-    assert (RECORDING.options, RECORDING.roles_for((Trajectory,))) == (
-        (Trajectory,), ((Times,), (Trajectory,)))
+    assert (RECORDING.optional, RECORDING.roles_for((Trajectory,))) == (
+        (Trajectory, Times), (Trajectory, Times))
     assert ode.driver.data == OrderedMap({Times: (s.place('times'),)})
     assert ode.driver.reports == OrderedMap({Trajectory: (s.place('xs'), s.place(cx.trajectory('v')))})
     assert declare(s.rate(bare.fn, 'x', span='span')).graph[problem('bare')] == ConditionalNode(
@@ -314,9 +312,9 @@ def test_6_the_trajectory_asked_of_drive_or_assigned_by_hand():
     ts = jnp.linspace(0.0, 2.0, 201)
     inputs = OrderedMap({s.place('k'): 0.5, s.place(cx.initial('x')): 1.0,
                          s.place(cx.span('x')): (0.0, 2.0), per_condition(cx.times, 'bare'): ts})
-    by_drive = driven(bare, area_of_bare, implementation=diffrax_run(), asks=(Trajectory,))
+    by_drive = driven(bare, area_of_bare, implementation=diffrax_run(), optional=(Trajectory,))
     at, g = problem('bare'), declare(bare, area_of_bare).graph
-    by_hand = (Plan(g) + s.assign(at, RECORDING, asks=(Trajectory,))
+    by_hand = (Plan(g) + s.assign(at, RECORDING, optional=(Trajectory,))
                + Implement(OrderedMap({at: diffrax_run()}))).graph
     Runnable.prove(by_hand)
     assert by_drive == by_hand
@@ -369,10 +367,9 @@ def test_7_jitted_once_across_new_rates_and_new_times_of_one_length():
 # ================================================================ 8. refusals
 
 @choice(DriverImplementation)
-class EndOnly(DriverImplementation[Integrator]):
+class EndOnly(DriverImplementation):
     '''Forward Euler to the end alone: it reports no history.'''
-    needs    = frozenset()
-    provides = frozenset()
+    family   = Integration
     steps    : int
 
     def __call__(self, posed, context, data):
@@ -385,10 +382,9 @@ class EndOnly(DriverImplementation[Integrator]):
 
 
 @choice(DriverImplementation)
-class Bisection(DriverImplementation[RootFinder]):
-    '''Implements a root finder, and so no integrator.'''
-    needs    = frozenset()
-    provides = frozenset()
+class Bisection(DriverImplementation):
+    '''Serves root finding, and so no integration.'''
+    family = RootFinding
 
     def __call__(self, posed, context, data):
         raise NotImplementedError
@@ -396,31 +392,31 @@ class Bisection(DriverImplementation[RootFinder]):
 
 def test_8_an_implementation_without_the_report_is_refused_by_drive_and_by_the_proof():
     '''`Drive` asks before the graph is touched; implemented by hand, the proof refuses it.'''
-    with pytest.raises(TypeError, match='EndOnly cannot produce'):
-        Plan(declare(decay).graph) + Drive((EndOnly(10),), (), s.role_places)
+    with pytest.raises(TypeError, match='EndOnly does not support'):
+        Plan(declare(decay).graph) + Drive((EndOnly(10),), s.role_places)
     g = (Plan(declare(decay).graph) + Implement(OrderedMap({problem('decay'): EndOnly(10)}))).graph
-    assert [type(v) for v in Runnable.check(g)] == [ReportUnavailable]
+    assert [type(v) for v in Runnable.check(g)] == [NotSupported]
     Runnable.prove((Plan(declare(bare).graph)
-           + Drive((EndOnly(10),), ODE_CONTRACTS, s.role_places)).graph)
+           + Drive((EndOnly(10),), s.role_places)).graph)
 
 
-def test_8_drive_on_a_contracted_problem_nothing_given_implements_is_refused():
+def test_8_drive_on_a_driven_problem_nothing_given_serves_is_refused():
     refused = NoneImplements(problem('decay'), 'Integration')
     with pytest.raises(ValueError, match=re.escape(refused.message)):
-        Plan(declare(decay).graph) + Drive((Bisection(),), RELATIONAL_CONTRACTS, s.role_places)
+        Plan(declare(decay).graph) + Drive((Bisection(),), s.role_places)
 
 
 def test_8_drive_leaves_a_problem_already_implemented_alone():
-    once = (Plan(declare(bare).graph) + Drive((EndOnly(10),), ODE_CONTRACTS, s.role_places)).graph
-    assert (Plan(once) + Drive((EndOnly(20),), ODE_CONTRACTS, s.role_places)).graph == once
+    once = (Plan(declare(bare).graph) + Drive((EndOnly(10),), s.role_places)).graph
+    assert (Plan(once) + Drive((EndOnly(20),), s.role_places)).graph == once
 
 
 def test_8_an_ask_no_problem_offers_is_refused():
-    '''Asked for, and no problem driven here offers it: it would be placed nowhere.'''
-    from cottax.consumers.execution.refusals import NotOfferedAnywhere
+    '''Asked for, and no problem driven here lists it optional: it would be placed nowhere.'''
+    from cottax.consumers.execution.refusals import NotOptionalAnywhere
     from graphs import refusals
-    op = Drive((diffrax_run(),), ODE_CONTRACTS, s.role_places, (cx.Scales,))
-    assert [type(v) for v in refusals(op, declare(bare).graph)] == [NotOfferedAnywhere]
+    op = Drive((diffrax_run(),), s.role_places, (cx.Scales,))
+    assert [type(v) for v in refusals(op, declare(bare).graph)] == [NotOptionalAnywhere]
 
 
 # ================================================================ 9. two recording ODEs joined
@@ -436,19 +432,19 @@ def velocity(x, w):
 
 
 def test_9_two_odes_recording_alike_join_as_one_driven_problem():
-    '''Each declared driven by the same contract over one span and one set of times: their
-    join, driven by that contract, is one integration recording both. A fold is of
+    '''Each declared driven by the same family over one span and one set of times: their
+    join, driven by that family, is one integration recording both. A fold is of
     conditions, so the drivers come off first and the fold is driven after: at the one
     times both take, recording each state where it was recorded.'''
     from cottax.core.conditional import Undrive
     at, other = problem('position'), problem('velocity')
     declared = declare(position, velocity).graph
     one, two = declared[at].driver, declared[other].driver
-    assert one.contract == two.contract and one.data == two.data
+    assert one.family is two.family and one.data == two.data
     g = (Plan(declared) + Undrive(at) + Undrive(other)
          + Combine(at, (at, other), OdeCondition)
-         + Assign(at, one.contract, one.data,
-                  OrderedMap({role: one.reports[role] + two.reports[role] for role in one.reports}))).graph
+         + Assign(at, one.family, OrderedMap({**one.data, **{
+                  role: one.reports[role] + two.reports[role] for role in one.reports}}))).graph
     assert g[at].driver.data == OrderedMap({Times: (s.place('times'),)})
     assert g[at].driver.reports == OrderedMap({Trajectory: (s.place('xs'), s.place('vs'))})
     ts = jnp.linspace(0.0, 1.5, 7)
@@ -489,8 +485,8 @@ def test_11_the_declared_driven_ode_is_written_to_json_and_read_back():
     g = declare(decay, area).graph
     data = write_json(g)
     written = data['nodes'][1]['definition']
-    print(f'\n[9] contract written {written["contract"]}')
-    assert written['kind'] == 'driven' and [r['role'] for r in written['reports']] == ['Trajectory']
+    print(f'\n[9] family written {written["family"]}')
+    assert written['kind'] == 'driven' and [r['role'] for r in written['places']] == ['Trajectory', 'Times']
     assert read_json(data) == g
 
 

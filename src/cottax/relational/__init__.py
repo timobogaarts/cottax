@@ -12,8 +12,7 @@ rewrites      programme      classification   (rewrites: Determine / Undetermine
                               \/               programme: Programme, a condition read as a
                              contracts         nonlinear programme, places only;
                                                classification: the shapes, as predicates;
-                                               contracts: the shipped driver contracts
-                                               and their defaults, CONTRACTS)
+                                               contracts: the shipped driver families)
 
 Imported by name, not here: `contracts`, and what the language tells each consumer
 (`consumers/`), its closing among them (`consumers/architectures`).

@@ -9,13 +9,12 @@ from ...core import (
     ConditionalNode, FunctionalNode,  Label, Graph, NodeDefinition,
     Place, per_node_check, Rules, Run, Schedule, Violation, is_driven)
 from ...core.frozen import OrderedMap, checked
-from ...core.conditional import DriverContract, Role
+from ...core.conditional import DriverFamily, Role
 from ...core.realisation import Realised, implementation_of, is_implemented
 from .interface import DriverImplementation
 from .interface_types import ConditionMap, ConditionValues, Context, Posed, Unknowns
 from .refusals import (
-    DataMissing, DataUnused, ImplementsAnother, NotADriverImplementation, NotCallable,
-    ReportUnavailable, ReturnedUnlike,
+    ImplementsAnother, NotADriverImplementation, NotCallable, NotSupported, ReturnedUnlike,
 )
 from .valued import GraphWithValues
 
@@ -24,7 +23,7 @@ from .valued import GraphWithValues
 
 # ============================================================================ what can run
 # Realised Graph that can be called (all implementations are callable for functional nodes
-# and an implemented DriverContract for conditional nodes)
+# and a backend serving its driver for conditional nodes)
 
 @per_node_check
 def check_function_callable[N: Label, V: Place](name: N, node: NodeDefinition[V]
@@ -40,50 +39,28 @@ def check_function_callable[N: Label, V: Place](name: N, node: NodeDefinition[V]
 @per_node_check
 def check_implements_its_driver[N: Label, V: Place](name: N, node: NodeDefinition[V]
                                                     ) -> Iterator[Violation]:
-    '''
-    Check:
-    - is the implementation a `DriverImplementation`
-    - is the node implementing the driver contract?
-    - Is the implementation capable of taking and reporting what the driver is given and
-    asked for? Data the contract requires an implementation may leave unread (a solver
-    starting itself); optional data was asked for, so one it does not use is refused.
-    '''
+    '''The implementation is a backend, of the driver's family, supporting the optional roles it uses.'''
     if is_driven(node) and is_implemented(node):
         implementation, driver = implementation_of(node), node.driver
-        contract = driver.contract
         if not isinstance(implementation, DriverImplementation):
             yield NotADriverImplementation(name, implementation)
-        elif not isinstance(contract, implementation.implements):
-            yield ImplementsAnother(name, type(contract).__name__,
-                                    implementation.implements.__name__)
         else:
-            yield from serves(name, implementation, contract, tuple(driver.data), tuple(driver.reports))
+            yield from serves(name, implementation, driver.family, driver.optional_chosen)
 
 
-def serves[N: Label](name: N, implementation: DriverImplementation, contract: DriverContract,
-                     data: tuple[type[Role], ...], reports: tuple[type[Role], ...]
-                     ) -> Iterator[Violation]:
-    '''Whether `implementation` can run a driver of `contract` holding `data` and asked for
-    `reports`: it is given what it needs, uses each datum beyond what the contract requires
-    for those reports, and can make each report. Asked of a driven node, and by `Drive` of the
-    driver it is about to place.'''
-    kind = type(implementation).__name__
-    if missing := tuple(r for r in implementation.needs if r not in data):
-        yield DataMissing(name, kind, _names(missing))
-    required, _ = contract.roles_for(reports)
-    if unused := tuple(r for r in data if r not in required
-                       and r not in implementation.needs | implementation.uses):
-        yield DataUnused(name, kind, _names(unused))
-    if absent := tuple(r for r in reports if r not in implementation.provides):
-        yield ReportUnavailable(name, kind, _names(absent))
-
-
-def _names(roles: tuple[type, ...]) -> tuple[str, ...]:
-    return tuple(role.__name__ for role in roles)
+def serves[N: Label](name: N, implementation: DriverImplementation, family: type[DriverFamily],
+                     optional_chosen: tuple[type[Role], ...]) -> Iterator[Violation]:
+    '''Whether `implementation` can run a driver of `family` using `optional_chosen`: it serves that
+    family, and supports each role asked. What the family takes it is always given. Asked of
+    a driven node, and by `Drive` of the driver it is about to place.'''
+    if implementation.family is not family:
+        yield ImplementsAnother(name, family.__name__, implementation.family.__name__)
+    elif unsupported := tuple(r.__name__ for r in optional_chosen if r not in implementation.supports):
+        yield NotSupported(name, type(implementation).__name__, unsupported)
 
 
 class RunnableNodes(Rules):
-    '''Every function's implementation callable, every driver's implementing its contract.'''
+    '''Every function's implementation callable, every driver's backend serving its family.'''
     rules = (check_function_callable, check_implements_its_driver)
 
 

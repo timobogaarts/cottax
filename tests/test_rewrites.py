@@ -18,7 +18,7 @@ from graphs import refusals
 from cottax.core import Condition, ConditionalNode, FunctionalNode, body, conditions, Dependencies
 from cottax.core.conditional import Assign, driven as with_driver
 from cottax.core import is_driven
-from cottax.core.conditional import DriverContract
+from cottax.core.conditional import DriverFamily
 from cottax.core.conditional import Start
 from cottax.assemblies.jax import absolute
 
@@ -320,7 +320,7 @@ def test_a_fold_refuses_a_node_that_is_not_the_kind_it_declared(two_problems):
 def test_a_fold_refuses_a_driven_problem(two_problems):
     '''Which algorithm should answer the join cannot be read off the two: the driver of the
     one would be discarded or imposed on the other. A fold is of conditions, driven after.'''
-    driven = (Plan(two_problems) + assign(N('ha'), Newton())).graph
+    driven = (Plan(two_problems) + assign(N('ha'), Newton)).graph
     fold = Combine(PROBLEM(N('mda')), (N('ha'), N('hb'),), RelationalCondition)
     assert [type(v).__name__ for v in refusals(fold, driven)] == ['FoldsDriven']   # as data
     with pytest.raises(TypeError, match='carry a driver'):
@@ -400,11 +400,11 @@ def test_a_rewire_works_on_a_statement_that_groups_its_places():
 
 # ---------------------------------------------------------------- assign
 
-class Started(DriverContract):
-    '''A contract taking a start, answering whichever shape its final names. Nothing
+class Started(DriverFamily):
+    '''A family taking a start, answering whichever shape its subclass names. Nothing
     runs: what is under test is what the op writes into the graph.'''
 
-    takes   = (Start,)
+    requires = (Start,)
 
 
 def assigned(plan: Plan, problem, driver) -> Plan:
@@ -422,7 +422,7 @@ def test_assign_derives_one_start_per_unknown(sellar):
     # unknown, named from the unknown -- the copy -- so it never shares the original's
     # start, and an ordinary boundary input like any other read.
     cut = closure(sellar, Y2)
-    g   = assigned(Plan(sellar) + cut, cut.at, Picard()).graph
+    g   = assigned(Plan(sellar) + cut, cut.at, Picard).graph
     node = g[cut.at]
 
     assert is_driven(node) and is_fixed_point(node.condition)
@@ -433,12 +433,12 @@ def test_assign_derives_one_start_per_unknown(sellar):
 def test_assign_derives_nothing_for_a_driver_requiring_nothing(sellar):
     # The other half: what a solve needs supplied follows from its algorithm, so a
     # driver that starts itself leaves the problem's reads alone.
-    class SelfStarting(DriverContract):
+    class SelfStarting(DriverFamily):
         accepts = staticmethod(is_fixed_point)
-        takes   = ()                        # starts itself from zeros
+        requires = ()                        # starts itself from zeros
 
     cut = closure(sellar, Y2)
-    g   = assigned(Plan(sellar) + cut, cut.at, SelfStarting()).graph
+    g   = assigned(Plan(sellar) + cut, cut.at, SelfStarting).graph
     assert g[cut.at].driver.data == OrderedMap()
     assert g[cut.at].reads == g[cut.at].reads_inside
 
@@ -447,11 +447,11 @@ def test_assign_refuses_a_body_and_a_second_time(sellar):
     # A body answers nothing, so there is no condition node to attach an algorithm to; and
     # replacing one algorithm with another silently is not a rewrite -- `Undrive` says it.
     with pytest.raises(TypeError, match='not a condition node'):
-        Plan(sellar) + Assign(N('d2'), Picard(), OrderedMap({Start: (START(Y2),)}))
+        Plan(sellar) + Assign(N('d2'), Picard, OrderedMap({Start: (START(Y2),)}))
     cut  = closure(sellar, Y2)
-    plan = assigned(Plan(sellar) + cut, cut.at, Picard())
+    plan = assigned(Plan(sellar) + cut, cut.at, Picard)
     with pytest.raises(TypeError, match='already carries a'):
-        plan + Assign(cut.at, Picard(), OrderedMap({Start: (START(Y2),)}))
+        plan + Assign(cut.at, Picard, OrderedMap({Start: (START(Y2),)}))
 
 
 def test_assign_refuses_a_driver_that_answers_another_shape(sellar):
@@ -459,7 +459,7 @@ def test_assign_refuses_a_driver_that_answers_another_shape(sellar):
     # checked when the driven node is minted, so a mismatch never reaches a schedule.
     cut = closure(sellar, Y2)
     with pytest.raises(ValueError, match='does not answer'):
-        assigned(Plan(sellar) + cut, cut.at, Newton())
+        assigned(Plan(sellar) + cut, cut.at, Newton)
 
 
 def test_assign_keeps_an_optimise_start_apart_from_its_conditions():
@@ -469,7 +469,7 @@ def test_assign_keeps_an_optimise_start_apart_from_its_conditions():
         N('model'): call([V('x')], [V('f')]),
         N('opt')  : optimise(V('f'), (V('x'),)),
     }))
-    opt = assigned(Plan(g), N('opt'), Descent()).graph[N('opt')]
+    opt = assigned(Plan(g), N('opt'), Descent).graph[N('opt')]
 
     assert is_driven(opt) and is_optimise(opt.condition)
     assert opt.driver.data == OrderedMap({Start: (START(V('x')),)})
@@ -487,7 +487,7 @@ def test_a_rewire_reaches_the_statement_a_driver_wraps():
         N('f'): call([V('u')], [V('r')]),
         N('h'): root_find((V('r'),), (V('u'),)),
     }))
-    driven = assigned(Plan(g), N('h'), Newton())
+    driven = assigned(Plan(g), N('h'), Newton)
     after  = (driven + Cut(V('r'), readers=(N('h'),), copy_of=HAT)).graph[N('h')]
 
     assert [p.spelling for p in after.reads] == ['^copy.r', '^start.u']
@@ -556,11 +556,11 @@ def test_the_ops_read_written():
 # ------------------------------------------- what a node answered by an algorithm says
 
 def driven() -> Plan:
-    '''A root find with a contract on it; nothing runs, what is under test is the
+    '''A root find with a driver on it; nothing runs, what is under test is the
     refusal.'''
     g = graph_of(OrderedMap({N('m'): plain([U], [R]),
                           N('c'): RelationalCondition((Relation(R, None, Eq),), (), (U,), ())}))
-    return Plan(g) + assign(N('c'), RootFinding())
+    return Plan(g) + assign(N('c'), RootFinding)
 
 
 def test_what_a_driven_statement_determines_cannot_be_edited():

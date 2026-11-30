@@ -1,4 +1,4 @@
-'''Offers `Diffrax`, what runs an `Integrator` in jax, chosen per contract in `ImplementDrivers`.'''
+'''Offers `Diffrax`, what runs an `Integration` in jax.'''
 
 from typing import Any
 
@@ -10,11 +10,11 @@ from ...core import Place
 from ...core.frozen import choice
 from ...consumers.execution.interface import DriverImplementation
 from ...consumers.execution.interface_types import ByRole, Context, Posed, Unknowns
-from ..contracts import Integrator, Times, Trajectory
+from ..contracts import Integration, Times, Trajectory
 
 
 @choice(DriverImplementation)
-class Diffrax(DriverImplementation[Integrator]):
+class Diffrax(DriverImplementation):
     '''`diffrax.diffeqsolve` from the condition's initial values over its span, an adaptive
     step from `rtol` and `atol` landing on the condition's kinks (`step_ts`) and jumps
     (`jump_ts`), saving the end, and in the same solve the `Times` where a `Trajectory`
@@ -22,8 +22,8 @@ class Diffrax(DriverImplementation[Integrator]):
     the condition's `time` where it names one, and the context its `args`. `adjoint` is how it differentiates: the default reverse mode only,
     `diffrax.ForwardMode()` forward mode only, `diffrax.DirectAdjoint()` both.'''
 
-    needs    = frozenset()
-    provides = frozenset({Trajectory})
+    family   = Integration
+    supports = (Trajectory, Times)
 
     solver    : diffrax.AbstractSolver   = diffrax.Tsit5()
     rtol      : float                    = 1e-6

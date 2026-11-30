@@ -8,18 +8,15 @@ import dataclasses
 from collections.abc import Iterator
 
 from ..core import Condition, Place, Renaming, Violation, relabelled
-from ..core.frozen import Frozen
+from ..core.frozen import AbstractClassVar, Frozen, Marker
 
 
-class Rel:
-    '''Marker for a relation, asked by identity: a relation holds the class itself. A new
+class Rel(Marker):
+    '''A relation's kind, asked by identity: a relation holds the class itself. A new
     one subclasses `Rel` with a `symbol`.'''
 
-    symbol : str
+    symbol : AbstractClassVar[str]
     '''How a relation writes it.'''
-
-    def __init__(self) -> None:
-        raise TypeError(f'{type(self).__name__} is a marker, not a value')
 
 
 class Eq(Rel):
@@ -66,15 +63,12 @@ class Relation[V: Place](Frozen):
 
 # -------------------- objective
 
-class Sense:
-    '''Marker for which way an objective is driven, asked by identity: an objective holds
-    the class itself.'''
+class Sense(Marker):
+    '''Which way an objective is driven, asked by identity: an objective holds the class
+    itself.'''
 
-    symbol : str
+    symbol : AbstractClassVar[str]
     '''How an objective writes it.'''
-
-    def __init__(self) -> None:
-        raise TypeError(f'{type(self).__name__} is a marker, not a value')
 
 
 class Min(Sense):

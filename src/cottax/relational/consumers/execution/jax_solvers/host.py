@@ -18,7 +18,7 @@ from jax.flatten_util import ravel_pytree
 
 from .....core import Place
 from .....core.conditional import Start
-from .....core.conditional import DriverContract, Role
+from .....core.conditional import Role
 from .....core.frozen import AbstractClassVar
 from .....relational import Scaling
 from .....relational.contracts import Scales
@@ -121,20 +121,21 @@ class HostProblem:
         return groups
 
 
-class HostMinimiser[D: DriverContract](DriverImplementation[D]):
+class HostMinimiser(DriverImplementation):
     '''
     A solver on the host answering a minimisation. An implementation says what it reports, by
     role with its dtype, and solves in `minimise`:
 
-        class Mine(HostMinimiser[ConstrainedMinimiser]):
+        class Mine(HostMinimiser):
+            family   = ConstrainedMinimisation
             reported = {Steps: int}
-            provides = frozenset(reported)
+            supports = (Scales, *reported)
 
             def minimise(self, problem):
                 ...
                 return y, {Steps: steps}
 
-    Only what a contract asks comes back. Under a contract taking `Scales` the solver sees
+    Only what the driver asks comes back. Given `Scales` the solver sees
     everything read in that `Scaling`.
 
     A value of the context that is no array, a Python scalar among them, is compile-time: a model
@@ -145,9 +146,9 @@ class HostMinimiser[D: DriverContract](DriverImplementation[D]):
     one of these: it fails at the trace. A gradient-free one can.
     '''
 
-    needs    = frozenset({Start})
-    uses     = frozenset({Scales})
-    '''A `Scaling`, read when placed: without one the problem is solved as it stands.'''
+    supports = (Scales,)
+    '''A `Scaling`, read when placed: without one the problem is solved as it stands. A final
+    adds the roles of `reported`.'''
     reported : AbstractClassVar[Mapping[type[Role], Any]]
     '''Each role `minimise` returns a value for, and the dtype it comes back in.'''
     asks = frozenset({'values', 'jacobians'})

@@ -3,7 +3,7 @@ A graph driven through `conditional/`, realised through `realisation/` and run b
 `execution`, with the default places the surface's `assign` fills in.
 
 The model is one implicit discipline, exact to
-`u = (k + sqrt(k^2 + 4k)) / 2` with `k = 1 + x` -- and the Newton is a contract taking a
+`u = (k + sqrt(k^2 + 4k)) / 2` with `k = 1 + x` -- and the Newton is a driver family taking a
 start per unknown and a step budget per condition and reporting the steps it took,
 implemented here in plain Python. Its data arrives keyed by role, and its places are the
 ones `Assign` recorded, so a rename moves a start and the Newton never notices.
@@ -28,7 +28,7 @@ from graphs import graph_from_pytree
 import purposes
 from cottax.core.frozen import OrderedMap
 from cottax.pytree.path import NodePath, VarPath
-from cottax.core.conditional import DriverContract, PerCondition, PerUnknown
+from cottax.core.conditional import DriverFamily, PerCondition, PerUnknown, Side
 from cottax.core.realisation import implemented
 from cottax.relational import Eq, Relation, RelationalCondition, is_root_find
 from cottax.consumers.execution import GraphWithValues
@@ -66,29 +66,32 @@ def exact_u(x: float) -> float:
 
 class Start(PerUnknown):
     '''Where each unknown starts.'''
+    side = Side.IN
 
 class Budget(PerCondition):
     '''How many steps the solve may take.'''
+    side = Side.IN
 
 class Steps(PerCondition):
     '''How many it took.'''
+    side = Side.OUT
 
 
-class Newton(DriverContract):
+class Newton(DriverFamily):
     '''A root find from a start, within a step budget, reporting the steps it took: the
-    contract, and nothing that runs.'''
+    family, and nothing that runs.'''
 
     accepts = staticmethod(is_root_find)
-    takes      = (Start, Budget)
-    may_report = (Steps,)
+    requires = (Start, Budget)
+    optional = (Steps,)
 
 
-class ScalarNewton(DriverImplementation[Newton]):
+class ScalarNewton(DriverImplementation):
     '''`Newton` in plain Python: scalar, finite differences, on the one condition held
     against zero.'''
 
-    needs    = frozenset({Start, Budget})
-    provides = frozenset({Steps})
+    family   = Newton
+    supports = (Steps,)
 
     def __call__(self, posed, context, data) -> tuple[Any, ...]:
         (x,), (budget,) = data[Start], data[Budget]
@@ -125,7 +128,7 @@ def run(graph, given) -> OrderedMap:
 def driven(implementation=newton, *after) -> Plan:
     '''The model, `Newton` assigned at its defaults, its steps asked for, and implemented by
     `implementation`.'''
-    plan = Plan(model()) + assign(CLOSE, Newton(), asks=(Steps,))
+    plan = Plan(model()) + assign(CLOSE, Newton, optional=(Steps,))
     for op in (*after, implement({CLOSE: implementation})):
         plan = plan + op
     return plan

@@ -30,8 +30,8 @@ class Condition[V: Place](Frozen):
 
     checks = (check_owns_are_separate, check_reads_outside_owns,
               check_states_something, check_reads_on_one_side)
-    '''A node's place rules, then a condition node's: a condition is well formed in itself,
-    whatever drives it later.'''
+    '''Similar to AbstractConditionalNode'''
+
     @property
     def owns(self) -> tuple[V, ...]:   return self.owns_inside + self.owns_outside
     @property

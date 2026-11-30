@@ -14,7 +14,7 @@ from .....core import Violation, first
 from .....core.conditional import Steps
 from .....core.frozen import choice
 from .....relational import RelationalCondition, programme
-from .....relational.contracts import ConstrainedMinimiser
+from .....relational.contracts import ConstrainedMinimisation, Scales
 from .....consumers.execution.interface import DriverImplementation
 from .....consumers.execution.interface_types import ByRole, Context, Posed, Unknowns
 from .host import HostMinimiser, HostProblem
@@ -63,10 +63,10 @@ def check_method(method: str, condition: RelationalCondition) -> Iterator[Violat
 
 
 @choice(DriverImplementation)
-class ScipyMinimize(HostMinimiser[ConstrainedMinimiser]):
+class ScipyMinimize(HostMinimiser):
     '''`scipy.optimize.minimize` by `method`, one of `METHODS`: the equalities as `eq`, the
     inequalities negated as `ineq`, the box as `bounds`, and a Jacobian only where the method
-    takes one. Under a contract taking `Scales`, scipy sees everything read in that `Scaling`,
+    takes one. Given `Scales`, scipy sees everything read in that `Scaling`,
     its tolerance included. `max_steps` is scipy's `maxiter`, `maxfun` for `TNC`; `Steps` is its
     `nit`, the evaluations for `COBYLA`, which counts none.
 
@@ -74,8 +74,9 @@ class ScipyMinimize(HostMinimiser[ConstrainedMinimiser]):
     interior point: `tol` ends it on a barrier still in force, inside an active inequality or
     bound, by about 4e-4 at `tol=1e-8` on a unit problem and 1.6e-5 at `1e-12`.'''
 
+    family   = ConstrainedMinimisation
     reported = {Steps: int}
-    provides = frozenset(reported)
+    supports = (Scales, *reported)
 
     tol       : float = 1e-8
     max_steps : int   = 200

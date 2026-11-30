@@ -13,10 +13,9 @@ from abc import abstractmethod
 import pytest
 
 from cottax.core import Violation, violations
-from cottax.core.conditional import DriverContract
 from typing import ClassVar
 
-from cottax.core.frozen import AbstractClassVar, AbstractVar, Frozen, OrderedMap, PerLevel, checked
+from cottax.core.frozen import AbstractClassVar, AbstractVar, Frozen, Marker, OrderedMap, PerLevel, checked
 
 
 class Level(Frozen):
@@ -272,8 +271,10 @@ def test_a_subclass_may_not_define_post_init():
 
 # ---------------------------------------------------------------- the tree's own demands
 
-def test_a_driver_without_accepts_cannot_be_built():
-    class Vague(DriverContract): ...
+def test_an_unbound_abstract_class_var_cannot_be_built():
+    class Contract(Frozen):
+        accepts : AbstractClassVar[Any]
+    class Vague(Contract): ...
     with pytest.raises(TypeError, match="'accepts'"):
         Vague()
 
@@ -645,3 +646,46 @@ def test_a_remembered_answer_keyed_by_a_constant_is_asked_once_per_key():
 
     p = Pair(2)
     assert times(p, 3) == times(p, 3) == 6 and times(p, 5) == 10 and asked == [3, 5]
+
+
+# ---------------------------------------------------------------- class checks, markers
+
+class Unnamed(Violation):
+    name : str
+    error    = TypeError
+    template = '{name} names nothing'
+
+
+ASKED: list[str] = []
+
+
+def names_something(cls: type) -> Any:
+    ASKED.append(cls.__name__)
+    return () if cls.name else (Unnamed(cls.__name__),)
+
+
+class Named(Frozen):
+    name : AbstractClassVar[str]
+    class_checks = (names_something,)
+
+
+def test_class_checks_ask_each_concrete_class_when_it_is_made():
+    '''An abstract level is not asked; each concrete class is, its subclasses again.'''
+    class Good(Named):
+        name = 'good'
+    with pytest.raises(TypeError, match='Bad names nothing') as refused:
+        class Bad(Named):
+            name = ''
+    class Below(Good):
+        pass
+    assert refused.value.refused.__name__ == 'Bad' and ASKED == ['Good', 'Bad', 'Below']
+
+
+def test_a_marker_is_named_and_never_built():
+    class Kind(Marker):
+        symbol : AbstractClassVar[str]
+    class Eq(Kind):
+        symbol = '='
+    for k in (Kind, Eq):
+        with pytest.raises(TypeError, match='marker, not a value'):
+            k()

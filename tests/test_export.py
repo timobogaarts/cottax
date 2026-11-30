@@ -46,7 +46,7 @@ def solved():
     '''A realised graph: module-level bodies and a Newton with scalar settings.'''
     graph   = cx.absolute.declare(flat.residual(square, 'u'), flat.function(double, 'w')).graph
     problem = cx.absolute.node(cx.solve(NAME['square']))
-    return (Plan(graph) + cx.absolute.assign(problem, RootFinding())
+    return (Plan(graph) + cx.absolute.assign(problem, RootFinding)
             + cx.absolute.implement({problem: Newton(rtol=1e-10, atol=1e-10)})).graph
 
 
@@ -177,16 +177,16 @@ def test_loading_imports_nothing():
 
 
 def test_a_slot_under_another_role_is_refused():
-    '''A slot's role is written for a reader; it must be one its contract names, on the side
+    '''A slot's role is written for a reader; it must be one its family names, in a choice
     the driver's own rule allows.'''
     data = written(solved())
     driven = next(e['definition']['node'] for e in data['nodes']
                   if e['definition'].get('node', {}).get('kind') == 'driven')
-    driven['data'][0]['role'] = 'Steps'
-    with pytest.raises(ValueError, match='handed data for .*Steps.*which its contract does not offer'):
+    driven['places'][0]['role'] = 'Steps'
+    with pytest.raises(ValueError, match="must be given \\('Start',\\)"):
         read_json(data)
-    driven['data'][0]['role'] = 'Trajectory'
-    with pytest.raises(ValueError, match='data names a role its driver.s contract does not name'):
+    driven['places'][0]['role'] = 'Trajectory'
+    with pytest.raises(ValueError, match='names a role its driver.s family, RootFinding, does not name'):
         read_json(data)
 
 

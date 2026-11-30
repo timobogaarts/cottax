@@ -1,8 +1,8 @@
 '''
 The ODE condition, a second language beside `relational`, through every consumer with
 nothing edited for it but its own answers. Declared through a surface joining three
-vocabularies, as a study with its own join writes it; driven from both features'
-`CONTRACTS`; run, differentiated and jitted with `diffrax`; nested under a relational
+vocabularies, as a study with its own join writes it; driven by both features' driver
+families; run, differentiated and jitted with `diffrax`; nested under a relational
 optimiser; written to JSON and read back; drawn; and generic in the place, run on plain
 floats over a toy `Word` place.
 '''
@@ -49,7 +49,7 @@ from cottax.relational import Eq, FixedPointCut, Relation, RelationalCondition
 from cottax.consumers.architectures import IDF, MDA, MDF, SAND
 from cottax.consumers.architectures.refusals import NotCombinable
 from cottax.ode import Dt, OdeCondition, is_ode
-from cottax.ode.contracts import Integration, Integrator
+from cottax.ode.contracts import Integration
 from cottax.ode.ode_condition import SpansDiffer
 from cottax.ode.consumers.visualization import INTEGRATE
 import cottax.ode.consumers  # noqa: F401  registers its answers
@@ -167,10 +167,9 @@ def test_an_ode_determines_its_states_and_nothing_else():
 # ================================================================ generic in the place
 
 @choice(DriverImplementation)
-class Euler(DriverImplementation[Integrator]):
+class Euler(DriverImplementation):
     '''Forward Euler in plain Python: what runs an integrator needs no jax.'''
-    needs    = frozenset()
-    provides = frozenset()
+    family   = Integration
     steps    : int
 
     def __call__(self, posed, context, data):
@@ -194,7 +193,7 @@ def test_over_a_toy_place_an_ode_is_proved_rewritten_driven_and_run_on_floats():
     moved = Rename(w('ode'), ((w('r'), w('q')),)).apply(
         Rename(w('body'), ((w('r'), w('q')),)).apply(g))
     assert moved[w('ode')].condition.rates == (w('q'),)
-    solved = (Plan(g) + Assign(w('ode'), Integration())
+    solved = (Plan(g) + Assign(w('ode'), Integration)
               + Implement(OrderedMap({w('ode'): Euler(10_000)}))).graph
     Driven.prove(solved)
     out = run(GraphWithValues(solved,
@@ -530,8 +529,7 @@ def test_a_closure_written_by_hand_through_the_loop_is_a_model_of_its_own():
 def assigned():
     g = declare(decay).graph
     at = solve_at('decay')
-    contract = Integration()
-    return (Plan(g) + s.assign(at, contract)).graph
+    return (Plan(g) + s.assign(at, Integration)).graph
 
 
 def test_an_ode_driven_by_integration_is_written_to_json_and_read_back():

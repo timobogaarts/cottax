@@ -662,14 +662,11 @@ def test_mdf_and_idf_reach_the_same_optimum():
     import jax
     import jax.numpy as jnp
     from jax.tree_util import DictKey
-    from cottax.relational.contracts import (
-        ConstrainedMinimisation, ConstrainedMinimiser, FixedPointIteration, FixedPointIterator,
-    )
+    from cottax.relational.contracts import ConstrainedMinimisation, FixedPointIteration
     from cottax.consumers.execution import Runnable
     from cottax.assemblies.jax import Start, absolute, flat
     assign = absolute.assign
     from cottax.relational.consumers.execution.jax_solvers import Picard, ScipyMinimize
-    from cottax.core.realisation import ImplementDrivers
 
     def D(name):
         return VarPath((DictKey(name),))
@@ -689,12 +686,11 @@ def test_mdf_and_idf_reach_the_same_optimum():
     guess = {Start: {D('z'): jnp.asarray(0.0), absolute.copy(D('y2')): jnp.asarray(1.0)}}
     mda = MINT_MDA(D1)
 
-    optimiser = ConstrainedMinimisation()
-    backend   = ImplementDrivers(OrderedMap({ConstrainedMinimiser: ScipyMinimize(),
-                                      FixedPointIterator: Picard(rtol=1e-12, atol=1e-12)}))
+    optimiser = ConstrainedMinimisation
+    backend   = absolute.drive(ScipyMinimize(), Picard(rtol=1e-12, atol=1e-12))
 
-    def assigned(plan, problem, contract):
-        return plan + assign(problem, contract)
+    def assigned(plan, problem, family):
+        return plan + assign(problem, family)
 
     def ran(plan):
         # One start for both: under MDF the MDA owns the copy of `y2`, under IDF the top.
@@ -704,7 +700,7 @@ def test_mdf_and_idf_reach_the_same_optimum():
             return flat.run(graph, guess)
 
     m = assigned(assigned(Plan(model) + mdf(), OPT, optimiser),
-                 mda, FixedPointIteration())
+                 mda, FixedPointIteration)
     out_mdf = ran(m)
     out_idf = ran(assigned(Plan(model) + idf(), OPT, optimiser))
 

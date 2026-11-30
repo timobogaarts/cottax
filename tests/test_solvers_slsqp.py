@@ -69,8 +69,8 @@ def optimise(objective, design, relations, implementation, bounded=False, steps=
     condition  = RelationalCondition(tuple(relations) + bounds, (Objective(V(objective), Min),), unknowns,
                                      parameters)
     return implemented(
-        driven(condition, ConstrainedMinimisation(), OrderedMap({Start: tuple(STARTS(u) for u in unknowns)}),
-               OrderedMap({Steps: (V('n'),)} if steps else {})),
+        driven(condition, ConstrainedMinimisation, OrderedMap({Start: tuple(STARTS(u) for u in unknowns)})
+               | OrderedMap({Steps: (V('n'),)} if steps else {})),
         implementation)
 
 
@@ -184,7 +184,7 @@ def test_a_limit_held_fixed_is_read_as_a_parameter():
                                     (V('g_max'),))
     out = solve({
         N('m')  : call(['x'], ['f', 'g'], lambda x: ((x - 5.0) ** 2, x)),
-        N('opt'): implemented(driven(condition, ConstrainedMinimisation(),
+        N('opt'): implemented(driven(condition, ConstrainedMinimisation,
                                            OrderedMap({Start: (STARTS(V('x')),)})), ScipyMinimize()),
     }, {STARTS(V('x')): 0.0, V('g_max'): 2.0})
     assert float(out[V('x')]) == pytest.approx(2.0, abs=1e-6)

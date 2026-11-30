@@ -5,18 +5,17 @@ Execution asks of a place:
 
 Of a feature:
 
-2. Driver implementations, each implementing a DriverContract (Choice)
+2. Driver implementations, each serving a DriverFamily (Choice)
 '''
 
 from abc import abstractmethod
 from collections.abc import Iterable, Mapping
-from types import get_original_bases
-from typing import Any, ClassVar, TypeVar, get_args, get_origin
+from typing import Any, ClassVar
 
 from ...core import Place
 from ...core.frozen import AbstractClassVar, Answer, Choice, Frozen, OrderedMap
-from ...core.conditional import DriverContract, Role
-from .interface_types import ByRole, Context, Posed, Unknowns
+from ...core.conditional import DriverFamily, Role
+from .interface_types import ByRole, Context, Posed, Unknowns, check_supports
 
 
 # ============================================================================ registered
@@ -49,50 +48,22 @@ class DataStructure[V: Place](Answer):
 
 # ============================================================================ chosen
 
-class DriverImplementation[D: DriverContract](Frozen, Choice):
+class DriverImplementation(Frozen, Choice):
     '''
-    Implementation for a DriverContract, named per contract in `ImplementDrivers`, per
-    problem in `Drive` or `Implement`.
+    A backend: what runs a driver of one family (`family`). It is always given what the
+    family requires, and may leave it unread (a solver starting itself). `supports` is what of
+    the family's `optional` it can serve -- optional data it reads, reports it makes; a driver
+    asking for anything else is refused before it runs, not silently dropped. Its options
+    (tolerances, step limits) are its own fields, not the graph's.
 
-    The type parameter is the contract it implements: `Newton(DriverImplementation[RootFinder])`
-    implements a `RootFinder`.
-
-    Needs, uses and provides are with respect to that contract: `needs` the data it cannot run
-    without, `uses` the optional data it reads when placed (a role placed that it does not
-    use is refused, not silently dropped: `DataUnused`), `provides` the reports it can make.
-
-    Handed in as:
-
-    Plan(graph) + ImplementDrivers({RootFinder : Newton()}) where the first is a DriverContract type (contract) and 
-    the latter is a DriverImplementation for that contract.
-
-    Plan(graph) + Implement({node_name : Newton()}) where the first is a node name and the latter is a DriverImplementation for that node.
-    
+    Handed in as: per problem, `Plan(graph) + Implement({name: Newton()})`, or for every
+    problem by `Drive`, which picks the first of its backends serving each.
     '''
 
-    implements : AbstractClassVar[type[DriverContract]]    
-    needs      : AbstractClassVar[frozenset[type[Role]]]
-    uses       : ClassVar[frozenset[type[Role]]] = frozenset()
-    provides   : AbstractClassVar[frozenset[type[Role]]]    
+    family   : AbstractClassVar[type[DriverFamily]]
+    supports : ClassVar[tuple[type[Role], ...]] = ()
 
-    def __init_subclass__(cls, **kwargs: Any) -> None:
-        '''
-        Implementation of the type-annotation as `implements`.
-        '''
-        if 'implements' in cls.__dict__:
-            raise TypeError(f'{cls.__name__} binds `implements`, which is read off the type '
-                            f'parameter: write `DriverImplementation[<driver>]` instead')
-        for base in get_original_bases(cls):
-            origin = get_origin(base)
-            if not (isinstance(origin, type) and issubclass(origin, DriverImplementation)):
-                continue
-            for arg in get_args(base):
-                if isinstance(arg, type) and issubclass(arg, DriverContract):
-                    cls.implements = arg
-                elif not isinstance(arg, TypeVar):
-                    raise TypeError(f'{cls.__name__} implements {arg!r}, which is not a '
-                                    f'driver class')
-        super().__init_subclass__(**kwargs)
+    class_checks = (check_supports,)
 
     @abstractmethod
     def __call__[V: Place](self, posed: Posed[V], context: Context,

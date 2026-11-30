@@ -1,26 +1,15 @@
 '''
-Driver contracts:
-
-1. Generic levels: `RootFinder`, `FixedPointIterator`, `Minimiser`, `ConstrainedMinimiser`.
-2. Finals over these levels: `RootFinding`, `FixedPointIteration`, `Minimisation`, `ConstrainedMinimisation`,
-   each from a `Start`, each able to report `Steps` -- asked for by placing it.
-3. `CONTRACTS`, the defaults: one of each final.
+Driver families: `RootFinding`, `FixedPointIteration`, `Minimisation`,
+`ConstrainedMinimisation`, each from a `Start`, each offering `Steps` -- asked for by placing it.
 '''
 
-from ..core import Place
-from ..core.conditional import DriverContract, PerCondition, Start, Steps
+from ..core.conditional import DriverFamily, PerCondition, Side, Start, Steps
 from .classification import is_equalities, is_fixed_point, is_optimise, is_unconstrained_optimise
 
 
 class Scales(PerCondition):
     '''A problem's one `Scaling`.'''
-
-
-# ---------------------------------------------------------------- the levels
-
-class RootFinder[V: Place](DriverContract[V]):
-    '''Answers equalities, a fixed point among them.'''
-    accepts = staticmethod(is_equalities)
+    side = Side.IN
 
 
 def is_iteration(node: object) -> bool:
@@ -32,43 +21,29 @@ def is_iteration(node: object) -> bool:
     return all(lhs.count(u) == 1 for u in node.unknowns)
 
 
-class FixedPointIterator[V: Place](DriverContract[V]):
-    '''Answers `u = g(u)` by updating each unknown to its `g(u)`.'''
+class RootFinding(DriverFamily):
+    '''Answers equalities, a fixed point among them; from a `Start`, offering `Steps`.'''
+    accepts = staticmethod(is_equalities)
+    requires, optional = (Start,), (Steps,)
+
+
+class FixedPointIteration(DriverFamily):
+    '''Answers `u = g(u)` by updating each unknown to its `g(u)`; from a `Start`, offering
+    `Steps`.'''
     accepts = staticmethod(is_iteration)
+    requires, optional = (Start,), (Steps,)
 
 
-class Minimiser[V: Place](DriverContract[V]):
-    '''Answers one objective with no relation beside it.'''
+class Minimisation(DriverFamily):
+    '''Answers one objective with no relation beside it; from a `Start`, offering `Steps`.'''
     accepts = staticmethod(is_unconstrained_optimise)
+    requires, optional = (Start,), (Steps,)
 
 
-class ConstrainedMinimiser[V: Place](DriverContract[V]):
-    '''Answers one objective, with or without relations to respect.'''
+class ConstrainedMinimisation(DriverFamily):
+    '''Answers one objective, with or without relations to respect; from a `Start`, scaled
+    where given `Scales`, offering `Steps`. Its bounds are relations of the problem over
+    parameters, not data of the driver: they change the answer. Scales are the driver's data:
+    they do not.'''
     accepts = staticmethod(is_optimise)
-
-# ---------------------------------------------------------------- the generic finals
-
-class RootFinding[V: Place](RootFinder[V]):
-    '''From a `Start`; may report `Steps`.'''
-    takes, may_report = (Start,), (Steps,)
-
-
-class FixedPointIteration[V: Place](FixedPointIterator[V]):
-    '''From a `Start`; may report `Steps`.'''
-    takes, may_report = (Start,), (Steps,)
-
-
-class Minimisation[V: Place](Minimiser[V]):
-    '''From a `Start`; may report `Steps`.'''
-    takes, may_report = (Start,), (Steps,)
-
-
-class ConstrainedMinimisation[V: Place](ConstrainedMinimiser[V]):
-    '''From a `Start`, scaled where given `Scales`; may report `Steps`. Its bounds are
-    relations of the problem over parameters, not data of the driver: they change the answer.
-    Scales are the driver's data: they do not.'''
-    takes, may_take, may_report = (Start,), (Scales,), (Steps,)
-
-
-CONTRACTS = (RootFinding(), FixedPointIteration(), Minimisation(), ConstrainedMinimisation())
-'''The default contracts: an implementation answers a problem by the first one it implements.'''
+    requires, optional = (Start,), (Scales, Steps)

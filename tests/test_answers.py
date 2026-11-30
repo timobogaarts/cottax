@@ -27,7 +27,7 @@ from cottax.core.frozen import OrderedMap, answer, answers, choice, violations
 from cottax.core.maths.definition import relabelled
 from cottax.core.plan import Plan
 from cottax.core.conditional import Start
-from cottax.core.conditional import DriverContract
+from cottax.core.conditional import DriverFamily
 from cottax.consumers.architectures import MDA
 from cottax.consumers.architectures.interface import Closing, ModelReading
 from cottax.consumers.execution import Runnable, Drive, GraphWithValues, run
@@ -214,16 +214,15 @@ class ZeroSpelling(Spelling[Zero]):
 
 # ---------------------------------------------------------------- chosen
 
-class Secant(DriverContract):
-    '''A contract of the toy's: any problem of one scalar unknown, from a start.'''
+class Secant(DriverFamily):
+    '''A family of the toy's: any problem of one scalar unknown, from a start.'''
     accepts = staticmethod(lambda condition: bool(condition.owns_inside))
-    takes   = (Start,)
+    requires = (Start,)
 
 
 @choice(DriverImplementation)
-class SecantSteps(DriverImplementation[Secant]):
-    needs    = frozenset({Start})
-    provides = frozenset()
+class SecantSteps(DriverImplementation):
+    family = Secant
 
     def __call__(self, posed, context, data):
         (x0,) = data[Start]
@@ -291,7 +290,7 @@ S = Zeroing(Toks())
 
 def drive(*implementations):
     '''The toy's join, as the assembly's: every problem driven by default under `Secant`.'''
-    return Drive(implementations, (Secant(),), core_role_places)
+    return Drive(implementations, core_role_places)
 
 
 @S.zero('u')

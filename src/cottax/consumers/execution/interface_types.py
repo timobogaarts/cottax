@@ -4,12 +4,13 @@ What a run takes, a `Model`; what a driver's implementation is handed and return
 '''
 
 from abc import abstractmethod
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from typing import Any, Protocol
 
 from ...core import ConditionalNode, Graph, Place
-from ...core.frozen import Frozen
+from ...core.frozen import Frozen, Violation
 from ...core.conditional import Role
+from .refusals import SupportsWhatIsNotOptional, SupportsWithoutNeeds
 
 
 class Model(Protocol):
@@ -71,6 +72,16 @@ class Posed[V: Place](Frozen):
         implementation needs before it tries any (an initial value, a span).'''
         at = dict(zip(self.context_places, context, strict=True))
         return tuple(at[p] for p in places)
+
+
+def check_supports(cls: type) -> Iterator[Violation]:
+    '''A backend's: what it supports is what its family lists as optional, and with a report
+    what that report needs (a `Trajectory` is made at the `Times` given).'''
+    if extra := tuple(r.__name__ for r in cls.supports if r not in cls.family.optional):
+        yield SupportsWhatIsNotOptional(cls.__name__, extra, cls.family.__name__)
+    if unread := tuple(dict.fromkeys(n.__name__ for r in cls.supports for n in r.needs
+                                     if n not in cls.supports)):
+        yield SupportsWithoutNeeds(cls.__name__, unread)
 
 
 __all__ = ['Model', 'Unknowns', 'ConditionValues', 'Context', 'ByRole', 'ConditionMap', 'Posed']

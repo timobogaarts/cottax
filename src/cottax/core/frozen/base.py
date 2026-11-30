@@ -1,7 +1,8 @@
 '''
 `Frozen`, the base every frozen dataclass of the graph layer inherits from: `AbstractVar`
 and `AbstractClassVar` as in equinox, without jax; abstract-or-final enforced for them and
-for every method; `checks` accumulated per level rather than overridden.
+for every method; `checks` (per value) and `class_checks` (per concrete class) accumulated
+per level rather than overridden; `Marker`, a class named and never built.
 '''
 
 import inspect
@@ -84,7 +85,13 @@ class Frozen(ABC):
     do not assume each other.
     '''
 
-    __per_level__ = frozenset({'checks'})
+    class_checks : PerLevel[tuple[Callable[[type], object], ...]] = ()
+    '''
+    Callable [cls] -> iterable of violations, raised when a concrete class (nothing left
+    abstract) is made, each subclass again; asked level by level as `checks` are.
+    '''
+
+    __per_level__ = frozenset({'checks', 'class_checks'})
     '''The names declared `PerLevel` here and above: what `per_level` may be asked.'''
 
     @classmethod
@@ -105,12 +112,7 @@ class Frozen(ABC):
         first violation, carrying all of that level's as `violations` and this value as
         `refused`; the levels below are not asked.
         '''
-        for level in reversed(type(self).__mro__):
-            found = [v for check in level.__dict__.get('checks', ()) for v in check(self)]
-            if found:
-                exception = found[0].raised
-                exception.violations, exception.refused = tuple(found), self
-                raise exception
+        _refuse(type(self), 'checks', self)
 
     def __reduce__(self) -> tuple:
         '''Rebuilt through the constructor from the fields alone, so a pickle or a copy is
@@ -192,6 +194,20 @@ class Frozen(ABC):
                 f'{cls.__name__} rebinds {", ".join(sorted(rebound))}, which a level above it '
                 f'already bound: an `AbstractClassVar` is bound once, by a final'
             )
+        if not inspect.isabstract(cls):       # `dataclass` brought its abstract methods up to date
+            _refuse(cls, 'class_checks', cls)
+
+
+def _refuse(cls: type, name: str, subject: Any) -> None:
+    '''Ask each level's `name` checks of `subject`, root first. At the first level refusing
+    anything, raise its first violation, carrying all of that level's as `violations` and
+    `subject` as `refused`; the levels below are not asked.'''
+    for level in reversed(cls.__mro__):
+        found = [v for check in level.__dict__.get(name, ()) for v in check(subject)]
+        if found:
+            exception = found[0].raised
+            exception.violations, exception.refused = tuple(found), subject
+            raise exception
 
 
 def _rebuilt(cls: type, state: dict) -> Any:
@@ -286,3 +302,11 @@ def _refuse_joined_twice(cls: type) -> None:
                     f'implement `{name}`: a level implements a name once. Make it abstract on '
                     f'a level both share, or implement it on one of them only'
                 )
+
+
+class Marker(Frozen):
+    '''Named by its class and never built, compared by identity: a relation's kind, a role,
+    a driver family. Its class variables say what it is; it has no fields.'''
+
+    def __new__(cls, *args: Any, **kwargs: Any) -> 'Marker':
+        raise TypeError(f'{cls.__name__} is a marker, not a value: name the class, never build it')

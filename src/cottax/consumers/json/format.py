@@ -22,14 +22,14 @@ from .refusals import (
 )
 
 
-FORMAT, VERSION = 'cottax.graph', 1
+FORMAT, VERSION = 'cottax.graph', 2
 
 IMPLEMENTED = 'implemented'
 '''The kind a node carrying what runs it is written as: the bare node, and the implementation.'''
 
 DRIVEN = 'driven'
 '''The kind a condition node carrying a driver is written as: the condition without it, the
-contract as a value, and each slot with its role's name.'''
+family by name, and each role's places with its name.'''
 
 def loaded(name: str) -> object:
     '''What `module:qualname` names, among the modules already imported: a file imports
@@ -170,13 +170,14 @@ class NodeWriter[N: Label, V: Place](Frozen):
         return {'kind': spelling.kind, **spelling.write(subject, self)}
 
     def driver(self, node: NodeDefinition[V]) -> dict:
-        '''A driven node: the condition without its driver, then the driver, each side a list
-        of roles by name with their places.'''
+        '''A driven node: the condition without its driver, then the driver: its family by
+        name, and a list of roles by name with their places.'''
         driver = node.driver
-        side = lambda by: [{'role': r.__qualname__, 'places': self.places(ps)} for r, ps in by.items()]
-        return {'condition': self.node(dataclasses.replace(node, driver=None)),
-                'contract': self.value(driver.contract),
-                'data': side(driver.data), 'reports': side(driver.reports)}
+        if (family := reference(driver.family)) is None:
+            raise self.refuse(driver.family.__qualname__, 'a driver family with no module-level name')
+        return {'condition': self.node(dataclasses.replace(node, driver=None)), 'family': family,
+                'places': [{'role': r.__qualname__, 'places': self.places(ps)}
+                           for r, ps in driver.places.items()]}
 
     def implementation(self, obj: object) -> dict:
         '''By name, or a dataclass as a value.'''
@@ -227,17 +228,15 @@ class NodeReader[N: Label, V: Place](Frozen):
         return ConditionalNode(read) if isinstance(read, Condition) else read
 
     def driven(self, data: dict) -> NodeDefinition[V]:
-        '''Each side's roles found by name among those the contract names; a name it does
-        not is the file disagreeing with its contract. Which side a role may sit on, and
-        with what, is the driver's own rule, asked as it is built.'''
-        contract = self.value(data['contract'])
-        by_name = {r.__qualname__: r for r in contract.roles}
-        def side(which: str) -> OrderedMap:
-            if any(s['role'] not in by_name for s in data[which]):
-                raise Inconsistent(self.name, which).raised
-            return OrderedMap((by_name[s['role']], self.places(s['places'])) for s in data[which])
+        '''The roles found by name among those the family names; a name it does not is the
+        file disagreeing with its family. Which roles go together is the driver's own rule,
+        asked as it is built.'''
+        family = self.resolve(data['family'])
+        by_name = {r.__qualname__: r for r in family.roles()}
+        if any(s['role'] not in by_name for s in data['places']):
+            raise Inconsistent(self.name, family.__name__).raised
         return dataclasses.replace(self.node(data['condition']), driver=Driver(
-            contract, side('data'), side('reports')))
+            family, OrderedMap((by_name[s['role']], self.places(s['places'])) for s in data['places'])))
 
     def implementation(self, data: dict) -> object:
         return self.resolve(data['ref']) if 'ref' in data else self.value(data)

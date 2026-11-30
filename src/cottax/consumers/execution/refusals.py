@@ -43,37 +43,37 @@ class ImplementsAnother(Violation):
     driver     : str
     implements : str
     error    = TypeError
-    template = ('{node!r} is driven by a {driver}, and its implementation implements a '
-                '{implements}: what runs it is not what was accepted')
+    template = ('{node!r} is driven by {driver}, and its implementation serves {implements}: '
+                'what runs it is not the family chosen -- `Reassign` the node to change it')
 
 
-class DataMissing(Violation):
+class NotSupported(Violation):
+    '''A role the driver asks of its family's optional roles that its backend does not serve: a report
+    it cannot make, or optional data it would drop without a word.'''
     node           : object
     implementation : str
     roles          : tuple
     error    = TypeError
-    template = ('{node!r} is run by {implementation}, which needs data its driver does not '
-                'take: {roles}')
+    template = ('{node!r} asks its driver for {roles!r}, which {implementation} does not '
+                'support')
 
 
-class DataUnused(Violation):
-    '''Optional data placed on the driver that its implementation does not read: asked for, and
-    it would be dropped without a word.'''
-    node           : object
+class SupportsWhatIsNotOptional(Violation):
+    '''A backend supporting a role its family does not list as optional: never asked for.'''
+    implementation : str
+    roles          : tuple
+    family         : str
+    error    = TypeError
+    template = '{implementation} supports {roles!r}, which {family} does not list as optional'
+
+
+class SupportsWithoutNeeds(Violation):
+    '''A backend supporting a report but not the data it needs: it could never make it.'''
     implementation : str
     roles          : tuple
     error    = TypeError
-    template = ('{node!r} is given data its driver may take but {implementation} does not '
-                'use: {roles}')
-
-
-class ReportUnavailable(Violation):
-    node           : object
-    implementation : str
-    roles          : tuple
-    error    = TypeError
-    template = ('{node!r} asks its driver for reports {implementation} cannot produce: '
-                '{roles}')
+    template = ('{implementation} supports reports needing {roles!r}, and not those: support '
+                'them too')
 
 
 class NoneAccepts(Violation):
@@ -84,26 +84,18 @@ class NoneAccepts(Violation):
 
 
 class NoneImplements(Violation):
-    node     : object
-    contract : str
+    node   : object
+    family : str
     error    = ValueError
-    template = '{node!r}: no implementation given implements its contract, a {contract}'
+    template = '{node!r}: no implementation given serves its family, {family}'
 
 
-class NotOfferedAnywhere(Violation):
+class NotOptionalAnywhere(Violation):
     op    : str
     roles : tuple
     error    = ValueError
-    template = ('{op} asks for {roles!r}, which no problem it drives offers: it would be '
+    template = ('{op} asks for {roles!r}, which no problem it drives lists as optional: it would be '
                 'placed nowhere')
-
-
-class NoDefaultContract(Violation):
-    implementation : object
-    implements     : str
-    error    = TypeError
-    template = ('{implementation!r} implements {implements}, which has no default contract: '
-                '`Assign` it by hand')
 
 
 class ReturnedUnlike(Violation):
@@ -248,8 +240,8 @@ class NotAPlace(Violation):
 __all__ = [
     'InputMissing', 'NotAPlace', 'OwnedGiven',
     'ForeignPlace', 'NotCallable', 'NotADriverImplementation',
-    'ImplementsAnother', 'DataMissing', 'DataUnused', 'ReportUnavailable', 'NoneAccepts', 'NoneImplements',
-    'NoDefaultContract', 'NotOfferedAnywhere',
+    'ImplementsAnother', 'NotSupported', 'SupportsWhatIsNotOptional', 'SupportsWithoutNeeds', 'NoneAccepts', 'NoneImplements',
+    'NotOptionalAnywhere',
     'ReturnedUnlike', 'TraceFailed', 'Unhashable',
     'BodyByIdentity', 'PartialBody',
     'NotDriverData', 'NotAnUnknown', 'TakesNoValue', 'NotAnInput', 'ValuedTwice', 'Unvalued', 'NoSlotFor', 'NoRoleAt',

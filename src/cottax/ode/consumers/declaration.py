@@ -80,8 +80,8 @@ class Rate[N: Label, V: Place](Paired[N, V]):
             return ConditionalNode(self.condition)
         histories = tuple(self.record.get(x) or minted(mints.Trajectory(), x)
                           for x in self.condition.owns_inside)
-        return driven(ConditionalNode(self.condition), Integration(),
-                      OrderedMap({Times: (self.times.place,)}), OrderedMap({Trajectory: histories}))
+        return driven(ConditionalNode(self.condition), Integration,
+                      OrderedMap({Times: (self.times.place,), Trajectory: histories}))
 
     @property
     def problem(self) -> N:

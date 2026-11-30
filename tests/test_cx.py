@@ -25,7 +25,7 @@ from cottax.core import ConditionalNode
 from cottax.core.frozen import OrderedMap, violations
 from cottax.core.plan import Insert, Nest, Plan, Rename
 from cottax.relational.contracts import (
-    ConstrainedMinimisation, ConstrainedMinimiser, FixedPointIteration, RootFinder, RootFinding,
+    ConstrainedMinimisation, FixedPointIteration, RootFinding,
 )
 from cottax.assemblies.jax import N, V, flat
 from cottax.consumers.declaration.refusals import HeldNotInModel
@@ -41,7 +41,7 @@ from cottax.relational.consumers.declaration.declarations import (
 from cottax.consumers.execution.jax_jit import Jittable
 import purposes
 from cottax.pytree.path import DictKey, GetAttrKey, SequenceKey, VarPath
-from cottax.core.realisation import ImplementDrivers, implementation_of
+from cottax.core.realisation import implementation_of
 from cottax.relational import is_fixed_point, is_root_find
 
 
@@ -651,7 +651,7 @@ def test_each_edit_is_the_op_it_is_named_after_its_names_read_by_the_surface():
     assert flat.fixed_point_cut('y2', 'disc1') == cx.absolute.fixed_point_cut(v('y2'), [N['disc1']])
     assert flat.fixed_point_cut({'y1': disc2, 'y2': 'disc1'}, at='mda') == cx.FixedPointCut(
         (cx.absolute.cut(v('y1'), ['disc2']), cx.absolute.cut(v('y2'), ['disc1'])), n('mda'))   # `at` is its name
-    assert flat.assign(at, RootFinding()) == cx.absolute.assign(at, RootFinding())
+    assert flat.assign(at, RootFinding) == cx.absolute.assign(at, RootFinding)
     assert flat.nest('inner', 'outer') == Nest(n('inner'), n('outer'))
     assert flat.implement({disc2: disc2.fn}) == cx.absolute.implement({N['disc2']: disc2.fn})
 
@@ -684,8 +684,8 @@ def newton():
 @pytest.mark.slow
 def test_the_mda_runs_on_a_dict_to_sellars_reference_values(x64):
     g    = sellar()
-    plan = Plan(g) + cx.absolute.assign(cx.absolute.node(cx.solve(N['disc1'])), RootFinding())
-    plan = plan + ImplementDrivers({RootFinder: newton()})
+    plan = Plan(g) + cx.absolute.assign(cx.absolute.node(cx.solve(N['disc1'])), RootFinding)
+    plan = plan + cx.absolute.drive(newton())
     graph = plan.graph
     Jittable.prove(graph)
     tree  = flat.run(graph, {cx.Inputs: {'z1': 5.0, 'z2': 2.0, 'x1': 1.0},
@@ -720,10 +720,10 @@ def test_the_mdf_absorbs_constraints_declared_where_computed(x64):
     assert v('g2_max') in top.parameters and cx.absolute.node(cx.require(N['margin2'])) not in model.graph
 
     for p in conditions(model.graph.definitions):
-        driver = (ConstrainedMinimisation() if p == n('opt')
-                  else RootFinding())
+        driver = (ConstrainedMinimisation if p == n('opt')
+                  else RootFinding)
         model += cx.absolute.assign(p, driver)
-    model += ImplementDrivers({RootFinder: newton(), ConstrainedMinimiser: ScipyMinimize()})
+    model += cx.absolute.drive(newton(), ScipyMinimize())
     tree = flat.run(model, {cx.Inputs: {'g2_max': 1.0},
                             cx.Start: {'z1': 5.0, 'z2': 2.0, 'x1': 1.0, 'y1': 1.0,
                                        flat.copy('y2'): 1.0}})
@@ -771,7 +771,7 @@ def test_a_declaration_stands_where_a_node_name_is_due():
     assert cx.flat.mdf(opt) == cx.flat.mdf(cx.absolute.node(cx.solve(N['f'])))
     assert cx.flat.idf(opt).top == cx.flat.sand(opt).top == cx.absolute.node(opt)
     assert cx.flat.mdf('opt') == cx.flat.mdf(N['opt']) and cx.flat.mdf(N.opt).top == cx.absolute.node(N.opt)
-    assert cx.absolute.assign(opt, cx.Minimisation()).problem == cx.absolute.node(opt)
+    assert cx.absolute.assign(opt, cx.Minimisation).problem == cx.absolute.node(opt)
     assert cx.absolute.cut(V['y2'], [residual]) == cx.absolute.cut(V['y2'], ['disc1'])
     assert cx.absolute.fixed_point_cut(V['y1'], [disc2]) == cx.absolute.fixed_point_cut(V['y1'], ['disc2'])
     assert cx.absolute.implement({disc2: disc2.fn}) == cx.absolute.implement({'disc2': disc2.fn})
@@ -1255,8 +1255,8 @@ def test_a_structured_model_runs_by_its_scoped_names(x64):
     model = {'plasma': Plasma(here.function(double, 'tau'), here.residual(square, 'ip'))}
     g     = cx.absolute.declare(model).graph
     at    = cx.absolute.node(cx.solve(N['plasma'].current))
-    plan  = (Plan(g) + cx.absolute.assign(at, RootFinding())
-             + ImplementDrivers({RootFinder: newton()}))
+    plan  = (Plan(g) + cx.absolute.assign(at, RootFinding)
+             + cx.absolute.drive(newton()))
 
     Jittable.prove(plan.graph)
     out = here.run(plan.graph, {cx.Inputs: {'target': 9.0}, cx.Start: {'ip': 1.0}})
@@ -1278,7 +1278,7 @@ def test_an_input_has_one_source():
     from cottax.relational.consumers.execution.jax_solvers import Newton
     graph   = cx.absolute.declare(flat.residual(square, 'u')).graph
     problem = cx.absolute.node(cx.solve(N['square']))
-    solved = (Plan(graph) + cx.absolute.assign(problem, RootFinding())
+    solved = (Plan(graph) + cx.absolute.assign(problem, RootFinding)
                         + cx.absolute.implement({problem: Newton(rtol=1e-10, atol=1e-10)})).graph
     Jittable.prove(solved)
     start   = purposes.Start()(flat.place('u'))          # `Start`'s place, after its role
@@ -1293,7 +1293,7 @@ def test_assign_refuses_a_node_that_is_no_condition_node_by_name():
     from cottax.core.conditional.assign import NotAConditionalNode
     model = flat.declare(disc2)
     with pytest.raises(TypeError) as refused:
-        model + flat.assign('disc2', FixedPointIteration())
+        model + flat.assign('disc2', FixedPointIteration)
     assert refused.value.args[0] == NotAConditionalNode(
         n('disc2'), type(model.graph[n('disc2')]).__name__).message
 

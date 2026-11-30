@@ -21,10 +21,11 @@ from .plan.primitive_ops import (
 )
 from .conditional.ops import OwnedInsideTwice, OwnsInsideDriven, OwnsInsideNotAChoice
 from .conditional.driver import (
-    IndexRepeats, NeedsUnreported, NotAccepted, NotOffered, RequiredAndOptional, RoleListedTwice,
-    RoleMisplaced, RoleMissing, RoleOnBothSides, RoleUnsized,
+    DataNeeds, NeedNotListed, NeedsNotData, NotNamed, RoleListedTwice, RoleMissing,
+    RoleUnfinished, RequiresAReport,
 )
-from .conditional.assign import DrivenTwice, NotAConditionalNode, NotDriven
+from .conditional.node import IndexRepeats, NotAccepted, RoleMisplaced
+from .conditional.assign import DrivenTwice, NotAConditionalNode, NotDriven, RoleDropped
 from .conditional.proof import Undriven
 from .maths.graph import BlockTooSmall, NameTaken, NodeInTwoBlocks, NotBound
 from .plan.edit import AlreadyNested, NamedTwice, NotNested
@@ -40,9 +41,9 @@ __all__ = [
     'SelfNested', 'Unbound', 'Unreachable',
     'AlreadyCut', 'Stranded', 'DoesNotRead', 'NoReaders', 'NotProduced', 'NotRenamed', 'OwnedInsideTwice',
     'OwnsInsideDriven', 'OwnsInsideNotAChoice',
-    'IndexRepeats', 'NeedsUnreported', 'NotAccepted', 'NotOffered', 'RequiredAndOptional',
-    'RoleListedTwice', 'RoleMisplaced', 'RoleMissing', 'RoleOnBothSides', 'RoleUnsized',
-    'DrivenTwice', 'NotAConditionalNode', 'NotDriven', 'Undriven',
+    'DataNeeds', 'IndexRepeats', 'NeedsNotData', 'NotAccepted', 'NotNamed',
+    'NeedNotListed', 'RoleListedTwice', 'RoleMisplaced', 'RoleMissing', 'RoleUnfinished', 'RequiresAReport',
+    'DrivenTwice', 'NotAConditionalNode', 'NotDriven', 'RoleDropped', 'Undriven',
     'AttributeAlreadySet', 'AttributeNotSet', 'NoAttributeNamed',
     'AlreadyNested', 'NameTaken', 'NamedTwice', 'NotBound', 'NotNested',
 ]

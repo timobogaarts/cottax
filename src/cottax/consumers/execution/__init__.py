@@ -34,8 +34,8 @@ drive                            (Drive: every undriven problem driven and imple
  ||                               first implementation accepting it, its data and reports at
  ||                               the places a rule it is handed gives)
  \/
-part <-- declaration.interface   (part: Driving, `drive` as a surface's method, its contracts
-                                  and places the fields it holds; Running, a model valued and
+part <-- declaration.interface   (part: Driving, `drive` as a surface's method, its role
+                                  places the field it holds; Running, a model valued and
                                   run by name or from a caller's structures)
 
 Imported by name, not here: `jax_jit`; `run`'s `blamed`.

@@ -1,6 +1,6 @@
 r'''
-The jax backend of the driver contracts: Newton, Picard, BFGS and any method of
-`scipy.optimize.minimize`, each chosen per contract in `ImplementDrivers`; `HostMinimiser` for
+The jax backends of the relational driver families: Newton, Picard, BFGS and any method of
+`scipy.optimize.minimize`, each serving one family; `HostMinimiser` for
 writing another solver that runs on the host.
 
 Dependency:
@@ -12,9 +12,9 @@ canonical_nlp                    (canonical, box, scaled: `relational.programme`
  ||               host           (HostMinimiser, HostProblem: scaling, one flat vector, the
  ||                ||             compiled programs and `pure_callback`, for a solver on the host)
  \/                \/
-optimistix      scipy_minimize   (optimistix: Newton for a RootFinder, Picard for a
-                                  FixedPointIterator, BFGS for a Minimiser;
-                                  scipy_minimize: ScipyMinimize for a ConstrainedMinimiser, and
+optimistix      scipy_minimize   (optimistix: Newton for RootFinding, Picard for
+                                  FixedPointIteration, BFGS for Minimisation;
+                                  scipy_minimize: ScipyMinimize for ConstrainedMinimisation, and
                                   `METHODS`: what each method honours, refusing the rest)
 
 '''

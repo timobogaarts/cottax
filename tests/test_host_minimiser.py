@@ -23,7 +23,7 @@ from cottax.consumers.execution import Runnable, run
 from cottax.consumers.execution.interface_types import Posed
 from cottax.core import FunctionalNode
 from cottax.core.conditional import driven, Start, Steps, role_slots
-from cottax.core.conditional import PerCondition, Role
+from cottax.core.conditional import DriverFamily, PerCondition, Role, Side
 from cottax.core.frozen import OrderedMap
 from cottax.core.realisation import implemented
 from cottax.pytree.path import NodePath, VarPath
@@ -32,7 +32,7 @@ from cottax.relational.consumers.execution.jax_solvers import (
     HostMinimiser, ScipyMinimize, host,
 )
 from cottax.relational.consumers.execution.jax_solvers.scipy_minimize import METHODS
-from cottax.relational.contracts import ConstrainedMinimiser, ConstrainedMinimisation
+from cottax.relational.contracts import ConstrainedMinimisation, Scales
 from graphs import graph_of
 from cottax.consumers.execution import GraphWithValues
 
@@ -58,7 +58,7 @@ def call(reads, owns, fn) -> 'FunctionalNode':
     return implemented(FunctionalNode(tuple(V(r) for r in reads), tuple(V(o) for o in owns)), fn)
 
 
-def optimise(objective, design, relations, implementation, bounded=False, steps=False, contract=None,
+def optimise(objective, design, relations, implementation, bounded=False, steps=False, family=None,
              reports=None) -> 'ConditionalNode':
     unknowns   = tuple(V(d) for d in design)
     parameters = tuple(b(u) for u in unknowns for b in (LOWER, UPPER)) if bounded else ()
@@ -67,9 +67,9 @@ def optimise(objective, design, relations, implementation, bounded=False, steps=
     condition  = RelationalCondition(tuple(relations) + bounds, (Objective(V(objective), Min),),
                                      unknowns, parameters)
     return implemented(
-        driven(condition, contract or ConstrainedMinimisation(),
-               OrderedMap({Start: tuple(STARTS(u) for u in unknowns)}),
-               reports if reports is not None else OrderedMap({Steps: (V('n'),)} if steps else {})),
+        driven(condition, family or ConstrainedMinimisation,
+               OrderedMap({Start: tuple(STARTS(u) for u in unknowns)})
+               | (reports if reports is not None else OrderedMap({Steps: (V('n'),)} if steps else {}))),
         implementation)
 
 
@@ -112,11 +112,12 @@ def capped(calls=None):
 
 # ---------------------------------------------------------------- an adapter is a few lines
 
-class GradientDescent(HostMinimiser[ConstrainedMinimiser]):
+class GradientDescent(HostMinimiser):
     '''A whole solver: what `HostMinimiser` leaves to write.'''
 
+    family   = ConstrainedMinimisation
     reported = {Steps: int}
-    provides = frozenset(reported)
+    supports = (Scales, *reported)
     rate     : float = 0.25
 
     def minimise(self, problem):
@@ -143,7 +144,7 @@ def test_it_is_read_in_the_scaling_and_answers_in_the_models_units():
 
     opt = flat.optimise(minimise='f', design=('x',))
     ran = cx.absolute.declare(model, {'OPT': opt}) \
-        + flat.drive(GradientDescent(rate=0.125), asks=(cx.Scales,))
+        + flat.drive(GradientDescent(rate=0.125), optional=(cx.Scales,))
     out = flat.run(ran, {cx.Start: {'x': 0.0}, cx.Scales: {'x': flat.scaling(unknowns={'x': 2.0})}})
     assert float(out['x']) == pytest.approx(3.0, abs=1e-12)
 
@@ -160,40 +161,44 @@ def test_under_a_jit_it_goes_through_the_callback_and_comes_back_the_same():
 
 class Verdict(PerCondition):
     '''A report of the test's own.'''
+    side = Side.OUT
 
 
-class Judged(ConstrainedMinimiser):
-    '''Asks `Start`, and reports `Verdict` and `Steps`.'''
+class Judged(DriverFamily):
+    '''A constrained minimisation taking `Start`, and offering `Verdict` and `Steps`.'''
 
-    takes      = (Start,)
-    may_report = (Verdict, Steps)
+    accepts = ConstrainedMinimisation.accepts
+    requires = (Start,)
+    optional = (Verdict, Steps)
 
 
-class Judging(HostMinimiser[Judged]):
+class Judging(HostMinimiser):
+    family   = Judged
     reported = {Steps: int, Verdict: bool}
-    provides = frozenset(reported)
+    supports = tuple(reported)
 
     def minimise(self, problem):
         return problem.y0, {Steps: 7, Verdict: True}
 
 
 def test_a_provided_role_it_does_not_report_is_not_asked_for_in_vain():
-    '''`run` trusts `provides`, so one claiming more than `reported` fails on its report.'''
-    class Claims(HostMinimiser[Judged]):
+    '''`run` trusts `supports`, so one claiming more than `reported` fails on its report.'''
+    class Claims(HostMinimiser):
+        family   = Judged
         reported = {Steps: int}
-        provides = frozenset({Steps, Verdict})
+        supports = (Steps, Verdict)
 
         def minimise(self, problem):
             return problem.y0, {Steps: 0}
 
-    nodes = bowl() | {N('opt'): optimise('f', ['x'], (), Claims(), contract=Judged(),
+    nodes = bowl() | {N('opt'): optimise('f', ['x'], (), Claims(), family=Judged,
                                          reports=OrderedMap({Verdict: (V('ok'),), Steps: (V('n'),)}))}
     with pytest.raises(KeyError):
         solve(nodes, {STARTS(V('x')): 0.0})
 
 
 def test_each_role_asked_comes_back_in_its_dtype_eager_and_traced():
-    nodes = bowl() | {N('opt'): optimise('f', ['x'], (), Judging(), contract=Judged(),
+    nodes = bowl() | {N('opt'): optimise('f', ['x'], (), Judging(), family=Judged,
                                          reports=OrderedMap({Verdict: (V('ok'),), Steps: (V('n'),)}))}
     pick = lambda o: (o[V('ok')], o[V('n')])
     for go in (lambda g, v: pick(traced_run(g, v)),
@@ -213,11 +218,12 @@ def test_a_role_declared_and_not_asked_does_not_come_back():
 
 # ---------------------------------------------------------------- a Jacobian is each call's
 
-class Asks(HostMinimiser[ConstrainedMinimiser]):
+class Asks(HostMinimiser):
     '''Stays at the start, having asked what `ask` asks of the problem.'''
 
+    family   = ConstrainedMinimisation
     reported = {Steps: int}
-    provides = frozenset(reported)
+    supports = (Scales, *reported)
     ask      : object = None
     gradient : bool   = True
 
@@ -288,9 +294,10 @@ def test_under_a_jit_nothing_is_traced_or_compiled_in_the_callback(caplog):
 @pytest.mark.parametrize('asks, asked, name', [(frozenset({'values'}), lambda p: p.jacobians(p.y0), 'jacobians'),
                                                (frozenset({'jacobians'}), lambda p: p.values(p.y0 + 1.0), 'values')])
 def test_under_a_jit_a_program_not_in_asks_is_refused_and_not_compiled_late(asks, asked, name):
-    class Declares(HostMinimiser[ConstrainedMinimiser]):
+    class Declares(HostMinimiser):
+        family   = ConstrainedMinimisation
         reported = {Steps: int}
-        provides = frozenset(reported)
+        supports = (Scales, *reported)
         def minimise(self, problem):
             asked(problem)
             return problem.y0, {Steps: 0}
@@ -306,9 +313,10 @@ def test_with_nothing_traced_a_program_not_in_asks_still_runs():
     '''Nothing is running, so a compile cannot hang: `asks` only says what to compile ahead.'''
     seen = []
 
-    class Undeclared(HostMinimiser[ConstrainedMinimiser]):
+    class Undeclared(HostMinimiser):
+        family   = ConstrainedMinimisation
         reported = {Steps: int}
-        provides = frozenset(reported)
+        supports = (Scales, *reported)
         asks = frozenset({'values'})
         def minimise(self, problem):
             seen.append(problem.jacobians(problem.y0).objectives.tolist())
@@ -396,7 +404,7 @@ def test_unknowns_under_a_jit_is_in_the_models_units_and_retraces_for_no_scale()
         return (x - 3.0) ** 2
 
     condition = RelationalCondition((), (Objective(V('f'), Min),), (V('x'),), ())
-    implementation = implemented(driven(condition, ConstrainedMinimisation(),
+    implementation = implemented(driven(condition, ConstrainedMinimisation,
                                               OrderedMap({Start: (STARTS(V('x')),), cx.Scales: (V('s'),)})),
                                  Asks(ask=ask))
     go = eqx.filter_jit(traced_run)
@@ -602,7 +610,7 @@ def idf(driver, M):
 
     opt = flat.optimise(minimise='f', design=('z',), subject_to=c)
     return (cx.absolute.declare(d1, d2, o, c, {'OPT': opt}) + flat.idf('OPT')
-            + flat.drive(driver, cx.Picard(), cx.Newton(), asks=(cx.Scales,)))
+            + flat.drive(driver, cx.Picard(), cx.Newton(), optional=(cx.Scales,)))
 
 
 def idf_scaling(ran, M):

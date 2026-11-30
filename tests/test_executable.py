@@ -15,10 +15,11 @@ from cottax.core import maths as core
 from cottax.relational import Min, Objective
 from cottax.core.maths.executable import Executable
 from cottax.core.conditional import Assign
-from cottax.core.conditional import DriverContract
+from cottax.core.conditional import DriverFamily
 from cottax.consumers.execution import Runnable, run
 from cottax.consumers.execution.interface import DriverImplementation
-from cottax.core.realisation import Implement, ImplementDrivers, implemented, is_implemented
+from cottax.core.realisation import Implement, implemented, is_implemented
+from cottax.consumers.execution import Drive
 from cottax.consumers.visualization.sequencing import Run, Solve, entries
 from cottax.consumers.visualization.kinds import problem_type_of
 from cottax.core.plan import Nest, Plan
@@ -194,17 +195,16 @@ def two_problems():
     }))
 
 
-class SelfStarting(DriverContract):
+class SelfStarting(DriverFamily):
     '''A root find taking no data: the start is the algorithm's own business, so a run
     below needs nothing supplied.'''
     accepts = staticmethod(is_root_find)
-    takes   = ()
+    requires = ()
 
 
-class Subtract(DriverImplementation[SelfStarting]):
+class Subtract(DriverImplementation):
     '''`r' = 1` for every body below, so plain subtraction converges.'''
-    needs    = frozenset()
-    provides = frozenset()
+    family = SelfStarting
 
     def __call__(self, posed, context, data):
         u = (0.0,) * len(posed.condition.owns_inside)
@@ -214,14 +214,14 @@ class Subtract(DriverImplementation[SelfStarting]):
         return u, {}
 
 
-def solving(problem, contract=SelfStarting()) -> Assign:
-    '''`contract` on `problem`, taking no data and reporting nothing.'''
-    return Assign(problem, contract)
+def solving(problem, family=SelfStarting) -> Assign:
+    '''`family` on `problem`, taking no data and reporting nothing.'''
+    return Assign(problem, family)
 
 
-def driven(graph, *ops, implementations=OrderedMap({SelfStarting: Subtract()})) -> Graph:
+def driven(graph, *ops, implementations=(Subtract(),)) -> Graph:
     '''
-    The graph these ops leave, every contract then implemented by kind. A driver is part
+    The graph these ops leave, every driven node then implemented by its family. A driver is part
     of the problem it answers, so an algorithm is chosen with `Assign` and recorded in
     `Plan.ops` like every other modelling decision -- a run is handed no drivers at all.
     '''
@@ -229,7 +229,7 @@ def driven(graph, *ops, implementations=OrderedMap({SelfStarting: Subtract()})) 
     for op in ops:
         plan = plan + op
     if any(not is_implemented(plan.graph[n]) for n in conditions(plan.graph.definitions)):
-        plan = plan + ImplementDrivers(implementations)
+        plan = plan + Drive(implementations, places=lambda *a: ())
     return plan.graph
 
 
@@ -273,19 +273,18 @@ def test_the_driver_rides_on_the_problem_through_a_re_blocking(two_problems):
 # ------------------------------------------------------- one block, one problem type
 
 def test_a_driver_may_answer_a_whole_family(two_problems):
-    class Any_(DriverContract):
+    class Any_(DriverFamily):
         accepts = staticmethod(lambda node: True)
-        takes   = ()
+        requires = ()
 
-    class AnySubtract(DriverImplementation[Any_]):
-        needs    = frozenset()
-        provides = frozenset()
+    class AnySubtract(DriverImplementation):
+        family = Any_
 
         def __call__(self, posed, context, data):
             return Subtract()(posed, context, data)
 
-    graph = driven(two_problems, solving(N('ha'), Any_()), solving(N('hb'), Any_()),
-                   implementations=OrderedMap({Any_: AnySubtract()}))
+    graph = driven(two_problems, solving(N('ha'), Any_), solving(N('hb'), Any_),
+                   implementations=(AnySubtract(),))
     assert ran(graph)[V('f')] == pytest.approx(3.0)
 
 
@@ -531,7 +530,7 @@ def test_a_condition_produced_off_the_cycle_is_a_constant():
         N('c'): call([], ['x']),
     }))
     with pytest.raises(ValueError, match="a constant is not a condition"):
-        Executable.prove(Assign(N('p'), SelfStarting()).apply(g))
+        Executable.prove(Assign(N('p'), SelfStarting).apply(g))
 
 
 def test_a_parameter_is_a_read_held_fixed_off_the_cycle():
@@ -544,9 +543,9 @@ def test_a_parameter_is_a_read_held_fixed_off_the_cycle():
                                         (V('x'),)),
             N('c'): call(limit_from, ['x']),
         }))
-    Executable.prove(Assign(N('p'), SelfStarting()).apply(with_limit([])))
+    Executable.prove(Assign(N('p'), SelfStarting).apply(with_limit([])))
     with pytest.raises(ValueError, match='produced inside the block it encloses'):
-        Executable.prove(Assign(N('p'), SelfStarting()).apply(with_limit(['u'])))
+        Executable.prove(Assign(N('p'), SelfStarting).apply(with_limit(['u'])))
 
 
 # ---------------------------------------------------------------- the proof a run takes
@@ -593,11 +592,11 @@ def test_proving_a_graph_condenses_each_block_a_bounded_number_of_times():
     from cottax.relational.rewrites import FixedPointCut
     from cottax.relational import is_optimise
 
-    class Opt(DriverContract):
-        accepts = staticmethod(is_optimise); takes = (); reports = ()
+    class Opt(DriverFamily):
+        accepts = staticmethod(is_optimise)
 
-    class Iterate(DriverContract):
-        accepts = staticmethod(is_fixed_point); takes = (); reports = ()
+    class Iterate(DriverFamily):
+        accepts = staticmethod(is_fixed_point)
 
     g = graph_of(OrderedMap({
         N('opt'): RelationalCondition((), (Objective(V('f'), Min),), (V('z'),), ()),
@@ -607,7 +606,7 @@ def test_proving_a_graph_condenses_each_block_a_bounded_number_of_times():
     }))
     g = (Plan(g) + FixedPointCut((Cut(V('y2'), (N('D1'),), HAT),),
                                  PROBLEM(N('y2'))) + Nest(MDA, N('opt'))
-         + solving(N('opt'), Opt()) + solving(purposes.Solve()(N('y2')), Iterate())).graph
+         + solving(N('opt'), Opt) + solving(purposes.Solve()(N('y2')), Iterate)).graph
 
     count = 0
     real  = nx.condensation

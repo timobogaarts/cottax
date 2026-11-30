@@ -27,19 +27,17 @@ from cottax.consumers.execution.valued import InputMissing, NotAPlace, OwnedGive
 from cottax.core.frozen import OrderedMap
 from cottax.core.conditional import driven as with_driver, Driven, DrivenNodes
 from cottax.core import is_driven
-from cottax.core.conditional import DriverContract, PerCondition, PerUnknown, Role
+from cottax.core.conditional import DriverFamily, PerCondition, PerUnknown, Role, Side
 from cottax.consumers.execution import Runnable, run
 from cottax.consumers.execution.run import RunnableNodes
 from cottax.consumers.execution.interface_types import ConditionMap, Context, Posed
 from cottax.consumers.execution.refusals import (
-    DataMissing, DataUnused, ImplementsAnother, NotADriverImplementation, NotCallable,
-    ReportUnavailable, ReturnedUnlike,
+    ImplementsAnother, NotADriverImplementation, NotCallable, NotSupported, ReturnedUnlike,
 )
 from cottax.consumers.execution.interface import DriverImplementation
 from cottax.consumers.execution.run import InteriorConditionMap
-from cottax.core.realisation import (
-    ImplementDrivers, implemented, Realised, RealisedNodes, Unimplement,
-)
+from cottax.core.realisation import implemented, Realised, RealisedNodes, Unimplement
+from cottax.consumers.execution import Drive
 from cottax.relational import Eq, Relation, RelationalCondition, is_root_find
 from cottax.consumers.execution import GraphWithValues
 
@@ -62,42 +60,46 @@ X, K, U, Y, R_U, F, T, G = map(W, ('x', 'k', 'u', 'y', 'r_u', 'f', 't', 'g'))
 CLOSE, TARGET = W('DiscA.close'), W('target')
 
 
-# ---------------------------------------------------------------- the contract and its implementation
+# ---------------------------------------------------------------- the family and its implementation
 
 class Start(PerUnknown):
     '''Where each unknown starts.'''
+    side = Side.IN
 
 class Budget(PerCondition):
     '''How many steps the solve may take.'''
+    side = Side.IN
 
 class Steps(PerCondition):
     '''How many it took.'''
+    side = Side.OUT
 
 class History(PerCondition):
     '''Every gap met, in order.'''
+    side = Side.OUT
 
 
-class Newton(DriverContract):
-    '''The contract: what it accepts, and its places. The steps and the history are reported
+class Newton(DriverFamily):
+    '''The family: what it accepts, and its roles. The steps and the history are reported
     on request: asked for by placing them.'''
-    accepts    = staticmethod(is_root_find)
-    takes      = (Start, Budget)
-    may_report = (Steps, History)
+    accepts = staticmethod(is_root_find)
+    requires = (Start, Budget)
+    optional = (Steps, History)
 
 
-class Bisection(DriverContract):
-    '''Another contract, answered by nothing here.'''
-    accepts    = staticmethod(is_root_find)
-    takes      = (Start, Budget)
-    may_report = (Steps,)
+class Bisection(DriverFamily):
+    '''Another family.'''
+    accepts = staticmethod(is_root_find)
+    requires = (Start, Budget)
+    optional = (Steps,)
 
 
-class ScalarNewton(DriverImplementation[Newton]):
+class ScalarNewton(DriverImplementation):
     '''Scalar, finite differences, on the one condition held against zero -- the value
     at it is the gap, so this implementation reads no relation.'''
 
-    needs    = frozenset({Start, Budget})
-    provides = frozenset({Steps, History})
+    family   = Newton
+    supports = (Steps, History)
 
     def __call__(self, posed, context, data):
         (x,), (budget,) = data[Start], data[Budget]
@@ -118,11 +120,11 @@ class ScalarNewton(DriverImplementation[Newton]):
 newton = ScalarNewton()
 
 
-class Spy(DriverImplementation[Newton]):
+class Spy(DriverImplementation):
     '''`newton`, keeping what it was handed.'''
 
-    needs    = ScalarNewton.needs
-    provides = ScalarNewton.provides
+    family   = Newton
+    supports = ScalarNewton.supports
     seen : list = field(default_factory=list, compare=False)
 
     def __call__(self, posed, context, data):
@@ -130,12 +132,12 @@ class Spy(DriverImplementation[Newton]):
         return newton(posed, context, data)
 
 
-class Returns(DriverImplementation[Newton]):
+class Returns(DriverImplementation):
     '''An implementation answering whatever `fn` makes of the conditions, the context and
-    the data: needs nothing, and reports steps alone.'''
+    the data: reads nothing, and reports steps alone.'''
 
-    needs    = frozenset()
-    provides = frozenset({Steps})
+    family   = Newton
+    supports = (Steps,)
     fn : Callable
 
     def __call__(self, posed, context, data):
@@ -148,17 +150,17 @@ def call(reads, owns, fn) -> 'FunctionalNode':
     return implemented(FunctionalNode(tuple(reads), tuple(owns)), fn)
 
 
-def places(problem: Word, unknown: Word, asks=(Steps,)) -> tuple:
-    '''Where the driver's data and the reports `asks` names sit: `Assign`'s last two fields,
-    a report at its role's namespace.'''
-    return (OrderedMap({Start: (W(f'^start.{unknown}'),), Budget: (W(f'^budget.{problem}'),)}),
-            OrderedMap({role: (W(f'^{role.__name__.lower()}.{problem}'),) for role in asks}))
+def places(problem: Word, unknown: Word, optional_chosen=(Steps,)) -> OrderedMap:
+    '''Where the driver's data and the roles `optional_chosen` names sit: `Assign`'s last field, an
+    asked role at its namespace.'''
+    return OrderedMap({Start: (W(f'^start.{unknown}'),), Budget: (W(f'^budget.{problem}'),),
+                       **{role: (W(f'^{role.__name__.lower()}.{problem}'),) for role in optional_chosen}})
 
 
-def driven(problem: Word, condition, implementation=newton, driver=Newton(), asks=(Steps,)
+def driven(problem: Word, condition, implementation=newton, driver=Newton, optional_chosen=(Steps,)
            ) -> 'ConditionalNode':
     (unknown,) = condition.owns_inside
-    return implemented(with_driver(condition, driver, *places(problem, unknown, asks)),
+    return implemented(with_driver(condition, driver, places(problem, unknown, optional_chosen)),
                              implementation)
 
 
@@ -336,46 +338,43 @@ def test_a_description_is_refused_a_call():
 
 
 class Tolerance(PerCondition):
-    '''A role `Newton` does not take.'''
+    '''A role `Newton` does not name.'''
+    side = Side.IN
 
 
-class Tolerant(DriverImplementation[Newton]):
-    '''Needs a tolerance, which no `Newton` hands it.'''
-
-    needs    = frozenset({Start, Tolerance})
-    provides = frozenset({Steps})
+class Bisects(DriverImplementation):
+    '''Serves `Bisection`, not `Newton`.'''
+    family   = Bisection
+    supports = (Steps,)
 
     def __call__(self, posed, context, data):
         raise AssertionError('refused before it runs')
 
 
 def test_a_driven_node_runs_by_an_implementation_of_its_own_driver():
-    '''A bare callable says nothing of what it implements, an implementation of another
-    contract answers something else, and one of this contract may lack a role this driver
-    has: each refused before anything runs. Data it does not need is fine (`Returns`).'''
+    '''A bare callable says nothing of what it serves, a backend of another family answers
+    something else, and one of this family may not support the optional roles this driver uses: each
+    refused before anything runs. Data the family takes it may leave unread (`Returns`).'''
     condition = (definitions()[CLOSE]).condition
     for node, refused in ((driven(CLOSE, condition, lambda d, c, x: None), NotADriverImplementation),
-                          (driven(CLOSE, condition, newton, Bisection()), ImplementsAnother),
-                          (driven(CLOSE, condition, Tolerant()), DataMissing),
-                          (driven(CLOSE, condition, Returns(print), asks=(Steps, History)),
-                           ReportUnavailable)):
+                          (driven(CLOSE, condition, Bisects()), ImplementsAnother),
+                          (driven(CLOSE, condition, Returns(print), optional_chosen=(Steps, History)),
+                           NotSupported)):
         changed = definitions() | {CLOSE: node}
         assert kinds(Graph(changed, OrderedMap())) == [refused]
 
 
-class Tolerated(DriverContract):
+class Tolerated(DriverFamily):
     '''`Newton`, which may also be handed a `Tolerance`.'''
-    accepts    = staticmethod(is_root_find)
-    takes      = (Start, Budget)
-    may_take   = (Tolerance,)
-    may_report = (Steps,)
+    accepts = staticmethod(is_root_find)
+    requires = (Start, Budget)
+    optional = (Tolerance, Steps)
 
 
-class Reads(DriverImplementation[Tolerated]):
+class Reads(DriverImplementation):
     '''Reads a `Tolerance` where one is placed.'''
-    needs    = frozenset({Start, Budget})
-    uses     = frozenset({Tolerance})
-    provides = frozenset({Steps})
+    family   = Tolerated
+    supports = (Tolerance, Steps)
     seen : list = field(default_factory=list, compare=False)
 
     def __call__(self, posed, context, data):
@@ -383,25 +382,25 @@ class Reads(DriverImplementation[Tolerated]):
         return newton(posed, context, data)
 
 
-class Skips(DriverImplementation[Tolerated]):
+class Skips(DriverImplementation):
     '''Never reads one.'''
-    needs    = Reads.needs
-    provides = Reads.provides
+    family   = Tolerated
+    supports = (Steps,)
 
     def __call__(self, posed, context, data):
         return newton(posed, context, data)
 
 
 def test_optional_data_placed_is_read_or_refused_and_never_dropped():
-    '''Data the contract requires may go unread (a solver starting itself). Optional data is
-    there because it was asked for: an implementation that does not `use` it is refused,
-    where one without it placed runs as before.'''
+    '''Data the family takes may go unread (a solver starting itself). Optional data is
+    there because it was asked for: a backend not supporting it is refused, where one without
+    it placed runs as before.'''
     condition = (definitions()[CLOSE]).condition
-    data, reports = places(CLOSE, U)
-    tolerant  = OrderedMap({**data, Tolerance: (W('^tolerance.DiscA.close'),)})
+    data = places(CLOSE, U)
+    tolerant = OrderedMap({**data, Tolerance: (W('^tolerance.DiscA.close'),)})
     on = lambda d, implementation: definitions() | {
-        CLOSE: implemented(with_driver(condition, Tolerated(), d, reports), implementation)}
-    assert kinds(Graph(on(tolerant, Skips()), OrderedMap())) == [DataUnused]
+        CLOSE: implemented(with_driver(condition, Tolerated, d), implementation)}
+    assert kinds(Graph(on(tolerant, Skips()), OrderedMap())) == [NotSupported]
     assert kinds(Graph(on(data, Skips()), OrderedMap())) == []
     reads = Reads()
     graph = Graph(on(tolerant, reads), OrderedMap())
@@ -410,60 +409,59 @@ def test_optional_data_placed_is_read_or_refused_and_never_dropped():
     assert reads.seen == [(1e-9,)]
 
 
-class Gathered(DriverContract):
-    '''May take a `Tolerance` on its own, and needs one with a `History` asked.'''
-    accepts      = staticmethod(is_root_find)
-    takes        = (Start, Budget)
-    may_take     = (Tolerance,)
-    may_report   = (History,)
-    report_needs = {History: (Tolerance,)}
+class Gaps(PerCondition):
+    '''Every gap met, judged against a `Tolerance`: a report bringing the data it needs.'''
+    side, needs = Side.OUT, (Tolerance,)
 
 
-class Gathers(DriverImplementation[Gathered]):
-    '''Makes the history and never reads a tolerance.'''
-    needs    = frozenset({Start, Budget})
-    provides = frozenset({History})
+class Gathered(DriverFamily):
+    '''May take a `Tolerance` on its own, and needs one with `Gaps` asked.'''
+    accepts = staticmethod(is_root_find)
+    requires = (Start, Budget)
+    optional = (Tolerance, Gaps)
+
+
+class Gathers(DriverImplementation):
+    '''Makes the gaps, and so reads the tolerance they are judged against.'''
+    family   = Gathered
+    supports = (Tolerance, Gaps)
 
     def __call__(self, posed, context, data):
         return newton(posed, context, data)
 
 
-def test_data_a_report_asked_needs_is_never_unused():
-    '''A role both optional and needed by a report: with the report asked it is required, so
-    an implementation not reading it is fine; given alone it was asked for, and is refused.'''
+def test_a_backend_supporting_a_report_supports_what_it_needs():
+    '''A role both optional and needed by a report: chosen with the report or alone, the
+    backend reads it; one supporting the report without it is refused as its class is made.'''
     condition = (definitions()[CLOSE]).condition
-    data, _ = places(CLOSE, U)
-    tolerant = OrderedMap({**data, Tolerance: (W('^tolerance.DiscA.close'),)})
-    history  = OrderedMap({History: (W('^history.DiscA.close'),)})
-    on = lambda reports: definitions() | {
-        CLOSE: implemented(with_driver(condition, Gathered(), tolerant, reports), Gathers())}
-    assert kinds(Graph(on(history), OrderedMap())) == []
-    assert kinds(Graph(on(OrderedMap()), OrderedMap())) == [DataUnused]
+    data = places(CLOSE, U, optional_chosen=())
+    tolerance = {Tolerance: (W('^tolerance.DiscA.close'),)}
+    gaps      = {Gaps: (W('^gaps.DiscA.close'),)}
+    on = lambda d: definitions() | {
+        CLOSE: implemented(with_driver(condition, Gathered, d), Gathers())}
+    assert kinds(Graph(on(OrderedMap({**data, **tolerance, **gaps})), OrderedMap())) == []
+    assert kinds(Graph(on(OrderedMap({**data, **tolerance})), OrderedMap())) == []
+    with pytest.raises(TypeError, match=r"needing \('Tolerance',\)"):
+        class Blind(Gathers):
+            supports = (Gaps,)
 
 
 # ---------------------------------------------------------------- choosing and changing drivers
 
-def test_implementations_are_chosen_by_contract_and_chosen_again_on_what_the_graph_holds():
+def test_a_driven_node_is_implemented_by_the_first_backend_of_its_family():
+    '''`Drive` picks what serves the node's own family, whatever comes first in the list, and
+    chooses again on what the graph holds: an implemented node is left alone.'''
     bare = Unimplement((CLOSE,)).apply(flat())
-    op   = ImplementDrivers(OrderedMap({Bisection: Returns(print), Newton: newton}))
+    op   = Drive((Bisects(), newton), places=lambda *a: ())
     (implement,) = op._ops(bare)
     assert implement.values == OrderedMap({CLOSE: newton})
     assert math.isclose(ran(op.apply(bare))[U], exact_u(1.0), rel_tol=1e-12)
-    with pytest.raises(ValueError, match='no attribute to set'):
-        op.apply(flat())
-
-
-def test_the_most_specific_contract_is_chosen_whatever_order_the_map_is_written_in():
-    bare = Unimplement((CLOSE,)).apply(flat())
-    for written in ({DriverContract: Returns(print), Newton: newton}, {Newton: newton, DriverContract: Returns(print)}):
-        (implement,) = ImplementDrivers(OrderedMap(written))._ops(bare)
-        assert implement.values == OrderedMap({CLOSE: newton})
-
+    assert op._ops(flat()) == ()
 
 
 def test_a_report_the_driver_asks_for_lands_and_one_it_does_not_is_not_made():
     condition = (definitions()[CLOSE]).condition
-    out = ran(flat({CLOSE: driven(CLOSE, condition, newton, asks=(Steps, History))}))
+    out = ran(flat({CLOSE: driven(CLOSE, condition, newton, optional_chosen=(Steps, History))}))
     assert len(out[W('^history.DiscA.close')]) > out[W('^steps.DiscA.close')] > 0
     assert W('^history.DiscA.close') not in ran(flat())
 
@@ -486,15 +484,9 @@ def test_an_implementation_runs_against_a_condition_map_in_closed_form():
     assert math.isclose(u, 2.0, rel_tol=1e-12)
     assert reports[History][0][0] == 1.0 - 4.0 and len(reports[History][0]) > reports[Steps][0]
 
-# ---------------------------------------------------------------- the contract, off the type parameter
+# ---------------------------------------------------------------- what a backend supports
 
-def test_the_contract_is_never_written_and_is_a_driver_class():
-    with pytest.raises(TypeError, match='read off the type parameter'):
-        class Written(DriverImplementation[Newton]):
-            implements = Bisection
-    with pytest.raises(TypeError, match='not a driver class'):
-        class Forward(DriverImplementation['Newton']):
-            pass
-    with pytest.raises(TypeError, match='bound once'):
-        class Below(ScalarNewton):
-            needs = frozenset()
+def test_a_backend_supports_only_what_its_family_lists_as_optional():
+    with pytest.raises(TypeError, match='does not list as optional'):
+        class Wrong(ScalarNewton):
+            supports = (Tolerance,)

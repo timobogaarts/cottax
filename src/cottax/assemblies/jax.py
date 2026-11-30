@@ -30,13 +30,10 @@ from ..relational import (
     Eq, FixedPointCut, Le, Max, Min, Objective, Relation, RelationalCondition, Scaling,
 )
 from ..relational.contracts import (
-    CONTRACTS as _RELATIONAL_CONTRACTS, ConstrainedMinimisation, ConstrainedMinimiser, FixedPointIteration, FixedPointIterator,
-    Minimisation, Minimiser, RootFinder, RootFinding, Scales,
+    ConstrainedMinimisation, FixedPointIteration, Minimisation, RootFinding, Scales,
 )
 from ..ode import Dt, OdeCondition
-from ..ode.contracts import (
-    CONTRACTS as _ODE_CONTRACTS, Integration, Integrator, Times, Trajectory,
-)
+from ..ode.contracts import Integration, Times, Trajectory
 from ..ode.consumers.declaration import OdeDeclaring, Rate
 # The answers the shipped place and language register.
 from ..ode import consumers as _ode_answers  # noqa: F401
@@ -73,18 +70,12 @@ from ..consumers.visualization import (
 from ..consumers.visualization.latex import LatexFormatter
 
 
-CONTRACTS = (*_RELATIONAL_CONTRACTS, *_ODE_CONTRACTS)
-'''The default contracts, every shipped language's: an implementation answers a problem by the
-first one it implements.'''
-
-
 @choice(Part)
 class ShippedSurface(RelationalDeclaring, OdeDeclaring, RelationalEditing, Architecting,
                      Driving, Running):
     '''The surface a study writes through: every shipped part, at the pair's defaults.'''
 
     copies      : PlaceToPlace = Copy()
-    contracts   : tuple = CONTRACTS
     role_places : RolePlaces = core_role_places | RolePlaces(OrderedMap((
         (Times, _ode_mints.Times()), (Trajectory, _ode_mints.Trajectory()),
         (Scales, _relational_mints.Scales()))))
@@ -191,10 +182,9 @@ __all__ = [
     'IndividualFeasible', 'Simultaneous', 'Analysis', 'MDF', 'IDF', 'SAND', 'MDA', 'Boxes',
     'Bodies', 'Disciplines', 'Solves', 'Resolution',
     'Eq', 'Le', 'Min', 'Max', 'Objective', 'Relation', 'RelationalCondition',
-    'RootFinder', 'FixedPointIterator', 'Minimiser', 'ConstrainedMinimiser',
-    'RootFinding', 'FixedPointIteration', 'Minimisation', 'ConstrainedMinimisation', 'CONTRACTS',
+    'RootFinding', 'FixedPointIteration', 'Minimisation', 'ConstrainedMinimisation',
     'Scales', 'Scaling', 'scaled', 'scaled_unknowns', 'unscaled_unknowns',
-    'OdeDeclaring', 'Rate', 'Dt', 'OdeCondition', 'Integration', 'Integrator',
+    'OdeDeclaring', 'Rate', 'Dt', 'OdeCondition', 'Integration',
     'Times', 'Trajectory',
     'Newton', 'Picard', 'BFGS', 'ScipyMinimize', 'HostMinimiser', 'HostProblem',
     'canonical', 'box', 'Box', 'NotSquare', 'Jittable',

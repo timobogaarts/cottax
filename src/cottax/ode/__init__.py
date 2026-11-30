@@ -1,5 +1,5 @@
 r'''
-The language a condition node is written in as an ODE: `x' = r`, integrated by a contract.
+The language a condition node is written in as an ODE: `x' = r`, integrated by a driver family.
 
 Dependency:
 
@@ -7,9 +7,8 @@ ode_condition                    (Dt, x' = r from x0; OdeCondition, its states w
                                   rates and initial values over a span, `+` the join; is_ode)
  ||
  \/
-contracts                        (Times, the data; Trajectory, the report;
-                                  Integrator, the level; Integration, its final, `trajectory`
-                                  its flag; CONTRACTS, the default)
+contracts                        (Times, the data; Trajectory, the report, needing
+                                  them; Integration, the driver family offering it)
 
 Imported by name, not here: `contracts`, and what the language tells each consumer
 (`consumers/`).

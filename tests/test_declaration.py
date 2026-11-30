@@ -2,7 +2,7 @@
 The declaration surface over the toy place `test_answers` declares in, with no pytree and no
 jax: every relational kind, a constraint, a bounded optimisation subject to it, and a
 declaration, all through a `Surface` of cottax's and relational's parts; a part of its own, stating two
-kinds with `declares` and a contract cottax does not ship, joined to the relational one; and
+kinds with `declares` and a driver family cottax does not ship, joined to the relational one; and
 conventions reading a term their way.
 '''
 
@@ -18,9 +18,9 @@ import purposes
 from cottax.core.frozen import OrderedMap, answer, choice
 from cottax.core.plan import Plan
 from cottax.core.conditional import Assign
-from cottax.core.conditional import DriverContract, PerUnknown
+from cottax.core.conditional import DriverFamily, PerUnknown, Side
 from cottax.core.conditional import Start
-from cottax.relational.contracts import CONTRACTS, FixedPointIteration
+from cottax.relational.contracts import FixedPointIteration
 from cottax.consumers.execution import Runnable, Drive, run
 from cottax.consumers.execution.interface import DriverImplementation
 from cottax.consumers.declaration import (
@@ -164,21 +164,22 @@ def test_using_gives_a_boundary_input_its_value_and_refuses_anything_else():
 
 class Low(PerUnknown):
     '''Where each unknown's bracket starts.'''
+    side = Side.IN
 
 class High(PerUnknown):
     '''Where it ends.'''
+    side = Side.IN
 
 
-class Bisect(DriverContract):
-    '''A root find inside a bracket: a contract cottax does not ship.'''
+class Bisect(DriverFamily):
+    '''A root find inside a bracket: a family cottax does not ship.'''
     accepts = staticmethod(is_root_find)
-    takes   = (Low, High)
+    requires = (Low, High)
 
 
 @choice(DriverImplementation)
-class Bisection(DriverImplementation[Bisect]):
-    needs    = frozenset({Low, High})
-    provides = frozenset()
+class Bisection(DriverImplementation):
+    family = Bisect
 
     def __call__(self, posed, context, data):
         (lo,), (hi,) = data[Low], data[High]
@@ -190,9 +191,8 @@ class Bisection(DriverImplementation[Bisect]):
 
 
 @choice(DriverImplementation)
-class Picard(DriverImplementation[FixedPointIteration]):
-    needs    = frozenset({Start})
-    provides = frozenset()
+class Picard(DriverImplementation):
+    family = FixedPointIteration
 
     def __call__(self, posed, context, data):
         (u,) = data[Start]
@@ -273,7 +273,7 @@ class Bracketing(Declaring):
                          tolerance=Keyword('tol', tolerance_of))
 
 
-def test_a_second_vocabulary_joins_and_its_problems_are_driven_by_its_own_contract():
+def test_a_second_vocabulary_joins_and_its_problems_are_driven_by_its_own_family():
     s = toy(Bracketing)
     root = s.bracketed(lambda x, k: x * x - k, 'x')
     iterate = s.fixed_point(lambda u, k: 0.5 * (u + k / u), 'u')
@@ -282,11 +282,11 @@ def test_a_second_vocabulary_joins_and_its_problems_are_driven_by_its_own_contra
     assert d.graph[T('root')].owns == (T('^gap.x'),)
 
     places = core_role_places | RolePlaces(OrderedMap(((Low, Lo()), (High, Hi()))))
-    drive = Drive((Picard(), Bisection()), (Bisect(), *CONTRACTS), places)
+    drive = Drive((Picard(), Bisection()), places)
     assigned = [op for op in drive._ops(d.graph) if isinstance(op, Assign)]
-    assert [(op.problem, op.contract) for op in assigned] == [
-        (T('^bracket.root'), Bisect()), (T('^solve.iterate'), FixedPointIteration())]
-    assert assigned[0].data == OrderedMap({Low: (T('^lo.x'),), High: (T('^hi.x'),)})
+    assert [(op.problem, op.family) for op in assigned] == [
+        (T('^bracket.root'), Bisect), (T('^solve.iterate'), FixedPointIteration)]
+    assert assigned[0].places == OrderedMap({Low: (T('^lo.x'),), High: (T('^hi.x'),)})
 
     graph = (Plan(d.graph) + drive).graph
     out = run(GraphWithValues(graph, OrderedMap({

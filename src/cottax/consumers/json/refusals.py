@@ -82,10 +82,10 @@ class UnknownKind(Violation):
 
 
 class Inconsistent(Violation):
-    node : object
-    side : str
+    node   : object
+    family : str
     error    = ValueError
-    template = '{node!r}: the file\'s {side} names a role its driver\'s contract does not name'
+    template = '{node!r}: the file names a role its driver\'s family, {family}, does not name'
 
 
 class NotLoaded(Violation):

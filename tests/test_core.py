@@ -40,7 +40,7 @@ from cottax.core.frozen import Answer, OrderedMap, answers
 from cottax.core.maths.valid import EndOwnsNothingInside, Unbound
 from cottax.pytree.path import VarPath
 from cottax.core import Mint, Minting
-from cottax.core.conditional import Driver, DriverContract, PerCondition
+from cottax.core.conditional import Driver, DriverFamily, PerCondition, Side
 from cottax.consumers.execution import GraphWithValues
 import purposes
 
@@ -124,19 +124,19 @@ class Driven(Condition):
 
 class Taken(PerCondition):
     '''A datum a driver may be given: one place, read outside the node's cycle.'''
+    side = Side.IN
 
 
-class Anything(DriverContract):
-    '''A contract answering any condition, taking `Taken` where it is given: a node's place
-    rules are asked before whether its driver fits.'''
-    accepts  = staticmethod(lambda condition: True)
-    takes    = ()
-    may_take = (Taken,)
+class Anything(DriverFamily):
+    '''A family answering any condition, offering `Taken`: a node's place rules are asked
+    before whether its driver fits.'''
+    accepts = staticmethod(lambda condition: True)
+    optional = (Taken,)
 
 
 def ported(reads=()):
     '''A driver taking `reads`, its places read outside the node's cycle.'''
-    return Driver(Anything(), OrderedMap({Taken: tuple(reads)}) if reads else OrderedMap())
+    return Driver(Anything, OrderedMap({Taken: tuple(reads)}) if reads else OrderedMap())
 
 
 class Note:
@@ -460,7 +460,7 @@ def test_every_case_a_rule_can_name_has_wording():
     def finals(cls):
         return {s for c in cls.__subclasses__() for s in ({c} | finals(c))
                 if not s.__module__.startswith((              # those finals' cases are their own tests'
-                    'cottax.relational', 'cottax.ode', 'cottax.core.conditional.driver', 'cottax.core.conditional.assign',
+                    'cottax.relational', 'cottax.ode', 'cottax.core.conditional.driver', 'cottax.core.conditional.node', 'cottax.core.conditional.assign',
                     'cottax.core.conditional.proof', 'cottax.core.realisation', 'cottax.consumers.execution',
                     'cottax.consumers.json', 'cottax.consumers.pickle', 'cottax.consumers.visualization',
                     'cottax.consumers.declaration', 'cottax.consumers.surface', 'cottax.consumers.architectures',

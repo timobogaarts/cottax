@@ -1,4 +1,4 @@
-'''Newton, Picard and BFGS: optimistix answering a `RootFinder`, a `FixedPointIterator` and a `Minimiser`.'''
+'''Newton, Picard and BFGS: optimistix serving `RootFinding`, `FixedPointIteration` and `Minimisation`.'''
 
 from abc import abstractmethod
 from typing import Any
@@ -9,9 +9,8 @@ import optimistix as optx
 
 from .....core import Place
 from .....core.conditional import Start, Steps
-from .....core.conditional import DriverContract
 from .....core.frozen import choice
-from .....relational.contracts import FixedPointIterator, Minimiser, RootFinder
+from .....relational.contracts import FixedPointIteration, Minimisation, RootFinding
 from .....consumers.execution.interface import DriverImplementation
 from .....consumers.execution.interface_types import (
     ByRole, Context, Posed, Unknowns,
@@ -24,12 +23,11 @@ def _size(tree: Any) -> int:
     return sum(jnp.size(leaf) for leaf in jax.tree.leaves(tree))
 
 
-class Optimistix[D: DriverContract](DriverImplementation[D]):
+class Optimistix(DriverImplementation):
     '''An optimistix solve from a `Start`, reporting its `Steps`. The unknowns are
     optimistix's `y` as they are, a tuple, and the context its `args`.'''
 
-    needs    = frozenset({Start})
-    provides = frozenset({Steps})
+    supports = (Steps,)
 
     rtol      : float = 1e-4
     atol      : float = 1e-4
@@ -54,8 +52,9 @@ values.'''
 
 
 @choice(DriverImplementation)
-class Newton(Optimistix[RootFinder]):
+class Newton(Optimistix):
     '''`optx.Newton` on the equality residuals, as many numbers as the unknowns.'''
+    family = RootFinding
 
     def solve[V: Place](self, posed: Posed[V], context: Context,
                         data: ByRole) -> optx.Solution:
@@ -74,8 +73,9 @@ def _residuals(u: Unknowns, args: Args) -> tuple[Any, ...]:
 
 
 @choice(DriverImplementation)
-class Picard(Optimistix[FixedPointIterator]):
+class Picard(Optimistix):
     '''`optx.FixedPointIteration`: `u <- g(u)`, no Jacobian taken.'''
+    family = FixedPointIteration
 
     def solve[V: Place](self, posed: Posed[V], context: Context,
                         data: ByRole) -> optx.Solution:
@@ -91,8 +91,9 @@ def _update(u: Unknowns, args: Args) -> tuple[Any, ...]:
 
 
 @choice(DriverImplementation)
-class BFGS(Optimistix[Minimiser]):
+class BFGS(Optimistix):
     '''`optx.BFGS` on the one objective.'''
+    family = Minimisation
 
     def solve[V: Place](self, posed: Posed[V], context: Context,
                         data: ByRole) -> optx.Solution:

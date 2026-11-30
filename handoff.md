@@ -22,12 +22,12 @@ section 7 (operator kinds, partial evaluation, switches, repositories) not copie
 
 ## 1. Where things stand
 
-- Branch **`tower`**, committed by the owner up to `6bbd9de` (driver rework + plan rework,
-  phase 1). Uncommitted: phase 2 of the plan rework (section 3.3), and the owner's own
-  driver work (`conditional/driver.py`, `roles.py`, the `ode/` / `relational/` contracts,
-  `consumers/execution/`). Leave `consumers_and_features.md`'s deletion alone.
-  `core/plan/bindings.py` is a stale duplicate the owner's commit restored: nothing imports
-  it; delete when the owner says.
+- Branch **`tower`**, committed by the owner up to `4ecb2da` (driver rework + the whole plan
+  rework, section 3.3). Uncommitted: the driver families rework (section 7, 2026-11-30; every
+  touched test file passes), and `consumers_and_features.md`'s deletion (leave it alone).
+  Notebooks still on old driver APIs: `docs/source/examples/coupled_ode_i.ipynb`
+  (`Integration()`), `docs/source/theory/theory_6_i.ipynb` (`ImplementDrivers`, flags). `core/plan/bindings.py` is a stale duplicate, committed again: nothing
+  imports it; delete when the owner says. Next: `conditional/` (the owner's).
 - `main` has PRs #7 (condition node's two faces), #8 (node attributes), #9 (driver as a field).
 - **processax** (`~/processax`) is the owner's: never edit it, only report breaks. Known
   breaks (owner to fix): `benchmark/structure.py` imports `Loop` (:9, now `Enclosed`) and
@@ -238,25 +238,37 @@ first reader (units) lands:
 - Stale entries: whether `Valid` (or a separate group) refuses an entry for a place no node
   mentions.
 
-## 7. Driver contracts: open design
+## 7. Driver families (decided 2026-11-30, being built)
 
-A contract is `accepts` + `takes` + `reports` (role classes); `data` / `reports` on the
-node are the places, by position. Wiring (roles, shareable, compared on join) is sound.
-Family identity is the weird part: ten classes in two tiers, boolean flags (`steps`,
-`scaled`, `trajectory`), four overlapping matchers (`entry_for`, `Drive.covering`,
-`contract_for`, `chosen`), roles stated three to five times, `needs` cannot say optional.
-
-Discussed, not decided:
+Requirements: R1 the family and its wiring are chosen without a backend (a start wired from
+another graph value); R2 the family is a recorded choice -- a node assigned fixed-point
+iteration is not run by a root finder; converting is an explicit `Reassign`; R3 roles are
+required data, optional data, optional reports, and reports bringing data (optional is
+needed); R4 a driver stores only places, paired with `role.index(condition)` by position --
+so every op changing `owns_inside` on a driven node refuses (SetOwnsInside, Combine do);
+R5 a backend serves one family and is refused before running if it cannot serve the optional roles a driver uses;
+R6 default placement by a recorded rule; R7 `Drive` picks backends and wires defaults.
 
 ```python
-Wiring(family=RootFinding, takes=(Start,), reports=(Steps,))     # shareable, no places
-Driver(wiring, places={Start: (...), Steps: (...)})              # on the node
+class Role(Marker):                 # a class, never built; side bound once (AbstractClassVar)
+    side  : AbstractClassVar[Side]  # IN | OUT
+    needs : ClassVar[tuple[type[Role], ...]] = ()   # IN roles; on OUT roles only (one level)
+    index(c) -> tuple               # PerUnknown: c.owns_inside; PerCondition: (None,)
+class DriverFamily(Marker):         # class_checks at definition (= import)
+    accepts; requires (IN roles); optional (every other role, needs listed too)
+    roles() = requires + optional; roles_for(chosen) = requires + chosen + their needs
+Driver(family, places={role: places})   # exact: set(places) == set(roles_for(optional_chosen))
+class Newton(Optimistix): family = RootFinding; supports = (Steps,)  # ⊆ optional, needs too
+Assign / AssignByRule / Undrive / Reassign(node, family, drop=()) / Drive(backends, places, optional_chosen)
 ```
 
-Flags and the level/final hierarchy go; `ImplementDrivers` folds into `Drive`. Questions
-for the owner: should "which family answers this node" be in the backend-free graph? Is it
-deliberate that Newton cannot run a node assigned as fixed-point iteration? Is asking for a
-role per `drive` call, per node, or a surface default?
+Gone: level/final contracts, `CONTRACTS`, `contract_for`, `entry_for`, `ImplementDrivers`,
+data/reports split, backends' `needs`/`uses`/`provides`, type-parameter reading. Blind review
+(Fable; old flags / current / this): simplicity 5 / 4 / 8, soundness 4 / 7 / 8 (after its
+fixes, all taken). Roles and families stay classes (values compared: only type vs instance;
+classes keep identity, names, docstrings). Roadmap: a `Status` report (converged / max steps
+/ diverged) with a failure policy as a backend option; `PerRelation` when a role needs it;
+options (tolerances, linear solver) stay on the backend value.
 
 ## 8. Small known leftovers
 

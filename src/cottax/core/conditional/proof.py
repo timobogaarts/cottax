@@ -12,7 +12,7 @@ from .node import is_driven
 
 @per_node_check
 def check_driven[N: Label, V: Place](name: N, node: NodeDefinition[V]) -> Iterator[Violation]:
-    '''Every condition node carries a contract, placed. Asked after `Executable`, so
+    '''Every condition node carries a driver, placed. Asked after `Executable`, so
     each owns something inside: none is a requirement left loose.'''
     if isinstance(node, AbstractConditionalNode) and not is_driven(node):
         yield Undriven(name)

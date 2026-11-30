@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, Self, Union, get_args, get_origin
 
 from ...core import Label, Mint, Place, PlaceToPlace
 from ...core import Condition
-from ...core.conditional import DriverContract, Role
+from ...core.conditional import Role
 from ...core.conditional import roles
 from ...core.frozen import Frozen, OrderedMap, answer, answer_for_class
 from .refusals import NoPlaceFor, NotANode, NotAPlace, StandsForSeveral

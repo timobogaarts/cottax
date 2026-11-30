@@ -6,15 +6,14 @@ Implementation is an arbitrary object: it can be a function, a description of a 
 '''
 
 import dataclasses
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator
 
 from ...core import (
-    Attribute, Composite, FunctionalNode, GraphOp, Label, Graph, NodeDefinition, Place,
+    Attribute, FunctionalNode, Label, Graph, NodeDefinition, Place,
     RemoveAttribute, SetAttribute, Violation, per_node_check,
 )
-from ...core.frozen import OrderedMap, name_of
+from ...core.frozen import OrderedMap
 from ...core import is_driven
-from ...core.conditional import DriverContract, entry_for
 
 
 class Implementation:
@@ -70,30 +69,6 @@ class Unimplement[N: Label, V: Place](RemoveAttribute[N, V]):
     '''The inverse of `Implement`: the implementations dropped, the nodes kept.'''
 
     kind = Implementation
-
-
-_NONE = object()
-'''No entry: an implementation may be any object, `None` too.'''
-
-
-class ImplementDrivers[N: Label, V: Place](Composite[N, V]):
-    '''What runs every driven node not yet implemented, chosen by its driver's type: the
-    entry of the most specific contract along its ancestry, whatever order the map is
-    written in. A rule, so on a changed model it chooses again; a node no entry covers is
-    left for the proof to refuse, and a graph with none to implement is refused by
-    `Implement`.'''
-
-    implementations : OrderedMap[type[DriverContract], object]
-
-    def _ops(self, graph: Graph[N, V]) -> Sequence[GraphOp[N, V]]:
-        chosen = ((name, entry_for(self.implementations, node.driver.contract, _NONE))
-                  for name in graph.nodes
-                  if is_driven(node := graph[name]) and not is_implemented(node))
-        return (Implement(OrderedMap((name, i) for name, i in chosen if i is not _NONE)),)
-
-    def __repr__(self) -> str:
-        return 'implement_drivers(' + ', '.join(f'{kind.__name__} <- {name_of(i)}'
-                                                for kind, i in self.implementations.items()) + ')'
 
 
 # ----------------------------------------------------------------- violation finals

@@ -7,7 +7,7 @@ from typing import Any
 from ...core import Label, Minting, Graph, Place, PlaceToPlace, Rules, owns_inside, Dependencies
 from ...core.conditional import AssignByRule, role_slots
 from ...core import is_driven
-from ...core.conditional import DriverContract, Role
+from ...core.conditional import DriverFamily, Role
 from ...core.frozen import AbstractVar, OrderedMap, answer
 from ..surface.interface import Part
 from ..surface.interface_types import RolePlaces, Surface
@@ -21,31 +21,24 @@ from .valued import GraphWithValues
 
 
 class Driving(Part):
-    '''Driving problems: one by its contract (`assign`), or every undriven one by the first of
-    the implementations accepting it (`drive`), tried under `contracts`; each role where
-    `role_places` puts it.'''
+    '''Driving problems: one by a family (`assign`), or every undriven one by the first of the
+    implementations accepting it (`drive`); each role where `role_places` puts it.'''
 
-    contracts   : AbstractVar[tuple[DriverContract, ...]]
-    '''The contracts a problem is driven under, the first an implementation implements.'''
     role_places : AbstractVar[RolePlaces]
     '''Where a driver's data and reports go, a rule per role.'''
 
-    def assign(self, problem: Label, contract: DriverContract, asks: Collection[type[Role]] = ()
+    def assign(self, problem: Label, family: type[DriverFamily], optional: Collection[type[Role]] = ()
                ) -> AssignByRule:
-        '''The problem driven by `contract`, each of its roles where `role_places` puts it,
-        read off the problem when the op is applied; `asks` the optional ones wired, a report
+        '''The problem driven by `family`, each of its roles where `role_places` puts it,
+        read off the problem when the op is applied; `optional` the optional roles wired, a report
         asked for (`Steps`) or a datum given (`Scales`).'''
-        return AssignByRule(problem, contract, self.role_places, tuple(asks))
+        return AssignByRule(problem, family, self.role_places, tuple(optional))
 
-    def drive(self, *implementations: Any,
-              contracts: tuple[DriverContract, ...] | None = None,
-              asks: Collection[type[Role]] = ()) -> Drive:
-        '''Every undriven problem driven by the first of `implementations` accepting it, under
-        the first of the contracts it implements, of `contracts` or else the surface's, each
-        role of `asks` wired where its contract offers it; a problem driven already
-        implemented by the first covering its contract.'''
-        return Drive(implementations, self.contracts if contracts is None else contracts,
-                     self.role_places, tuple(asks))
+    def drive(self, *implementations: Any, optional: Collection[type[Role]] = ()) -> Drive:
+        '''Every undriven problem driven by the family of the first of `implementations`
+        accepting it, each role of `optional` wired where that family lists it optional; a problem driven
+        already implemented by the first serving its family.'''
+        return Drive(implementations, self.role_places, tuple(optional))
 
 
 class Results(Mapping):

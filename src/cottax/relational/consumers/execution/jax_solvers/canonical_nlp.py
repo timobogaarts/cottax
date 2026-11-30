@@ -122,7 +122,7 @@ def _magnitude(scale: Any, dtype: Any) -> jax.Array:
 def next_values[V: Place](condition: RelationalCondition[V], unknowns: tuple[Any, ...],
                           values: tuple[Any, ...]) -> tuple[Any, ...]:
     '''For `u = g(u)`: `g` per unknown, in `condition.unknowns` order -- the update an
-    iteration applies. One relation per unknown is `FixedPointIterator.accepts`'s.'''
+    iteration applies. One relation per unknown is `FixedPointIteration.accepts`'s.'''
     value  = _values(condition, unknowns, values)
     update = {r.lhs: r.rhs for r in condition.relations}
     return tuple(value(update[u]) for u in condition.unknowns)

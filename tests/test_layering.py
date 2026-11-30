@@ -399,7 +399,7 @@ ASSEMBLY_DEFINES = {'Scope', 'ShippedSurface', '__getattr__', '_drawn', 'render_
                     'render_xdsm_svg', 'render_matrix_svg', 'draw', 'to_dot', 'render'}
 '''Every class and function the assembly defines itself: the shipped surface and a scope of
 it, `Diffrax` imported when asked for, and the drawings taking a `Declared`. Anything else it
-holds is an import, or a value (`flat`, `absolute`, `CONTRACTS`, each shipped purpose).'''
+holds is an import, or a value (`flat`, `absolute`, each shipped purpose).'''
 
 
 def test_an_init_exports_only_what_its_package_defines():

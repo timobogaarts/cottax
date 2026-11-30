@@ -62,7 +62,7 @@ def call(reads, owns, fn) -> 'FunctionalNode':
 
 def driven(relations, unknowns) -> 'ConditionalNode':
     condition = RelationalCondition(tuple(relations), (), tuple(unknowns), ())
-    return implemented(with_driver(condition, RootFinding(),
+    return implemented(with_driver(condition, RootFinding,
                                     OrderedMap({Start: tuple(STARTS(u) for u in unknowns)})), newton)
 
 
