@@ -1,4 +1,4 @@
-# cottax hand-off — 2026-11-27 (maths core and plan/ done)
+# cottax hand-off — 2026-11-30 (maths core, plan/, driver families done)
 
 Never commit this file (it is tracked in git today: it went into `8d95f21`; whether to
 untrack it is the owner's call). Review progress is tracked per module in the sheet
@@ -23,11 +23,14 @@ section 7 (operator kinds, partial evaluation, switches, repositories) not copie
 ## 1. Where things stand
 
 - Branch **`tower`**, committed by the owner up to `4ecb2da` (driver rework + the whole plan
-  rework, section 3.3). Uncommitted: the driver families rework (section 7, 2026-11-30; every
-  touched test file passes), and `consumers_and_features.md`'s deletion (leave it alone).
+  rework, section 3.3). Uncommitted: the driver families rework (section 7, 2026-11-30, built;
+  every touched test file passes but `test_scaling::test_a_scale_read_from_the_solve_itself_is_refused`,
+  which fails the same at `4ecb2da`), and `consumers_and_features.md`'s deletion (leave it alone).
   Notebooks still on old driver APIs: `docs/source/examples/coupled_ode_i.ipynb`
   (`Integration()`), `docs/source/theory/theory_6_i.ipynb` (`ImplementDrivers`, flags). `core/plan/bindings.py` is a stale duplicate, committed again: nothing
-  imports it; delete when the owner says. Next: `conditional/` (the owner's).
+  imports it; delete when the owner says. Next: review `core/conditional/node.py` (the
+  owner's call, 2026-11-30), then the rest of `conditional/` (`assign.py`, `roles.py`, `ops.py`,
+  `proof.py`); `driver.py` is reviewed.
 - `main` has PRs #7 (condition node's two faces), #8 (node attributes), #9 (driver as a field).
 - **processax** (`~/processax`) is the owner's: never edit it, only report breaks. Known
   breaks (owner to fix): `benchmark/structure.py` imports `Loop` (:9, now `Enclosed`) and
@@ -35,6 +38,11 @@ section 7 (operator kinds, partial evaluation, switches, repositories) not copie
   (`process/study.py:112`, `process/graphs/kinds.py:109,118`,
   `preprocess/tests/test_coupled_reads.py:38,56,68`). Not yet checked against the plan
   rework (ops' hooks are now `_edit` / `_ops`; `ComposedOp`, `Redefine`, `Rebind` gone).
+  Driver families breaks (in the sheet's Open issues): `vmcon/__init__.py:6,36,45`,
+  `benchmark/capture.py:72,81,93` (`HostMinimiser[ConstrainedMinimiser]` -> `family =
+  ConstrainedMinimisation`, `provides` -> `supports`, `Optimistix[cx.RootFinder]` -> `family =
+  cx.RootFinding`), `vmcon/tests/test_vmcon_scaling.py:62-63` (`Drive` takes no families;
+  `RootFinding(steps=False)` is a class now).
 - Known failing: `test_incremental`'s stale `owners` (58 cases of two tests). Fix or xfail
   before a PR.
 
@@ -238,7 +246,7 @@ first reader (units) lands:
 - Stale entries: whether `Valid` (or a separate group) refuses an entry for a place no node
   mentions.
 
-## 7. Driver families (decided 2026-11-30, being built)
+## 7. Driver families (decided and built 2026-11-30, uncommitted)
 
 Requirements: R1 the family and its wiring are chosen without a backend (a start wired from
 another graph value); R2 the family is a recorded choice -- a node assigned fixed-point
@@ -257,7 +265,9 @@ class Role(Marker):                 # a class, never built; side bound once (Abs
 class DriverFamily(Marker):         # class_checks at definition (= import)
     accepts; requires (IN roles); optional (every other role, needs listed too)
     roles() = requires + optional; roles_for(chosen) = requires + chosen + their needs
-Driver(family, places={role: places})   # exact: set(places) == set(roles_for(optional_chosen))
+Driver(family, places={role: places})   # places ⊆ requires + optional; requires and the
+                                        # needs of each held role are held (`check_roles_chosen`)
+ConditionalNode: check_accepted, check_roles_placed, places_for(role)  # need both parts
 class Newton(Optimistix): family = RootFinding; supports = (Steps,)  # ⊆ optional, needs too
 Assign / AssignByRule / Undrive / Reassign(node, family, drop=()) / Drive(backends, places, optional_chosen)
 ```
@@ -269,6 +279,30 @@ fixes, all taken). Roles and families stay classes (values compared: only type v
 classes keep identity, names, docstrings). Roadmap: a `Status` report (converged / max steps
 / diverged) with a failure policy as a backend option; `PerRelation` when a role needs it;
 options (tolerances, linear solver) stay on the backend value.
+
+Settled in the build (2026-11-30, do not reopen without cause):
+- `Frozen` gained `class_checks` (per concrete class, at class creation, accumulated per level
+  like `checks`) and `Marker` (a class named, never built: `Role`, `DriverFamily`, `Rel`,
+  `Sense`). Roles and families are `Marker`s with `AbstractClassVar` (`side`, `accepts`);
+  `is_finished`, `RoleIsFinal`, hand-written `__init_subclass__` checks gone. A subclass of a
+  role is another role (matched by identity); only rebinding `side` is refused.
+- Names: `requires` / `optional` on the family (was `takes` / `offers`); what a driver chose
+  is `optional_chosen` everywhere internally, `optional=` only as the surface keyword
+  (`s.drive(Newton(), optional=(Steps,))`). `HostMinimiser.asks` is unrelated and stays.
+- `optional` is complete: every need of a listed role is listed (`NeedNotListed`), so a need
+  may be chosen alone (`Times` without `Trajectory`: an input left unread, like a `Start` a
+  self-starting solver ignores). A backend supporting a report supports its needs
+  (`SupportsWithoutNeeds`). `roles_for` refuses a choice outside `optional`.
+- Needs are one level: only an output has needs, and they are inputs. A bundle of data may be
+  one role (a small pytree); a function or a switch (a norm) is a backend field, never a role.
+- `Driver` speaks roles only: `reads` / `owns` gone (the node flattens `data` / `reports`
+  into `reads_outside` / `owns_outside`); `violations_on`, `places_for` and `NotAccepted`,
+  `IndexRepeats`, `RoleMisplaced` moved to `node.py`.
+- Backend checks are a `class_checks` entry (`check_supports` in
+  `execution/interface_types.py`, since an `interface.py` defines no function).
+- JSON format version 2: a driven node writes `family` (by reference) and one `places` list.
+- Not done: the notebooks (section 1); renaming `relational/contracts.py`, `ode/contracts.py`
+  to `families.py` (optional); the `driver.py` docstrings the owner is rewriting.
 
 ## 8. Small known leftovers
 

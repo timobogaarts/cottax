@@ -1,9 +1,6 @@
 '''
-The condition node: a `Condition`, the value it states, and the `Driver` answering it. Above
-the maths, which knows neither: every rule reads a node through `AbstractConditionalNode`'s
-four names, and the driver's places are in them.
+ConditionalNode combining a Condition with a Driver (implementing AbstractConditionalNode).
 '''
-
 import dataclasses
 from collections.abc import Iterator
 from itertools import chain
@@ -14,17 +11,20 @@ from ..maths.definition import Renaming
 from ..maths.kinds import AbstractConditionalNode
 from ..maths.places import Place
 from .condition import Condition
-from .driver import Driver, Role
+from .driver import ConditionItselfType, Driver, Role
 
-
-def check_driver_fits(node: 'ConditionalNode') -> Iterator[Violation]:
-    '''The driver fits the condition it is on: its family accepts it, and each role sits at
-    as many places as the role's `index` has entries on it. A node whose driver does not fit
-    is never a meaningful state, so it is never built. Asked after the place rules.'''
+def check_accepted(node: 'ConditionalNode') -> Iterator[Violation]:
     if (driver := node.driver) is None:
         return
     if not driver.family.accepts(node.condition):
         yield NotAccepted(repr(driver), node.condition, name_of(driver.family.accepts))
+
+
+def check_roles_placed(node: 'ConditionalNode') -> Iterator[Violation]:
+    '''Each role sits at as many places as the role's `index` has entries on the condition,
+    and that index names each entry once.'''
+    if (driver := node.driver) is None:
+        return
     for role, places in driver.places.items():
         subjects = role.index(node.condition)
         if len(set(subjects)) != len(subjects):
@@ -39,19 +39,12 @@ def _flat[V](by_role) -> tuple[V, ...]:
 
 class ConditionalNode[V: Place](AbstractConditionalNode[V]):
     """
-    The condition node: a condition, and the driver answering it. Final: a kind of
-    condition is a `Condition`, not a node class. Its rules: a node's place rules over the
-    four names, then that the driver fits the condition (`check_driver_fits`).
+    The condition node: a condition, and the driver answering it. 
     """
+    condition : Condition[V]    
+    driver    : Driver[V] | None = field(default=None, kw_only=True)    
 
-    condition : Condition[V]
-    """What it states."""
-    driver    : 'Driver[V] | None' = field(default=None, kw_only=True)
-    """What answers it: what it takes is read outside, what it reports owned outside. A
-    field, since its places are edges; kept apart from the condition, since the driver is
-    judged against the condition alone and taken off again (`Undrive`)."""
-
-    checks = (check_driver_fits,)
+    checks = (check_accepted, check_roles_placed)
 
     @property
     def owns_inside(self) -> tuple[V, ...]:   return self.condition.owns_inside
@@ -66,11 +59,10 @@ class ConditionalNode[V: Place](AbstractConditionalNode[V]):
         """The condition's, then the places of its driver's reports."""
         return self.condition.owns_outside + (() if self.driver is None else _flat(self.driver.reports))
 
-    def places_for(self, role: type[Role]) -> dict[V | None, V] | None:
-        '''What each place of `role` stands for on its condition, to the place (`{u: s_u, v:
-        s_v}` for a start); `None` where it holds no `role`.'''
+    def places_for(self, role: type[Role]) -> dict[V | ConditionItselfType, V]:
+        '''Mapping places of the role to places here (`{u: s_u, v: s_v}` for a start).'''
         if self.driver is None or role not in self.driver.places:
-            return None
+            raise RoleNotHeld(repr(self), role.__name__).raised
         return dict(zip(role.index(self.condition), self.driver.places[role]))
 
     def relabel(self, renaming: Renaming[V]) -> 'ConditionalNode[V]':
@@ -122,3 +114,10 @@ class RoleMisplaced(Violation):
     places : tuple
     error    = ValueError
     template = '{role} sits at {places!r}, but takes {wanted} on this node'
+
+
+class RoleNotHeld(Violation):
+    node : str
+    role : str
+    error    = ValueError
+    template = '{node} holds no {role}: its driver places no such role'

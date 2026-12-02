@@ -6,11 +6,11 @@ Dependency:
 condition                        (Condition, the value a node states)
  ||
  \/
-driver                           (Role, Side, DriverFamily, Driver)
+driver                           (Role, Side, ConditionItself, DriverFamily, Driver)
  ||
  \/
-node                             (ConditionalNode, its driver fitting it one of its rules:
- ||                               check_driver_fits; kind_of, is_driven)
+node                             (ConditionalNode, its driver fitting it among its rules:
+ ||                               check_accepted, check_roles_placed; kind_of, is_driven)
  ||-------------------------------------
  \/        \/          \/              \/
 ops       assign      roles           proof
@@ -27,8 +27,8 @@ vocabulary is imported from here.
 '''
 
 from .condition import Condition
-from .driver import Driver, DriverFamily, PerCondition, PerUnknown, Role, Side
-from .node import ConditionalNode, check_driver_fits, is_driven, kind_of
+from .driver import ConditionItself, ConditionItselfType, Driver, DriverFamily, PerCondition, PerUnknown, Role, Side
+from .node import ConditionalNode, check_accepted, check_roles_placed, is_driven, kind_of
 from .ops import SetOwnsInside
 from .assign import Assign, AssignByRule, Reassign, Undrive, driven, driving_violations
 from .roles import Start, Steps, role_slots
@@ -36,8 +36,8 @@ from .proof import Driven, DrivenNodes
 
 __all__ = [
     'Condition', 'ConditionalNode', 'is_driven', 'kind_of', 'SetOwnsInside',
-    'Driver', 'DriverFamily', 'PerCondition', 'PerUnknown', 'Role', 'Side',
+    'ConditionItself', 'ConditionItselfType', 'Driver', 'DriverFamily', 'PerCondition', 'PerUnknown', 'Role', 'Side',
     'Assign', 'AssignByRule', 'Reassign', 'Undrive', 'driven', 'driving_violations',
     'Start', 'Steps', 'role_slots',
-    'Driven', 'DrivenNodes', 'check_driver_fits',
+    'Driven', 'DrivenNodes', 'check_accepted', 'check_roles_placed',
 ]

@@ -24,7 +24,7 @@ from .conditional.driver import (
     DataNeeds, NeedNotListed, NeedsNotData, NotNamed, RoleListedTwice, RoleMissing,
     RoleUnfinished, RequiresAReport,
 )
-from .conditional.node import IndexRepeats, NotAccepted, RoleMisplaced
+from .conditional.node import IndexRepeats, NotAccepted, RoleMisplaced, RoleNotHeld
 from .conditional.assign import DrivenTwice, NotAConditionalNode, NotDriven, RoleDropped
 from .conditional.proof import Undriven
 from .maths.graph import BlockTooSmall, NameTaken, NodeInTwoBlocks, NotBound
@@ -42,7 +42,7 @@ __all__ = [
     'AlreadyCut', 'Stranded', 'DoesNotRead', 'NoReaders', 'NotProduced', 'NotRenamed', 'OwnedInsideTwice',
     'OwnsInsideDriven', 'OwnsInsideNotAChoice',
     'DataNeeds', 'IndexRepeats', 'NeedsNotData', 'NotAccepted', 'NotNamed',
-    'NeedNotListed', 'RoleListedTwice', 'RoleMisplaced', 'RoleMissing', 'RoleUnfinished', 'RequiresAReport',
+    'NeedNotListed', 'RoleListedTwice', 'RoleMisplaced', 'RoleMissing', 'RoleNotHeld', 'RoleUnfinished', 'RequiresAReport',
     'DrivenTwice', 'NotAConditionalNode', 'NotDriven', 'RoleDropped', 'Undriven',
     'AttributeAlreadySet', 'AttributeNotSet', 'NoAttributeNamed',
     'AlreadyNested', 'NameTaken', 'NamedTwice', 'NotBound', 'NotNested',

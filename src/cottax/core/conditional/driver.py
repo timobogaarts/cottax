@@ -39,6 +39,13 @@ def check_role(role: 'type[Role]') -> Iterator[Violation]:
         yield NeedsNotData(role.__name__, stray)
     elif role.needs and role.side is Side.IN:
         yield DataNeeds(role.__name__)
+
+class ConditionItself(Marker):
+    '''What a place stands for when it stands for no unknown: the condition as a whole.'''
+
+type ConditionItselfType = type[ConditionItself]
+'''The type of `ConditionItself`, for annotations: the class is the value.'''
+
 class Role(Marker):
     '''
     A role type.
@@ -51,20 +58,20 @@ class Role(Marker):
 
     @classmethod
     @abstractmethod
-    def index[V: Place](cls, condition: Condition[V]) -> tuple[V | None, ...]:
-        '''What each of its places is related to on a Condition: either the Condition itself (None)
+    def index[V: Place](cls, condition: Condition[V]) -> tuple[V | ConditionItselfType, ...]:
+        '''What each of its places is related to on a Condition: either the Condition itself (`ConditionItself`)
           or a set of places on that Condition (e.g. its unknowns or its relations)'''
 class PerUnknown(Role):
     '''One place per unknown (e.g. where each starts)'''
     @classmethod
-    def index[V: Place](cls, condition: Condition[V]) -> tuple[V | None, ...]:
+    def index[V: Place](cls, condition: Condition[V]) -> tuple[V | ConditionItselfType, ...]:
         return condition.owns_inside
 
 class PerCondition(Role):
     '''One place for the condition as a whole (e.g. a tolerance, the steps taken).'''
     @classmethod
-    def index[V: Place](cls, condition: Condition[V]) -> tuple[V | None, ...]:
-        return (None,)
+    def index[V: Place](cls, condition: Condition[V]) -> tuple[V | ConditionItselfType, ...]:
+        return (ConditionItself,)
 
 # ---------------------------------------------------------------- the family
 

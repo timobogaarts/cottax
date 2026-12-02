@@ -14,7 +14,7 @@ from cottax.core import ConditionalNode, Graph
 from cottax.core.frozen import OrderedMap
 from cottax.relational import Min, Objective
 from cottax.core.conditional import (
-    Driver, DriverFamily, PerCondition, PerUnknown, Reassign, Side, Start, Steps, driven,
+    ConditionItself, Driver, DriverFamily, PerCondition, PerUnknown, Reassign, Side, Start, Steps, driven,
     driving_violations,
 )
 from cottax.core.conditional.driver import NotNamed, RoleMissing
@@ -68,7 +68,7 @@ def slots(family: type[DriverFamily], node: RelationalCondition, optional_chosen
     '''The roles of a driver choosing `optional_chosen`, each at its namespace: a place per entry of its
     `index`, named after the unknown it stands for, or `p` for the problem as a whole.'''
     def at(role):
-        return tuple(W(f'^{role.__name__.lower()}.{"p" if s is None else s}')
+        return tuple(W(f'^{role.__name__.lower()}.{"p" if s is ConditionItself else s}')
                      for s in role.index(node))
     return OrderedMap((r, at(r)) for r in family.roles_for(optional_chosen))
 
@@ -78,7 +78,7 @@ def slots(family: type[DriverFamily], node: RelationalCondition, optional_chosen
 def test_the_shipped_roles_say_their_side_and_what_their_places_stand_for():
     '''A start for each unknown, given; the steps for the problem as a whole, reported; a
     trajectory per state, reported, bringing the times it is saved at.'''
-    assert [r.index(FIXED_POINT) for r in (Start, Steps)] == [(U, V), (None,)]
+    assert [r.index(FIXED_POINT) for r in (Start, Steps)] == [(U, V), (ConditionItself,)]
     assert [r.side for r in (Start, Steps, Scales, Times, Trajectory)] == \
            [Side.IN, Side.OUT, Side.IN, Side.IN, Side.OUT]
     assert Trajectory.needs == (Times,) and Start.needs == ()

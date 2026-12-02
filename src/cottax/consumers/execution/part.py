@@ -7,7 +7,7 @@ from typing import Any
 from ...core import Label, Minting, Graph, Place, PlaceToPlace, Rules, owns_inside, Dependencies
 from ...core.conditional import AssignByRule, role_slots
 from ...core import is_driven
-from ...core.conditional import DriverFamily, Role
+from ...core.conditional import ConditionItself, DriverFamily, Role
 from ...core.frozen import AbstractVar, OrderedMap, answer
 from ..surface.interface import Part
 from ..surface.interface_types import RolePlaces, Surface
@@ -63,7 +63,7 @@ class Results(Mapping):
         unknown = self._surface.place(written, role=f'out[{role.__name__}, ...]')
         owner = Dependencies.of(self._graph).owner.get(unknown)
         for place, problem, at in role_slots(self._graph, role):
-            if problem == owner and at in (unknown, None):
+            if problem == owner and at in (unknown, ConditionItself):
                 return place
         raise NoRoleAt(role.__name__, unknown).raised
 

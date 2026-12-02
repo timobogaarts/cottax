@@ -4,7 +4,7 @@ takes one. A role is a class, never a value; its `index` says what its places st
 '''
 
 from ..maths import Label, Graph, Place, conditions
-from .driver import PerCondition, PerUnknown, Role, Side
+from .driver import ConditionItselfType, PerCondition, PerUnknown, Role, Side
 from .node import is_driven
 
 
@@ -19,11 +19,11 @@ class Steps(PerCondition):
 
 
 def role_slots[N: Label, V: Place](graph: Graph[N, V], role: type[Role]
-                                   ) -> tuple[tuple[V, N, V | None], ...]:
+                                   ) -> tuple[tuple[V, N, V | ConditionItselfType], ...]:
     '''Each place a driven problem holds `role` at, in binding order: the place,
-    its problem, and what it stands for (`role.index`: an unknown, `None` for the condition
+    its problem, and what it stands for (`role.index`: an unknown, `ConditionItself` for the condition
     as a whole). A place two problems take is there twice.'''
     return tuple((place, name, subject)
-                 for name in conditions(graph.definitions) if is_driven(node := graph[name])
-                 and (by := node.places_for(role)) is not None
-                 for subject, place in by.items())
+                 for name in conditions(graph.definitions)
+                 if is_driven(node := graph[name]) and role in node.driver.places
+                 for subject, place in node.places_for(role).items())

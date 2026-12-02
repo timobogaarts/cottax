@@ -32,11 +32,11 @@ from cottax.relational.rewrites import Undetermine
 from cottax.core.frozen import OrderedMap
 from cottax.core.conditional import Assign, AssignByRule, driven as with_driver, driving_violations, Driven, Undrive
 from cottax.core import is_driven
-from cottax.core.conditional import DriverFamily, PerCondition, PerUnknown, Role, Side
+from cottax.core.conditional import ConditionItself, DriverFamily, PerCondition, PerUnknown, Role, Side
 from cottax.core.conditional.driver import (
     NotNamed, RoleListedTwice, RoleMissing, RoleUnfinished, RequiresAReport,
 )
-from cottax.core.conditional.node import IndexRepeats, NotAccepted, RoleMisplaced
+from cottax.core.conditional.node import IndexRepeats, NotAccepted, RoleMisplaced, RoleNotHeld
 from cottax.core.conditional.assign import DrivenTwice, NotAConditionalNode, NotDriven
 from cottax.core.conditional.proof import Undriven
 from cottax.core.realisation import (
@@ -189,8 +189,10 @@ def test_the_places_are_kept_by_role():
     assert node.driver.data    == by_role((Start, (W('^start.u'),)), (Budget, (W('^budget.solve'),)))
     assert node.driver.reports == by_role((Steps, (W('^steps.solve'),)))
     assert node.places_for(Start) == {u: W('^start.u')}
-    assert node.places_for(Steps) == {None: W('^steps.solve')}
-    assert node.places_for(Role) is None
+    assert node.places_for(Steps) == {ConditionItself: W('^steps.solve')}
+    with pytest.raises(ValueError) as e:
+        node.places_for(Role)
+    assert type(e.value.violation) is RoleNotHeld
     assert node.reads   == (r, k, W('^start.u'), W('^budget.solve'))
     assert node.owns    == (u, W('^steps.solve'))
     # what every rule reads outside is the condition's and the driver's together
@@ -328,7 +330,7 @@ def test_what_a_driver_accepts_is_asked_of_the_condition_without_it():
 def test_index_is_asked_of_the_role_class():
     '''A role is a class, so `index` is a class method, bound by its level.'''
     node = Holding((r,), (u, v))
-    assert (Start.index(node), Budget.index(node)) == ((u, v), (None,))
+    assert (Start.index(node), Budget.index(node)) == ((u, v), (ConditionItself,))
     assert inspect.isabstract(Role)
 
 
@@ -539,7 +541,7 @@ def test_assign_by_rule_places_what_is_asked_and_what_it_needs():
     '''The rule is given each role and the condition; `asks` wires a report, and a report
     the family does not list as optional is refused before anything is placed.'''
     rule = lambda problem, condition, role: tuple(
-        W(f'^{role.__name__.lower()}.{problem if s is None else s}') for s in role.index(condition))
+        W(f'^{role.__name__.lower()}.{problem if s is ConditionItself else s}') for s in role.index(condition))
     driven = AssignByRule(W('solve'), Solo, rule, (Steps,)).apply(graph())[W('solve')]
     assert driven.driver.places == placed()
     plain = AssignByRule(W('solve'), Solo, rule).apply(graph())[W('solve')]

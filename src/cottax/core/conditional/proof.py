@@ -1,5 +1,6 @@
 '''`Driven`: an executable graph whose every problem is driven. That each driver fits its
-condition is the node's own rule (`node.check_driver_fits`), so it is not asked here.'''
+condition is the node's own rule (`node.check_accepted`, `node.check_roles_placed`), so it
+is not asked here.'''
 
 from collections.abc import Iterator
 

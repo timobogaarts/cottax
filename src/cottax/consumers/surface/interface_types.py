@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, Self, Union, get_args, get_origin
 
 from ...core import Label, Mint, Place, PlaceToPlace
 from ...core import Condition
-from ...core.conditional import Role
+from ...core.conditional import ConditionItself, ConditionItselfType, Role
 from ...core.conditional import roles
 from ...core.frozen import Frozen, OrderedMap, answer, answer_for_class
 from .refusals import NoPlaceFor, NotANode, NotAPlace, StandsForSeveral
@@ -221,8 +221,8 @@ class RolePlaces(Frozen):
         `AssignByRule` records.'''
         from .interface import DerivedNames                 # the interface is built on this
         rule = self.rule(role)
-        def place(subject: V | None) -> V:
-            if subject is None:
+        def place(subject: V | ConditionItselfType) -> V:
+            if subject is ConditionItself:
                 return rule(answer(DerivedNames, at).place_at(at))
             if subject in condition.owns_inside:
                 return rule(subject)
