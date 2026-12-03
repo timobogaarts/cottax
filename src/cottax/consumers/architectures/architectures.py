@@ -12,7 +12,7 @@ from collections.abc import Iterator, Sequence
 from typing import Any, ClassVar
 
 from ...core import (
-    AbstractConditionalNode, FunctionalNode, Label, kind_of, Graph, Place, Violation,
+    AbstractConditionalNode, ConditionalNode, FunctionalNode, Label, Graph, Place, Violation,
     enclosers, owns_inside, Composite, GraphOp, Nest, Dependencies, Nesting, Valid, in_turn)
 from ...core.frozen import AbstractVar, Frozen, OrderedMap, answer
 from .closing import closed
@@ -26,17 +26,18 @@ from .refusals import BodyShared, NestedAlready, NotCombinable, TopNotAProblem, 
 
 def not_implicit[N: Label](graph: Graph[N, Any], problem: N) -> tuple[Violation, ...]:
     '''Why the problem is not an implicit model, by its `ModelReading`; refused if none.'''
-    return tuple(answer(ModelReading, kind_of(graph[problem])).not_implicit(graph, problem))
+    return tuple(answer(ModelReading, graph[problem].condition).not_implicit(graph, problem))
 
 
 def body_of_problem[N: Label](graph: Graph[N, Any], problem: N) -> tuple[N, ...]:
     '''The function nodes that are the problem's own, by its `ModelReading`.'''
-    return answer(ModelReading, kind_of(graph[problem])).body(graph, problem)
+    return answer(ModelReading, graph[problem].condition).body(graph, problem)
 
 
 def combines_as(node: Any) -> type | None:
     '''The kind `node` folds as, `None` where it folds into nothing or nobody answers.'''
-    found = answer(ModelReading, subject := kind_of(node), None)
+    subject = node.condition if isinstance(node, ConditionalNode) else node
+    found = answer(ModelReading, subject, None)
     return None if found is None else found.combines_as(subject)
 
 
@@ -361,9 +362,8 @@ def reached_requirements[N: Label, V: Place](graph: Graph[N, V], top: N) -> tupl
     '''Every requirement whose conditions the design of `top` reaches.'''
     reach  = set(Dependencies.of(graph).reach(graph[top].owns_inside))
     owners = Dependencies.of(graph).owner
-    return tuple(r for r, d in graph.definitions.items()
-                 if isinstance(d, AbstractConditionalNode) and not d.owns_inside
-                 and all(owners.get(c) in reach for c in d.reads_inside))
+    return tuple(r for r, d in graph.definitions_of(AbstractConditionalNode).items()
+                 if not d.owns_inside and all(owners.get(c) in reach for c in d.reads_inside))
 
 
 class Monolithic[N: Label, V: Place](Architecture[N, V]):

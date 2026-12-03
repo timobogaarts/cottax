@@ -29,7 +29,7 @@ from cottax.relational import (
 )
 from cottax.consumers.architectures import Combine
 from cottax.pytree.path import NodePath, VarPath
-from cottax.core import FunctionalNode, conditions
+from cottax.core import FunctionalNode, AbstractConditionalNode
 import purposes
 from graphs import graph_of
 from cottax.core.maths.graph import Graph
@@ -170,7 +170,7 @@ def test_every_interior_at_every_depth_is_proved_executable_and_holds_nothing_el
     class Stronger(Executable, Each):
         pass
     each, stronger = Each, Stronger
-    mda, = [n for n in conditions(mdf.definitions) if n != N('opt')]
+    mda, = [n for n in tuple(mdf.definitions_of(AbstractConditionalNode)) if n != N('opt')]
     for graph in (sellar, two_solves, (Plan(mdf) + Nest(mda, N('opt'))).graph,
                   (Plan(mdf) + Nest(N('opt'), mda)).graph):
         stronger.prove(graph)
@@ -228,7 +228,7 @@ def driven(graph, *ops, implementations=(Subtract(),)) -> Graph:
     plan = Plan(graph)
     for op in ops:
         plan = plan + op
-    if any(not is_implemented(plan.graph[n]) for n in conditions(plan.graph.definitions)):
+    if any(not is_implemented(plan.graph[n]) for n in tuple(plan.graph.definitions_of(AbstractConditionalNode))):
         plan = plan + Drive(implementations, places=lambda *a: ())
     return plan.graph
 
@@ -427,7 +427,7 @@ def mdf():
 def test_either_problem_may_be_the_outer_one(mdf):
     '''Both orderings are structurally legal, which is why nesting is *stated* -- on the
     graph, by `Nest`, and read from there.'''
-    mda, = [n for n in conditions(mdf.definitions) if n != N('opt')]
+    mda, = [n for n in tuple(mdf.definitions_of(AbstractConditionalNode)) if n != N('opt')]
 
     outer_opt = (Plan(mdf) + Nest(mda, N('opt'))).graph
     Executable.prove(outer_opt)
@@ -477,7 +477,7 @@ def test_a_level_exists_only_where_a_statement_encloses_another(mdf):
 def test_a_level_answers_one_problem(mdf):
     # A problem has one enclosing iteration, so `within` cannot key it twice.
     nested = (Plan(mdf) + Nest(MDA, N('opt'))).graph
-    mda, = [n for n in conditions(nested.definitions) if n != N('opt')]
+    mda, = [n for n in tuple(nested.definitions_of(AbstractConditionalNode)) if n != N('opt')]
     with pytest.raises(ValueError, match='already answered inside'):
         Plan(nested) + Nest(mda, N('opt'))
 

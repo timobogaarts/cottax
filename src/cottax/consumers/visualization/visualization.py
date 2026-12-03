@@ -8,7 +8,7 @@ from __future__ import annotations
 import networkx as nx
 
 from ...core import Graph, Plan, Dependencies
-from ...core import is_driven
+from ...core import ConditionalNode
 from ...core.realisation import is_implemented
 from .lookup import spelling
 from .sequencing import Block, graph_drawn, walk
@@ -189,7 +189,7 @@ def _style(data: dict, c: dict) -> tuple[str, str, bool]:
     if node is None:
         return data.get('kind', 'free'), 'boundary', False
     if (kind := problem_type_of(node)) is not None:
-        return kind if kind in c else 'stated', 'h', is_driven(node)
+        return kind if kind in c else 'stated', 'h', isinstance(node, ConditionalNode) and node.driver is not None
 
     shape = 's' if node.reads else 'o'
     return 'node', shape, is_implemented(node)

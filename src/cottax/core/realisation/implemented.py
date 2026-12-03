@@ -13,7 +13,7 @@ from ...core import (
     RemoveAttribute, SetAttribute, Violation, per_node_check,
 )
 from ...core.frozen import OrderedMap
-from ...core import is_driven
+from ...core import ConditionalNode
 
 
 class Implementation:
@@ -29,7 +29,7 @@ def check_implementation_fits[N: Label, V: Place](name: N, node: NodeDefinition[
                                                  ) -> Iterator[Violation]:
     '''An implementation is on a function, or on a condition node with a driver: something
     runs a function, and what runs a driver; a bare condition node takes a driver first.'''
-    if is_implemented(node) and not (isinstance(node, FunctionalNode) or is_driven(node)):
+    if is_implemented(node) and not (isinstance(node, FunctionalNode) or isinstance(node, ConditionalNode) and node.driver is not None):
         yield ImplementationWithoutDriver(name, type(node).__name__)
 
 

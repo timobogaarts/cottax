@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterator
 from ...core import Graph, Composite, GraphOp, Violation
 from ...core.frozen import OrderedMap
 from ...core.conditional.assign import assigned_by_rule
-from ...core import conditions, is_driven, kind_of
+from ...core import ConditionalNode, drivers_in
 from ...core.conditional import DriverFamily, Role
 from ...core.realisation import Implement, is_implemented
 from .interface import DriverImplementation
@@ -20,7 +20,7 @@ def check_each_served(op: 'Drive', graph: Graph) -> Iterator[Violation]:
     family accepts it, or, driven already, one serving its family.'''
     for p, node in op.pending(graph).items():
         if op.backend(node) is None:
-            yield (NoneImplements(p, node.driver.family.__name__) if is_driven(node)
+            yield (NoneImplements(p, node.driver.family.__name__) if node.driver is not None
                    else NoneAccepts(p, node))
 
 
@@ -61,13 +61,13 @@ class Drive(Composite):
 
     def pending(self, graph: Graph) -> OrderedMap:
         '''Every condition node not yet implemented.'''
-        return OrderedMap((p, node) for p in conditions(graph.definitions)
-                          if not is_implemented(node := graph[p]))
+        return OrderedMap((p, node) for p, node in graph.definitions_of(ConditionalNode).items()
+                          if not is_implemented(node))
 
-    def backend(self, node: object) -> DriverImplementation | None:
+    def backend(self, node: ConditionalNode) -> DriverImplementation | None:
         '''The first backend serving `node`: of its family if driven, else accepting it.'''
-        fits = ((lambda i: i.family is node.driver.family) if is_driven(node)
-                else (lambda i: i.family.accepts(kind_of(node))))
+        fits = ((lambda i: i.family is node.driver.family) if node.driver is not None
+                else (lambda i: i.family.accepts(node.condition)))
         return next((i for i in self.implementations if fits(i)), None)
 
     def picked(self, graph: Graph) -> OrderedMap:
@@ -77,8 +77,8 @@ class Drive(Composite):
 
     def wired(self, graph: Graph) -> OrderedMap:
         '''Per problem it drives, the family it is placed under.'''
-        return OrderedMap((p, i.family) for p, i in self.picked(graph).items()
-                          if not is_driven(graph[p]))
+        driven = drivers_in(graph)
+        return OrderedMap((p, i.family) for p, i in self.picked(graph).items() if p not in driven)
 
     def optional_chosen_for(self, family: type[DriverFamily]) -> tuple[type[Role], ...]:
         '''What of `optional_chosen` that family lists as optional.'''

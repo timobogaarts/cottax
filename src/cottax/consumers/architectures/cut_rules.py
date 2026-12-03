@@ -39,8 +39,7 @@ def cuts_per_cycle[N: Label, V: Place](graph: Graph[N, V], rule: CutRule[N, V]
     *cyclic* component of what is left handed to the rule, alone. Per cycle, its members
     and its groups.
     '''
-    bodies = graph.subgraph(n for n, d in graph.definitions.items()
-                            if isinstance(d, FunctionalNode))
+    bodies = graph.subgraph(graph.definitions_of(FunctionalNode))
     return tuple((component, rule.to_cuts(bodies.subgraph(component)))
                  for component in Dependencies.of(bodies).components if len(component) > 1)
 

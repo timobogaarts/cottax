@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterable, Sequence
 from itertools import chain
 from ...core import Graph, Dependencies
 from ...core import Plan
-from ...core import is_driven
+from ...core import drivers_in
 from ...core import Label, Place
 
 from .interface import Formatter
@@ -168,6 +168,7 @@ def xdsm_struct(
         # the enclosing name (`.fem_model.construct` under `fem_model`), as the N2 reads it
         return '.'.join(found) if (found := namespace_of(name)) else None
 
+    driven = drivers_in(graph)
     struct = {
         'steps'   : [step(n) for n in names],
         'reads'   : {step(n): list(dict.fromkeys(var(v) for v in graph[n].reads))
@@ -180,7 +181,7 @@ def xdsm_struct(
                      if (s := problem_type_of(graph[n])) is not None},
         'stated_shapes'  : {step(n): s for n in names
                      if (s := stated_shape(graph[n])) is not None},
-        'driven'  : {step(n) for n in names if is_driven(graph[n])},
+        'driven'  : {step(n) for n in names if n in driven},
     }
     struct['kinds'] = by_name(d.kind for n in names if (d := drawn_of(graph[n])) is not None)
     # every condition node's slots; `render_xdsm_svg` draws a requirement's and a `slotted`

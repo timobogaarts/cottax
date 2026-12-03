@@ -6,10 +6,11 @@ from collections.abc import Iterator
 from itertools import chain
 from dataclasses import field
 
-from ..frozen import Violation, name_of
+from ..frozen import OrderedMap, Violation, name_of
 from ..maths.definition import Renaming
 from ..maths.kinds import AbstractConditionalNode
-from ..maths.places import Place
+from ..maths.graph import Graph
+from ..maths.places import Label, Place
 from .condition import Condition
 from .driver import ConditionItselfType, Driver, Role
 
@@ -75,15 +76,10 @@ class ConditionalNode[V: Place](AbstractConditionalNode[V]):
         driver = '' if self.driver is None else f' by {self.driver!r}'
         return f'{self.condition!r}{driver}'
 
-
-def kind_of(node: object) -> object:
-    """What a node is answered by: a condition node's condition, any other node itself."""
-    return node.condition if isinstance(node, ConditionalNode) else node
-
-
-def is_driven(node: object) -> bool:
-    """A condition node carrying a driver."""
-    return isinstance(node, ConditionalNode) and node.driver is not None
+def drivers_in[N: Label, V: Place](graph: Graph[N, V]) -> OrderedMap[N, Driver[V]]:
+    """Each driven condition node of `graph`, to its driver, in binding order."""
+    return OrderedMap((n, c.driver) for n, c in graph.definitions_of(ConditionalNode).items()
+                      if c.driver is not None)
 
 
 # ----------------------------------------------------------------- violation finals

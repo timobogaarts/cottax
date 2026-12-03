@@ -6,16 +6,16 @@ from collections.abc import Iterator
 
 from ..frozen import Violation
 from ..maths import (
-    AbstractConditionalNode, Executable, Label, NodeDefinition, Place, Rules, per_node_check,
+    Executable, Label, NodeDefinition, Place, Rules, per_node_check,
 )
-from .node import is_driven
+from .node import ConditionalNode
 
 
 @per_node_check
 def check_driven[N: Label, V: Place](name: N, node: NodeDefinition[V]) -> Iterator[Violation]:
     '''Every condition node carries a driver, placed. Asked after `Executable`, so
     each owns something inside: none is a requirement left loose.'''
-    if isinstance(node, AbstractConditionalNode) and not is_driven(node):
+    if isinstance(node, ConditionalNode) and node.driver is None:
         yield Undriven(name)
 
 

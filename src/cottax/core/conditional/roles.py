@@ -3,9 +3,9 @@ The roles the shipped families give their places, and where each driven problem 
 takes one. A role is a class, never a value; its `index` says what its places stand for.
 '''
 
-from ..maths import Label, Graph, Place, conditions
+from ..maths import Label, Graph, Place
 from .driver import ConditionItselfType, PerCondition, PerUnknown, Role, Side
-from .node import is_driven
+from .node import ConditionalNode
 
 
 class Start(PerUnknown):
@@ -24,6 +24,6 @@ def role_slots[N: Label, V: Place](graph: Graph[N, V], role: type[Role]
     its problem, and what it stands for (`role.index`: an unknown, `ConditionItself` for the condition
     as a whole). A place two problems take is there twice.'''
     return tuple((place, name, subject)
-                 for name in conditions(graph.definitions)
-                 if is_driven(node := graph[name]) and role in node.driver.places
+                 for name, node in graph.definitions_of(ConditionalNode).items()
+                 if node.driver is not None and role in node.driver.places
                  for subject, place in node.places_for(role).items())

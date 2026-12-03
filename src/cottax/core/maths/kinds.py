@@ -88,11 +88,6 @@ def owns_inside[V: Place](d: object) -> tuple[V, ...]:
     return d.owns_inside if isinstance(d, AbstractConditionalNode) else ()
 
 
-def conditions[N: Label](definitions: Mapping[N, NodeDefinition]) -> tuple[N, ...]:
-    """The condition nodes among `definitions`, in the order given."""
-    return tuple(n for n, d in definitions.items() if isinstance(d, AbstractConditionalNode))
-
-
 def enclosers[N: Label](definitions: Mapping[N, NodeDefinition]) -> tuple[N, ...]:
     '''
     All AbstractConditionalNodes that have owns inside (are enclosers)

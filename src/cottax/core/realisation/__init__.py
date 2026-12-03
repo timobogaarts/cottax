@@ -4,7 +4,7 @@ in the place, and no backend's.
 
 Dependency:
 
-conditional/                     (is_driven: a driven node is implemented by what runs its driver)
+conditional/                     (drivers_in: a driven node is implemented by what runs its driver)
  ||
  \/
 implemented                      (Implementation, the attribute a node carries; implemented /

@@ -362,7 +362,7 @@ def test_a_shape_predicate_answers_false_off_a_relational_condition():
 def test_a_driven_nodes_shape_is_its_conditions():
     """A shape is read off a condition, and a driven node keeps its condition as it was, so
     its shape is the same before and after `Assign`: a drawing asks the node's condition."""
-    driven = with_driver(root_find((v('r'),), (v('u'),)), RootFinding,
+    driven = with_driver(ConditionalNode(root_find((v('r'),), (v('u'),))), RootFinding,
                          OrderedMap({Start: (purposes.Start()(v('u')),)}))
     assert is_root_find(driven.condition)
     assert problem_type_of(driven) == 'root-find'
@@ -392,7 +392,7 @@ def test_combine_folds_relational_conditions_by_their_join_and_no_driven_one():
     a, b = root_find((v('r'),), (v('u'),)), fixed_point((v('g'),), (v('w'),))
     fold = Combine(n('a'), (n('a'), n('b')), RelationalCondition)
     assert fold.apply(graph_of({n('a'): a, n('b'): b}))[n('a')] == ConditionalNode(a.join(b))
-    driven = with_driver(a, RootFinding, OrderedMap({Start: (purposes.Start()(v('u')),)}))
+    driven = with_driver(ConditionalNode(a), RootFinding, OrderedMap({Start: (purposes.Start()(v('u')),)}))
     assert list(refusals(fold, graph_of({n('a'): driven, n('b'): b}))) == [FoldsDriven((n('a'),))]
 
 

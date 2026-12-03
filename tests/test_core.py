@@ -8,7 +8,7 @@ to the laws the vocabulary states.
 '''
 
 from toy_places import Segmented
-from cottax.core import conditions
+from cottax.core import AbstractConditionalNode
 from cottax.core import Dependencies, Nesting
 
 import dataclasses
@@ -328,7 +328,7 @@ def test_what_a_condition_node_owns_inside_is_set_where_it_is_stored():
     a, b = Word('a'), Word('b')
     g = G({a: states(['y'], []), b: toy(['u'], ['y'])})
     set_ = SetOwnsInside(a, places(['u'])).apply(g)
-    assert set_[a] == states(['y'], ['u']) and conditions(set_.definitions) == (a,)
+    assert set_[a] == states(['y'], ['u']) and tuple(set_.definitions_of(AbstractConditionalNode)) == (a,)
     assert SetOwnsInside(a, ()).apply(set_)[a] == states(['y'], [])
     assert repr(SetOwnsInside(a, places(['u']))) == 'set_owns_inside(a <- u)'
 

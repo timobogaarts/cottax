@@ -8,23 +8,20 @@ from collections.abc import Callable, Collection, Iterator, Mapping
 from ..frozen import OrderedMap, Violation, violations
 from ..maths import Label, Graph, Place
 from ..plan import Composite, Edit, PrimitiveOp
-from .condition import Condition
 from .driver import Driver, DriverFamily, NotNamed, Role
-from .node import ConditionalNode, is_driven
+from .node import ConditionalNode, drivers_in
 
 type ByRole[V] = Mapping[type[Role], tuple[V, ...]]
 '''Per role, its places.'''
 
 
-def driven(node: ConditionalNode | Condition, family: type[DriverFamily],
+def driven(node: ConditionalNode, family: type[DriverFamily],
            places: ByRole = OrderedMap()) -> ConditionalNode:
     '''`node` answered by `family`, its roles at `places`: how a node is built driven,
-    outside a plan. A condition is taken as the node holding it. Held in the family's order
-    (`roles`), whatever order it is written in, so two equal choices make equal nodes.
-    Refused as `Assign` refuses it: a second driver, roles not of one choice, one not
-    fitting.'''
-    node = node if isinstance(node, ConditionalNode) else ConditionalNode(node)
-    if is_driven(node):
+    outside a plan. Held in the family's order (`roles`), whatever order it is written in,
+    so two equal choices make equal nodes. Refused as `Assign` refuses it: a second driver,
+    roles not of one choice, one not fitting.'''
+    if node.driver is not None:
         raise DrivenTwice(node, family.__name__).raised
     return dataclasses.replace(node, driver=Driver(family, in_order(family, places)))
 
@@ -39,9 +36,9 @@ def in_order[V](family: type[DriverFamily], by: ByRole[V]) -> OrderedMap[type[Ro
 def driving_violations(node: ConditionalNode, family: type[DriverFamily],
                        places: ByRole = OrderedMap()) -> Iterator[Violation]:
     '''Every rule `driven(node, family, places)` breaks, as data: a second driver first,
-    since its reports would otherwise read as owned twice; then the driver's own rules; then
-    the node's, its driver fitting the condition among them.'''
-    if is_driven(node):
+    since the family is a recorded choice, replaced only by name (`Reassign`); then the
+    driver's own rules; then the node's, its driver fitting the condition among them.'''
+    if node.driver is not None:
         yield DrivenTwice(node, family.__name__)
         return
     places = in_order(family, places)
@@ -52,9 +49,8 @@ def driving_violations(node: ConditionalNode, family: type[DriverFamily],
                           attributes=node.attributes)
 
 
-def check_a_condition_node(op: 'Assign | AssignByRule', graph: Graph) -> Iterator[Violation]:
-    '''A condition node to drive -- and, for `AssignByRule`, to read before its places are
-    made from it.'''
+def check_a_condition_node(op: 'AssignByRule', graph: Graph) -> Iterator[Violation]:
+    '''A condition node to drive, read before its places are made from it.'''
     if not isinstance(node := graph[op.problem], ConditionalNode):
         yield NotAConditionalNode(op.problem, type(node).__name__)
 
@@ -62,7 +58,9 @@ def check_a_condition_node(op: 'Assign | AssignByRule', graph: Graph) -> Iterato
 def check_drivable(op: 'Assign', graph: Graph) -> Iterator[Violation]:
     '''An algorithm goes on a condition node without one, and the node it makes is well
     formed -- asked here, so a refusal is data before the graph is touched.'''
-    if isinstance(node := graph[op.problem], ConditionalNode):
+    if not isinstance(node := graph[op.problem], ConditionalNode):
+        yield NotAConditionalNode(op.problem, type(node).__name__)
+    else:
         yield from driving_violations(node, op.family, op.places)
 
 
@@ -75,7 +73,7 @@ class Assign[N: Label, V: Place](PrimitiveOp[N, V]):
     family  : type[DriverFamily]
     places  : OrderedMap[type[Role], tuple[V, ...]] = OrderedMap()
 
-    checks_graph = (check_a_condition_node, check_drivable)
+    checks_graph = (check_drivable,)
 
     def _edit(self, graph: Graph[N, V]) -> Edit[N, V]:
         return Edit(redefine=OrderedMap(
@@ -127,8 +125,8 @@ def check_undrives_a_driven_node(op: 'Undrive', graph: Graph) -> Iterator[Violat
     '''There is an algorithm to drop. What the node carries is not asked here: whether it
     fits a node without a driver is its own layer's rule (an implementation's is
     `realisation`'s, asked where that is proved).'''
-    if not is_driven(node := graph[op.problem]):
-        yield NotDriven(op.problem, type(node).__name__)
+    if op.problem not in drivers_in(graph):
+        yield NotDriven(op.problem, type(graph[op.problem]).__name__)
 
 
 class Undrive[N: Label, V: Place](PrimitiveOp[N, V]):
@@ -155,10 +153,11 @@ def reassigned(op: 'Reassign', driver: Driver) -> OrderedMap:
 def check_reassignable(op: 'Reassign', graph: Graph) -> Iterator[Violation]:
     '''A driven node, each role it holds kept by the new family or dropped by name, and the
     node it makes well formed -- the new family accepting it, its roles one choice.'''
-    if not is_driven(node := graph[op.problem]):
+    node = graph[op.problem]
+    if (driver := drivers_in(graph).get(op.problem)) is None:
         yield NotDriven(op.problem, type(node).__name__)
         return
-    kept = reassigned(op, node.driver)
+    kept = reassigned(op, driver)
     if lost := tuple(r.__name__ for r in kept if r not in op.family.roles()):
         yield RoleDropped(op.problem, op.family.__name__, lost)
         return
@@ -204,7 +203,7 @@ class DrivenTwice(Violation):
     driver  : str
     error    = TypeError
     template = ('{problem!r} already carries an algorithm, so a {driver} cannot answer it '
-                'too -- `Undrive` it first')
+                'too -- `Reassign` it, or `Undrive` it first')
 
 
 class NotAConditionalNode(Violation):
@@ -220,4 +219,4 @@ class NotDriven(Violation):
     kind    : str
     error    = TypeError
     template = ('{problem!r} is a {kind} and carries no driver, so there is nothing to '
-                'undrive')
+                'undrive or reassign')

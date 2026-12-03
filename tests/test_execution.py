@@ -21,12 +21,11 @@ from typing import Any
 import pytest
 
 from cottax.core import (
-    FunctionalNode,  Graph, Enclosed, violations,
+    ConditionalNode, FunctionalNode,  Graph, Enclosed, violations,
 )
 from cottax.consumers.execution.valued import InputMissing, NotAPlace, OwnedGiven
 from cottax.core.frozen import OrderedMap
 from cottax.core.conditional import driven as with_driver, Driven, DrivenNodes
-from cottax.core import is_driven
 from cottax.core.conditional import DriverFamily, PerCondition, PerUnknown, Role, Side
 from cottax.consumers.execution import Runnable, run
 from cottax.consumers.execution.run import RunnableNodes
@@ -160,7 +159,7 @@ def places(problem: Word, unknown: Word, optional_chosen=(Steps,)) -> OrderedMap
 def driven(problem: Word, condition, implementation=newton, driver=Newton, optional_chosen=(Steps,)
            ) -> 'ConditionalNode':
     (unknown,) = condition.owns_inside
-    return implemented(with_driver(condition, driver, places(problem, unknown, optional_chosen)),
+    return implemented(with_driver(ConditionalNode(condition), driver, places(problem, unknown, optional_chosen)),
                              implementation)
 
 
@@ -221,7 +220,7 @@ def test_the_data_arrives_one_tuple_per_role_and_the_conditions_as_values():
     posed, context, data = spy.seen[0]
     conditions = posed.conditions
     assert posed.condition == (graph[CLOSE]).condition and posed.reports == (Steps,)
-    assert not is_driven(posed.condition)   # what the values mean, nothing of the graph
+    assert not isinstance(posed.condition, ConditionalNode)   # what the values mean, nothing of the graph
     assert data == {Start: (2.0,), Budget: (7,)}
     assert isinstance(conditions, InteriorConditionMap) and isinstance(conditions, ConditionMap)
     step = next(s for s in Schedule.of(graph).steps if isinstance(s, Enclosed))
@@ -399,7 +398,7 @@ def test_optional_data_placed_is_read_or_refused_and_never_dropped():
     data = places(CLOSE, U)
     tolerant = OrderedMap({**data, Tolerance: (W('^tolerance.DiscA.close'),)})
     on = lambda d, implementation: definitions() | {
-        CLOSE: implemented(with_driver(condition, Tolerated, d), implementation)}
+        CLOSE: implemented(with_driver(ConditionalNode(condition), Tolerated, d), implementation)}
     assert kinds(Graph(on(tolerant, Skips()), OrderedMap())) == [NotSupported]
     assert kinds(Graph(on(data, Skips()), OrderedMap())) == []
     reads = Reads()
@@ -438,7 +437,7 @@ def test_a_backend_supporting_a_report_supports_what_it_needs():
     tolerance = {Tolerance: (W('^tolerance.DiscA.close'),)}
     gaps      = {Gaps: (W('^gaps.DiscA.close'),)}
     on = lambda d: definitions() | {
-        CLOSE: implemented(with_driver(condition, Gathered, d), Gathers())}
+        CLOSE: implemented(with_driver(ConditionalNode(condition), Gathered, d), Gathers())}
     assert kinds(Graph(on(OrderedMap({**data, **tolerance, **gaps})), OrderedMap())) == []
     assert kinds(Graph(on(OrderedMap({**data, **tolerance})), OrderedMap())) == []
     with pytest.raises(TypeError, match=r"needing \('Tolerance',\)"):

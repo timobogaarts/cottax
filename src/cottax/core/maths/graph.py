@@ -92,6 +92,10 @@ class Graph[N: Label, V: Place](Frozen):
     def nodes(self) -> tuple[N, ...]:
         '''Every node's name, in binding order.'''
         return tuple(self.definitions)
+
+    def definitions_of[T](self, kind: type[T]) -> OrderedMap[N, T]:
+        '''The definitions that are a `kind`, by name, in binding order.'''
+        return OrderedMap((n, d) for n, d in self.definitions.items() if isinstance(d, kind))
     
     @cached_property
     def variables(self) -> tuple[V, ...]:

@@ -22,6 +22,7 @@ from cottax.assemblies.jax import flat
 from cottax.consumers.execution import Runnable, run
 from cottax.consumers.execution.interface_types import Posed
 from cottax.core import FunctionalNode
+from cottax.core import ConditionalNode
 from cottax.core.conditional import driven, Start, Steps, role_slots
 from cottax.core.conditional import DriverFamily, PerCondition, Role, Side
 from cottax.core.frozen import OrderedMap
@@ -67,7 +68,7 @@ def optimise(objective, design, relations, implementation, bounded=False, steps=
     condition  = RelationalCondition(tuple(relations) + bounds, (Objective(V(objective), Min),),
                                      unknowns, parameters)
     return implemented(
-        driven(condition, family or ConstrainedMinimisation,
+        driven(ConditionalNode(condition), family or ConstrainedMinimisation,
                OrderedMap({Start: tuple(STARTS(u) for u in unknowns)})
                | (reports if reports is not None else OrderedMap({Steps: (V('n'),)} if steps else {}))),
         implementation)
@@ -404,7 +405,7 @@ def test_unknowns_under_a_jit_is_in_the_models_units_and_retraces_for_no_scale()
         return (x - 3.0) ** 2
 
     condition = RelationalCondition((), (Objective(V('f'), Min),), (V('x'),), ())
-    implementation = implemented(driven(condition, ConstrainedMinimisation,
+    implementation = implemented(driven(ConditionalNode(condition), ConstrainedMinimisation,
                                               OrderedMap({Start: (STARTS(V('x')),), cx.Scales: (V('s'),)})),
                                  Asks(ask=ask))
     go = eqx.filter_jit(traced_run)

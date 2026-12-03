@@ -9,7 +9,7 @@ from collections.abc import Iterator, Sequence
 from functools import cached_property
 
 from ...core.frozen import AbstractVar, Frozen, OrderedMap
-from ...core import Plan, Label, Graph, body, conditions, Dependencies, Nesting
+from ...core import AbstractConditionalNode, Plan, Label, Graph, body, Dependencies, Nesting
 
 
 def graph_drawn(handed: Graph | Plan) -> Graph:
@@ -135,7 +135,7 @@ class Block(Frozen):
         '''What is ringed inside it: the entry's `held` where that holds a problem, else
         `None`, so a solve whose interior holds no problem rings nothing inside.'''
         held = self.entry.held
-        return held if held is not None and conditions(held.definitions) else None
+        return held if held is not None and held.definitions_of(AbstractConditionalNode) else None
 
     @property
     def problem(self) -> Label | None:

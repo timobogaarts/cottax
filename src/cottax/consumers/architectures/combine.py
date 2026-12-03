@@ -8,7 +8,7 @@ from collections.abc import Collection, Iterator
 from functools import reduce
 
 from ...core import (
-    ConditionalNode, Edit, Label, Graph, Place, PrimitiveOp, Violation, is_driven, kind_of,
+    ConditionalNode, Edit, Label, Graph, Place, PrimitiveOp, Violation, drivers_in,
 )
 from ...core.frozen import OrderedMap, answer_for_class
 from ...core.maths.graph import NameTaken
@@ -40,9 +40,10 @@ def check_folds_one_kind(op: 'Combine', graph: Graph) -> Iterator[Violation]:
     '''Every folded node is a condition node whose condition is of the declared kind, so the
     kind's join folds them.'''
     off = tuple(n for n in op.nodes
-                if not isinstance(graph[n], ConditionalNode) or not isinstance(kind_of(graph[n]), op.kind))
+                if not isinstance(graph[n], ConditionalNode) or not isinstance(graph[n].condition, op.kind))
     if off:
-        found = dict.fromkeys(type(kind_of(graph[n])).__name__ for n in off)
+        found = dict.fromkeys(type(graph[n].condition if isinstance(graph[n], ConditionalNode)
+                                   else graph[n]).__name__ for n in off)
         yield NotOfKind(off, op.kind.__name__, ', '.join(found))
 
 
@@ -56,7 +57,7 @@ def check_folds_no_attributes(op: 'Combine', graph: Graph) -> Iterator[Violation
 def check_folds_undriven(op: 'Combine', graph: Graph) -> Iterator[Violation]:
     '''No folded node carries a driver: which algorithm answers a join is not read off the
     two, so a fold is of conditions, driven after.'''
-    if driven := tuple(n for n in op.nodes if n in graph.definitions and is_driven(graph[n])):
+    if driven := tuple(n for n in op.nodes if n in drivers_in(graph)):
         yield FoldsDriven(driven)
 
 

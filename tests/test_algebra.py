@@ -12,7 +12,7 @@ from jax.tree_util import GetAttrKey
 
 from cottax.core.frozen import OrderedMap, violations
 from cottax.pytree.path import NodePath, VarPath
-from cottax.core import FunctionalNode, body, conditions, Dependencies, Nesting, Valid
+from cottax.core import FunctionalNode, body, AbstractConditionalNode, Dependencies, Nesting, Valid
 from cottax.core.maths.graph import BlockTooSmall, Graph, NameTaken, NodeInTwoBlocks
 from cottax.core.realisation import implemented
 from cottax.relational import Eq, Relation, RelationalCondition
@@ -268,7 +268,7 @@ def test_the_body_drops_the_problem_and_leaves_what_it_owned_unowned():
     # The unknown becomes a boundary input, which is what a residual guess is.
     problem = RelationalCondition((Relation(V('r_u'), None, Eq),), (), (V('u'),), ())
     g = graph_of(OrderedMap({N('a'): call(['u'], ['r_u']), N('close'): problem}))
-    assert names(conditions(g.definitions)) == ['.close']
+    assert names(tuple(g.definitions_of(AbstractConditionalNode))) == ['.close']
     assert names(body(g).nodes) == ['.a']
     assert body(g).boundary_inputs == (V('u'),)
 

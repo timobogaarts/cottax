@@ -193,7 +193,7 @@ One stored value, facts as views, rules as groups, edits as ops (`plan/`).
   proof; `@requires` per query function; a `hereditary` flag; a global registry of
   contributed rules.
 - Open idea (from the older design): rules a node kind contributes (`in_graph` on the
-  condition class, read through `kind_of`); nothing needs it yet. A repository graph (several
+  condition class, read off `node.condition`); nothing needs it yet. A repository graph (several
   producers of one place before selection) is why `Graph` checks nothing at construction.
 
 ## 5. Step 4 mapped: `run(graph, values)`

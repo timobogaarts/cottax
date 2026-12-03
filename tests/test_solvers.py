@@ -15,6 +15,7 @@ from jax.tree_util import DictKey
 from cottax.core import FunctionalNode
 from cottax.relational import Min, Objective
 from cottax.core.frozen import OrderedMap
+from cottax.core import ConditionalNode
 from cottax.core.conditional import driven as with_driver
 from cottax.core.conditional import Start, Steps
 from cottax.relational.contracts import FixedPointIteration, Minimisation, RootFinding
@@ -103,7 +104,7 @@ def test_next_values_are_the_right_sides_in_the_order_of_the_unknowns():
 
 def driven_node(condition, driver, reports=()):
     '''A start per unknown.'''
-    return with_driver(condition, driver, OrderedMap({Start: tuple(STARTS(u) for u in condition.unknowns)})
+    return with_driver(ConditionalNode(condition), driver, OrderedMap({Start: tuple(STARTS(u) for u in condition.unknowns)})
                        | OrderedMap({Steps: tuple(reports)} if reports else {}))
 
 

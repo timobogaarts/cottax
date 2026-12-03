@@ -11,7 +11,7 @@ import os
 from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from ...core import Graph, Label, Dependencies
-from ...core import is_driven
+from ...core import drivers_in
 from .lookup import minted_from, namespace_of
 from .sequencing import Block, graph_drawn, ordered_graph, walk
 from .style import TERRACOTTA, Style, mix, style_of
@@ -160,7 +160,7 @@ def matrix_struct(graph, *, order: str | Sequence[Label] = 'structure',
     # every category drawn, in the order the rows first show it
     kinds = by_name(category_of(g[n]) for n in names)
 
-    rows = []
+    rows, driven = [], drivers_in(g)
     for n in names:
         node = g[n]
         kind = problem_type_of(node)
@@ -170,7 +170,7 @@ def matrix_struct(graph, *, order: str | Sequence[Label] = 'structure',
         reads, nr = ports(node.reads)
         writes, nw = ports(node.owns)
         rows.append({'name': marked(shown(n, formatter)), 'group': '.'.join(at[n]),
-                     'colour': colour, 'hue': hue, 'kind': kind, 'driven': is_driven(node),
+                     'colour': colour, 'hue': hue, 'kind': kind, 'driven': n in driven,
                      'minted': minted_from(n) is not None, 'depth': depth[n],
                      'reads': reads, 'nr': nr, 'writes': writes, 'nw': nw})
 

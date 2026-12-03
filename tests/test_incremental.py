@@ -27,7 +27,7 @@ from cottax.core import FunctionalNode
 from cottax.core.realisation import implemented
 import purposes
 from cottax.core.frozen import OrderedMap
-from cottax.core import conditions
+from cottax.core import AbstractConditionalNode
 from graphs import graph_of
 
 
@@ -402,7 +402,7 @@ def ask_everything(g: Graph) -> None:
     '''Answer every query, so every layer of cache is warm.'''
     for name in QUERIES:
         ask(g, name)
-    Dependencies.of(g).components, Dependencies.of(g).is_acyclic, conditions(g.definitions)
+    Dependencies.of(g).components, Dependencies.of(g).is_acyclic, tuple(g.definitions_of(AbstractConditionalNode))
 
 
 # ---------------------------------------------------------------- the result itself

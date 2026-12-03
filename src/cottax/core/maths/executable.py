@@ -10,7 +10,7 @@ from .dependencies import Dependencies
 from .valid import Valid
 from .graph import Graph
 from .nesting import Nesting
-from .kinds import AbstractConditionalNode, conditions, enclosers
+from .kinds import AbstractConditionalNode, enclosers
 from .places import Label, Place
 from ..frozen import Violation
 
@@ -19,7 +19,7 @@ def body[G: Graph](g: G) -> G:
     '''
     The graph without its condition nodes: what is run, never answered.
     '''
-    drop = set(conditions(g.definitions))
+    drop = set(g.definitions_of(AbstractConditionalNode))
     return g.subgraph(n for n in g.nodes if n not in drop)
 
 
@@ -53,8 +53,8 @@ def check_no_requirements(g: Graph) -> Iterator[Violation]:
 
     N_P = N_C
     '''
-    for n, d in g.definitions.items():
-        if isinstance(d, AbstractConditionalNode) and not d.owns_inside:
+    for n, d in g.definitions_of(AbstractConditionalNode).items():
+        if not d.owns_inside:
             yield RequirementUnanswered(n, tuple(d.reads_inside))
 
 def check_body_is_dag(g: Graph) -> Iterator[Violation]:

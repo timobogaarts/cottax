@@ -10,7 +10,7 @@ driver                           (Role, Side, ConditionItself, DriverFamily, Dri
  ||
  \/
 node                             (ConditionalNode, its driver fitting it among its rules:
- ||                               check_accepted, check_roles_placed; kind_of, is_driven)
+ ||                               check_accepted, check_roles_placed; drivers_in)
  ||-------------------------------------
  \/        \/          \/              \/
 ops       assign      roles           proof
@@ -28,14 +28,14 @@ vocabulary is imported from here.
 
 from .condition import Condition
 from .driver import ConditionItself, ConditionItselfType, Driver, DriverFamily, PerCondition, PerUnknown, Role, Side
-from .node import ConditionalNode, check_accepted, check_roles_placed, is_driven, kind_of
+from .node import ConditionalNode, check_accepted, check_roles_placed, drivers_in
 from .ops import SetOwnsInside
 from .assign import Assign, AssignByRule, Reassign, Undrive, driven, driving_violations
 from .roles import Start, Steps, role_slots
 from .proof import Driven, DrivenNodes
 
 __all__ = [
-    'Condition', 'ConditionalNode', 'is_driven', 'kind_of', 'SetOwnsInside',
+    'Condition', 'ConditionalNode', 'drivers_in', 'SetOwnsInside',
     'ConditionItself', 'ConditionItselfType', 'Driver', 'DriverFamily', 'PerCondition', 'PerUnknown', 'Role', 'Side',
     'Assign', 'AssignByRule', 'Reassign', 'Undrive', 'driven', 'driving_violations',
     'Start', 'Steps', 'role_slots',

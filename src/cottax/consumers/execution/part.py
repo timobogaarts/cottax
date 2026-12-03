@@ -6,7 +6,6 @@ from typing import Any
 
 from ...core import Label, Minting, Graph, Place, PlaceToPlace, Rules, owns_inside, Dependencies
 from ...core.conditional import AssignByRule, role_slots
-from ...core import is_driven
 from ...core.conditional import ConditionItself, DriverFamily, Role
 from ...core.frozen import AbstractVar, OrderedMap, answer
 from ..surface.interface import Part
@@ -155,7 +154,7 @@ class Running(Part):
             raise NotAnUnknown(key.__name__, unknown, why).raised
         found = [t for t in table if t.key is key and t.problem == at and t.unknown in (unknown, None)]
         if not found:
-            why = ('which no driver answers' if not is_driven(node) else
+            why = ('which no driver answers' if node.driver is None else
                    f'whose driver takes {", ".join(r.__name__ for r in node.driver.data)}')
             raise NotDriverData(at, key.__name__, why).raised
         if found[0].place not in graph.boundary_inputs:

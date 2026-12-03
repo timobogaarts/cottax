@@ -7,7 +7,7 @@ from typing import Any
 
 from ...core import (
     ConditionalNode, FunctionalNode,  Label, Graph, NodeDefinition,
-    Place, per_node_check, Rules, Run, Schedule, Violation, is_driven)
+    Place, per_node_check, Rules, Run, Schedule, Violation, ConditionalNode)
 from ...core.frozen import OrderedMap, checked
 from ...core.conditional import DriverFamily, Role
 from ...core.realisation import Realised, implementation_of, is_implemented
@@ -40,7 +40,7 @@ def check_function_callable[N: Label, V: Place](name: N, node: NodeDefinition[V]
 def check_implements_its_driver[N: Label, V: Place](name: N, node: NodeDefinition[V]
                                                     ) -> Iterator[Violation]:
     '''The implementation is a backend, of the driver's family, supporting the optional roles it uses.'''
-    if is_driven(node) and is_implemented(node):
+    if isinstance(node, ConditionalNode) and node.driver is not None and is_implemented(node):
         implementation, driver = implementation_of(node), node.driver
         if not isinstance(implementation, DriverImplementation):
             yield NotADriverImplementation(name, implementation)

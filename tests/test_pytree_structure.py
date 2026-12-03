@@ -15,6 +15,7 @@ from jax.tree_util import DictKey
 
 from cottax.core import FunctionalNode
 from cottax.core.frozen import OrderedMap
+from cottax.core import ConditionalNode
 from cottax.core.conditional import driven
 from cottax.relational.contracts import RootFinding
 from cottax.core.conditional import Start
@@ -55,7 +56,7 @@ def square(start=START(V('u'))) -> Runnable:
     graph = graph_of({
         N('res'): implemented(FunctionalNode((V('u'), V('z')), (V('r'),)),
                                       lambda u, z: u * u - z),
-        N('h')  : implemented(driven(condition, RootFinding, OrderedMap({Start: (start,)})),
+        N('h')  : implemented(driven(ConditionalNode(condition), RootFinding, OrderedMap({Start: (start,)})),
                                     Newton(rtol=1e-10, atol=1e-10)),
     })
     Runnable.prove(graph)

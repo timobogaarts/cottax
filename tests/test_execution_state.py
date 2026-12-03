@@ -19,6 +19,7 @@ from cottax.consumers.execution.refusals import ValuedTwice
 from cottax.core import FunctionalNode, Graph, answer_for_places
 from cottax.core.frozen.answer import Unanswered
 from cottax.core.answers import NothingToAsk
+from cottax.core import ConditionalNode
 from cottax.core.conditional import driven
 from cottax.core.realisation import implemented
 from cottax.relational import Eq, Relation, RelationalCondition
@@ -111,9 +112,9 @@ def test_a_start_shared_by_two_unknowns_is_valued_twice():
     the state's to say.'''
     v, r_v = W('v'), W('r_v')
     other  = implemented(
-        driven(RelationalCondition((Relation(r_v, None, Eq),), (), (v,), ()), Newton(),
-               OrderedMap({Start: (START,), Budget: (W('^budget.Other'),)}),
-               OrderedMap({Steps: (W('^steps.Other'),)})), newton)
+        driven(ConditionalNode(RelationalCondition((Relation(r_v, None, Eq),), (), (v,), ())), Newton,
+               OrderedMap({Start: (START,), Budget: (W('^budget.Other'),), Steps: (W('^steps.Other'),)})),
+        newton)
     graph = Graph(
         definitions() | {W('DiscC'): call([v, X], [r_v], lambda v, x: v - x),
                          W('Other'): other}, OrderedMap())
@@ -176,12 +177,12 @@ def test_a_run_is_valued_run_and_written_back():
 # ---------------------------------------------------------------- where a problem takes a role
 
 def test_role_slots_pair_each_place_with_its_problem_and_unknown():
-    from cottax.core.conditional import role_slots
+    from cottax.core.conditional import ConditionItself, role_slots
     from test_execution import Budget, History
     graph = nested()
     assert role_slots(graph, Start) == ((START, CLOSE, U), (W('^start.x'), W('target'), X))
-    assert role_slots(graph, Budget) == ((BUDGET, CLOSE, None),
-                                         (W('^budget.target'), W('target'), None))
+    assert role_slots(graph, Budget) == ((BUDGET, CLOSE, ConditionItself),
+                                         (W('^budget.target'), W('target'), ConditionItself))
     assert role_slots(graph, History) == ()                     # a role no driver takes
 
 

@@ -11,7 +11,7 @@ from typing import Any, NamedTuple
 
 from ...core import Label, Graph, Place, Rules, answer_for_places, comparable
 from ...core.conditional import role_slots
-from ...core import conditions, is_driven, owns_inside
+from ...core import drivers_in, owns_inside
 from ...core.frozen import Frozen, OrderedMap
 from .interface import DataStructure
 from .refusals import NoneTakes, NoSlotFor, Unvalued, ValuedTwice
@@ -46,8 +46,7 @@ def slots[N: Label, V: Place](graph: Graph[N, V], at: Callable[[V], V]) -> tuple
     '''Every place a run of `graph` takes a value at, by what the caller calls it: each driver
     datum, also one it computes (a warm start), then each boundary input. A place two problems
     take is there twice.'''
-    roles = dict.fromkeys(r for n in conditions(graph.definitions) if is_driven(graph[n])
-                          for r in graph[n].driver.data)
+    roles = dict.fromkeys(r for driver in drivers_in(graph).values() for r in driver.data)
     return (*(Slot(place, role, problem, u, None if u is None else at(u))
               for role in roles for place, problem, u in _by_unknown(graph, role)),
             *(Slot(p, Inputs, at=p) for p in graph.boundary_inputs))

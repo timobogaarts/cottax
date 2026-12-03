@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from ..frozen import OrderedMap, Violation
 from ..maths import Label, Graph, Place
 from ..plan import Edit, PrimitiveOp
-from .node import ConditionalNode, is_driven, kind_of
+from .node import ConditionalNode
 
 
 # ---------------------------------------------------------------- what is owned inside
@@ -34,8 +34,9 @@ def check_owns_inside_is_stored(op: 'SetOwnsInside', graph: Graph) -> Iterator[V
     with the unknowns by position, so a changed set has them placed again (a reorder too,
     which no count would notice: `Condition.owns_inside`)."""
     if not stores_owns_inside(node := graph[op.node]):
-        yield OwnsInsideNotAChoice(op.node, type(kind_of(node)).__name__)
-    elif is_driven(node):
+        kind = node.condition if isinstance(node, ConditionalNode) else node
+        yield OwnsInsideNotAChoice(op.node, type(kind).__name__)
+    elif node.driver is not None:
         yield OwnsInsideDriven(op.node)
 
 

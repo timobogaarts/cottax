@@ -6,7 +6,7 @@ nobody answered, the default: a grey problem with no slots, a place written as i
 from typing import Any
 
 from ...core.frozen import answer
-from ...core import Label, Mint, Place, kind_of
+from ...core import ConditionalNode, Label, Mint, Place
 from .interface import NodeDrawing, PlaceDrawing
 from .interface_types import Drawn
 
@@ -39,7 +39,7 @@ UNDRAWN, AS_STR = Undrawn(), AsStr()
 
 def drawn(node: Any) -> Drawn:
     '''How `node` is drawn: a condition node by its condition.'''
-    subject = kind_of(node)
+    subject = node.condition if isinstance(node, ConditionalNode) else node
     return answer(NodeDrawing, subject, UNDRAWN).drawn(subject)
 
 

@@ -31,7 +31,6 @@ from cottax.core.realisation.implemented import ImplementationWithoutDriver
 from cottax.relational.rewrites import Undetermine
 from cottax.core.frozen import OrderedMap
 from cottax.core.conditional import Assign, AssignByRule, driven as with_driver, driving_violations, Driven, Undrive
-from cottax.core import is_driven
 from cottax.core.conditional import ConditionItself, DriverFamily, PerCondition, PerUnknown, Role, Side
 from cottax.core.conditional.driver import (
     NotNamed, RoleListedTwice, RoleMissing, RoleUnfinished, RequiresAReport,
@@ -350,7 +349,7 @@ def test_the_predicates_and_the_reprs():
     body = implemented(FunctionalNode((u,), (r,)), print)
     node = with_driver(Holds((r,), (u,)), Bare, NONE)
     assert is_implemented(body) and not is_implemented(node)
-    assert is_driven(node) and not is_driven(node.condition)
+    assert node.driver is not None
     assert repr(node.driver) == 'Bare'
 
 
@@ -460,7 +459,7 @@ def test_a_driven_node_is_implemented_like_a_function():
     done   = Implement(OrderedMap({W('solve'): print})).apply(driven)
     node   = done[W('solve')]
     assert node == implemented(driven[W('solve')], print)
-    assert is_driven(node) and is_implemented(node)
+    assert node.driver is not None and is_implemented(node)
     assert (node.reads, node.owns, node.owns_inside) == (driven[W('solve')].reads,
                                                       driven[W('solve')].owns, (u,))
     assert Unimplement((W('solve'),)).apply(done)[W('solve')] == driven[W('solve')]
@@ -497,7 +496,7 @@ def test_a_driver_goes_on_a_node_carrying_attributes():
     the graph's node finds it. (A fold of such a node is refused: `test_combine`.)'''
     class Note: ...
     noted = with_driver(dataclasses.replace(Holds((r,), (u,)), attributes=OrderedMap({Note: 'n'})), Bare, NONE)
-    assert noted.attributes == OrderedMap({Note: 'n'}) and is_driven(noted)
+    assert noted.attributes == OrderedMap({Note: 'n'}) and noted.driver is not None
 
 
 def test_an_implemented_driven_node_keeps_what_runs_it_through_a_rename():

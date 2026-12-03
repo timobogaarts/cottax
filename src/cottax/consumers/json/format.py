@@ -10,7 +10,7 @@ from ...core import (
     answer_for_labels, answer_for_places, first, Valid,
 )
 from ...core.frozen import Frozen, OrderedMap, answer, answered, answers, checked, dotted, violations
-from ...core import Condition, ConditionalNode, is_driven, kind_of
+from ...core import Condition, ConditionalNode
 from ...core.conditional import Driver
 from ...core.realisation import Implementation, check_implementation_fits, implementation_of, implemented
 
@@ -159,9 +159,9 @@ class NodeWriter[N: Label, V: Place](Frozen):
                 return bare
             return {'kind': IMPLEMENTED, 'node': bare,
                     'implementation': self.implementation(implementation_of(node))}
-        if is_driven(node):
+        if isinstance(node, ConditionalNode) and node.driver is not None:
             return {'kind': DRIVEN, **self.driver(node)}
-        subject = kind_of(node)                 # a condition node is spelled by its condition
+        subject = node.condition if isinstance(node, ConditionalNode) else node   # by its condition
         if (spelling := answer(Spelling, subject, None)) is None:
             raise self.refuse(dotted(type(subject)),
                               'no spelling is registered for its class: import the module that '

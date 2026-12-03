@@ -14,6 +14,7 @@ import equinox as eqx
 from cottax.core import FunctionalNode
 from cottax.relational import Min, Objective
 from cottax.core.frozen import OrderedMap
+from cottax.core import ConditionalNode
 from cottax.core.conditional import driven
 from cottax.core.conditional import Start, Steps
 from cottax.relational.contracts import ConstrainedMinimisation
@@ -69,7 +70,7 @@ def optimise(objective, design, relations, implementation, bounded=False, steps=
     condition  = RelationalCondition(tuple(relations) + bounds, (Objective(V(objective), Min),), unknowns,
                                      parameters)
     return implemented(
-        driven(condition, ConstrainedMinimisation, OrderedMap({Start: tuple(STARTS(u) for u in unknowns)})
+        driven(ConditionalNode(condition), ConstrainedMinimisation, OrderedMap({Start: tuple(STARTS(u) for u in unknowns)})
                | OrderedMap({Steps: (V('n'),)} if steps else {})),
         implementation)
 
@@ -184,7 +185,7 @@ def test_a_limit_held_fixed_is_read_as_a_parameter():
                                     (V('g_max'),))
     out = solve({
         N('m')  : call(['x'], ['f', 'g'], lambda x: ((x - 5.0) ** 2, x)),
-        N('opt'): implemented(driven(condition, ConstrainedMinimisation,
+        N('opt'): implemented(driven(ConditionalNode(condition), ConstrainedMinimisation,
                                            OrderedMap({Start: (STARTS(V('x')),)})), ScipyMinimize()),
     }, {STARTS(V('x')): 0.0, V('g_max'): 2.0})
     assert float(out[V('x')]) == pytest.approx(2.0, abs=1e-6)

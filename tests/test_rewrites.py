@@ -15,9 +15,8 @@ from cottax.core.frozen import OrderedMap
 from cottax.relational import Min, Objective
 from cottax.core.plan import Cut, Insert, Plan
 from graphs import refusals
-from cottax.core import Condition, ConditionalNode, FunctionalNode, body, conditions, Dependencies
+from cottax.core import Condition, ConditionalNode, FunctionalNode, body, AbstractConditionalNode, Dependencies
 from cottax.core.conditional import Assign, driven as with_driver
-from cottax.core import is_driven
 from cottax.core.conditional import DriverFamily
 from cottax.core.conditional import Start
 from cottax.assemblies.jax import absolute
@@ -135,7 +134,7 @@ def test_a_fixed_point_cut_is_one_node_and_stays_cyclic(looped):
     g = o.apply(looped)
     assert names(g) == ['.d1', '.d2', '.obj', '^solve.y1']
     assert not Dependencies.of(g).is_acyclic
-    assert conditions(g.definitions) == (o.at,)
+    assert tuple(g.definitions_of(AbstractConditionalNode)) == (o.at,)
     assert is_fixed_point(g[o.at].condition)
     assert g[o.at].condition.relations == (Relation(o.copies[0], Y1, Eq),)   # `^copy.y1 = y1`
     assert g[o.at].owns == o.copies and g[o.at].reads == o.vars
@@ -425,7 +424,7 @@ def test_assign_derives_one_start_per_unknown(sellar):
     g   = assigned(Plan(sellar) + cut, cut.at, Picard).graph
     node = g[cut.at]
 
-    assert is_driven(node) and is_fixed_point(node.condition)
+    assert node.driver is not None and is_fixed_point(node.condition)
     assert node.driver.data == OrderedMap({Start: (START(HAT(Y2)),)})
     assert START(HAT(Y2)) in g.boundary_inputs
 
@@ -471,7 +470,7 @@ def test_assign_keeps_an_optimise_start_apart_from_its_conditions():
     }))
     opt = assigned(Plan(g), N('opt'), Descent).graph[N('opt')]
 
-    assert is_driven(opt) and is_optimise(opt.condition)
+    assert opt.driver is not None and is_optimise(opt.condition)
     assert opt.driver.data == OrderedMap({Start: (START(V('x')),)})
     assert opt.reads_inside == (V('f'),)
 
@@ -520,7 +519,7 @@ def test_determine_names_the_unknowns_and_keeps_the_binding():
     assert p.graph.nodes == (N('m'), N('c'))            # in place: the binding did not move
     assert problem_type_of(p.graph[N('c')]) == 'root-find'
     assert p.graph[N('c')].condition.unknowns == (U,)
-    assert conditions(p.graph.definitions) == (N('c'),)
+    assert tuple(p.graph.definitions_of(AbstractConditionalNode)) == (N('c'),)
 
 
 def test_determine_takes_no_target_type_because_the_shape_follows():
