@@ -43,7 +43,7 @@ from cottax.core.realisation import (
     implementation_of, is_implemented,
 )
 from cottax.core.realisation.proof import NoImplementation
-from cottax.core.plan.primitive_ops import (
+from cottax.core.plan.composite_ops import (
     AttributeAlreadySet, AttributeNotSet, NoAttributeNamed,
 )
 
@@ -147,8 +147,8 @@ def placed(unknowns=(u,), steps=True) -> OrderedMap:
 
 def graph():
     '''A body owning `r` from `u`, and the problem `r` holds over `u`.'''
-    return Graph(OrderedMap({W('body'): FunctionalNode((u,), (r,)),
-                                                  W('solve'): Holds((r,), (u,))}), OrderedMap())
+    return Graph({W('body'): FunctionalNode((u,), (r,)),
+                                                  W('solve'): Holds((r,), (u,))}, {})
 
 
 def kinds(found) -> list[type]:
@@ -380,24 +380,24 @@ def test_undrive_after_a_rename_takes_every_edge_with_it():
 
 def driven_graph() -> Graph:
     '''`body` computes `r` from `u`; `solve` determines `u`, driven; `src` is unrelated.'''
-    return Graph(OrderedMap({
+    return Graph({
         W('body') : FunctionalNode((u, k), (r,)),
         W('solve'): with_driver(Holds((r,), (u,)), Bare, NONE),
         W('src')  : FunctionalNode((), (W('u0'),)),
-    }), OrderedMap())
+    }, {})
 
 
 def test_replace_puts_a_definition_the_caller_already_holds_in_place():
     g     = driven_graph()
     fresh = with_driver(Holds((r,), (u,)), Bare, NONE)
-    after = Replace(W('solve'), fresh).apply(g)
+    after = Replace({W('solve'): fresh}).apply(g)
     assert after[W('solve')] is fresh
     assert after.nodes == g.nodes                       # in place: the binding did not move
 
 
 def test_replace_and_rename_refuse_an_unbound_node():
     with pytest.raises(KeyError, match='not a node'):
-        Replace(W('nope'), Holds((r,), (u,))).apply(driven_graph())
+        Replace({W('nope'): Holds((r,), (u,))}).apply(driven_graph())
     with pytest.raises(KeyError, match='not a node'):
         Rename(W('nope'), ((u, v),)).apply(driven_graph())
 
@@ -413,7 +413,7 @@ def test_assign_then_undrive_is_the_statement_again():
 
 def test_implement_then_unimplement_is_the_function_again():
     g0   = graph()
-    done = Implement(OrderedMap({W('body'): 'a description, not a callable'})).apply(g0)
+    done = Implement({W('body'): 'a description, not a callable'}).apply(g0)
     assert done[W('body')] == implemented(g0[W('body')],
                                                   'a description, not a callable')
     assert Unimplement((W('body'),)).apply(done)[W('body')] == g0[W('body')]
@@ -423,7 +423,7 @@ def test_implement_then_unimplement_is_the_function_again():
     (lambda: Assign(W('body'), Bare, NONE),           [NotAConditionalNode]),
     (lambda: Assign(W('solve'), Solo, NONE),          [RoleMissing]),
     (lambda: Undrive(W('solve')),                        [NotDriven]),
-    (lambda: Implement(OrderedMap({W('solve'): print})), [ImplementationWithoutDriver]),
+    (lambda: Implement({W('solve'): print}), [ImplementationWithoutDriver]),
     (lambda: Unimplement((W('body'),)),                  [AttributeNotSet]),
 ])
 def test_each_edit_refuses_the_wrong_node_as_data(op, found):
@@ -433,7 +433,7 @@ def test_each_edit_refuses_the_wrong_node_as_data(op, found):
 def test_a_requirement_is_refused_by_the_driver_before_the_graph_is_touched():
     '''What `apply` would raise from the driven node's constructor, `refusals` already says --
     and a node determining nothing is refused by the driver's own `accepts`.'''
-    g0 = Graph(OrderedMap({W('req'): Holds((r,), ())}), OrderedMap())
+    g0 = Graph({W('req'): Holds((r,), ())}, {})
     assert kinds(refusals(Assign(W('req'), Solo, placed(())), g0)) == [NotAccepted]
 
 
@@ -446,7 +446,7 @@ def test_a_driver_is_not_put_on_twice():
     assert kinds(refusals(solo, solo.apply(graph()))) == [DrivenTwice]
     with pytest.raises(TypeError, match='already carries an algorithm'):
         solo.apply(solo.apply(graph()))
-    body = Implement(OrderedMap({W('body'): print}))
+    body = Implement({W('body'): print})
     assert kinds(refusals(body, body.apply(graph()))) == [AttributeAlreadySet]
 
 
@@ -456,7 +456,7 @@ def test_a_driven_node_is_implemented_like_a_function():
     '''One op at both levels: a body on a function, what runs the driver on a driven
     node -- and `Unimplement` takes either off.'''
     driven = Assign(W('solve'), Solo, placed()).apply(graph())
-    done   = Implement(OrderedMap({W('solve'): print})).apply(driven)
+    done   = Implement({W('solve'): print}).apply(driven)
     node   = done[W('solve')]
     assert node == implemented(driven[W('solve')], print)
     assert node.driver is not None and is_implemented(node)
@@ -471,8 +471,8 @@ def test_the_outer_layer_comes_off_first():
     layer's op, which cannot ask the realised layer's rule: the node it leaves is refused
     where that rule is asked, by a realised graph.'''
     driven = Assign(W('solve'), Bare, NONE).apply(graph())
-    done   = Implement(OrderedMap({W('solve'): print})).apply(driven)
-    again  = Implement(OrderedMap({W('solve'): print}))
+    done   = Implement({W('solve'): print}).apply(driven)
+    again  = Implement({W('solve'): print})
     undriven = Undrive(W('solve')).apply(done)
     assert ImplementationWithoutDriver in kinds(Realised.check(undriven))
     assert kinds(refusals(Assign(W('solve'), Bare, NONE), done)) == [DrivenTwice]
@@ -486,9 +486,9 @@ def test_an_implementation_goes_on_a_function_or_a_driven_node():
     a realised graph; built by hand, the node exists until then.'''
     bare = implemented(Holds((r,), (u,)), print)
     assert kinds(check_implementation_fits.node(W('solve'), bare)) == [ImplementationWithoutDriver]
-    assert kinds(refusals(Implement(OrderedMap({W('solve'): print})), graph())) == [ImplementationWithoutDriver]
+    assert kinds(refusals(Implement({W('solve'): print}), graph())) == [ImplementationWithoutDriver]
     with pytest.raises(TypeError, match='Implementation does not fit a ConditionalNode'):
-        Implement(OrderedMap({W('solve'): print})).apply(graph())
+        Implement({W('solve'): print}).apply(graph())
 
 
 def test_a_driver_goes_on_a_node_carrying_attributes():
@@ -504,7 +504,7 @@ def test_an_implemented_driven_node_keeps_what_runs_it_through_a_rename():
     `relabel` puts the driver and the attributes back, and the implementation holds, the
     family being the same.'''
     driven = Assign(W('solve'), Solo, placed()).apply(graph())
-    done   = Implement(OrderedMap({W('solve'): print})).apply(driven)
+    done   = Implement({W('solve'): print}).apply(driven)
     moved  = Rename(W('solve'), ((W('^start.u'), g),)).apply(done)[W('solve')]
     assert is_implemented(moved) and moved.driver.data[Start] == (g,)
 
@@ -512,7 +512,7 @@ def test_an_implemented_driven_node_keeps_what_runs_it_through_a_rename():
 def test_one_op_implements_several_nodes_and_takes_them_off():
     '''A backend chosen is one decision: one op, one rebuild.'''
     driven = Assign(W('solve'), Solo, placed()).apply(graph())
-    done   = Implement(OrderedMap({W('body'): len, W('solve'): print})).apply(driven)
+    done   = Implement({W('body'): len, W('solve'): print}).apply(driven)
     assert (implementation_of(done[W('body')]), implementation_of(done[W('solve')])) == (len, print)
     assert Unimplement((W('body'), W('solve'))).apply(done) == driven
 
@@ -529,7 +529,7 @@ def test_driven_then_realised():
     what it adds, by kind, and nothing a backend asks.'''
     g0     = graph()
     driven = Assign(W('solve'), Solo, placed()).apply(g0)
-    done   = Implement(OrderedMap({W('body'): len, W('solve'): print})).apply(driven)
+    done   = Implement({W('body'): len, W('solve'): print}).apply(driven)
     assert kinds(Driven.check(g0)) == [Undriven]
     assert kinds(Realised.check(driven)) == [NoImplementation, NoImplementation]
     Realised.prove(done)

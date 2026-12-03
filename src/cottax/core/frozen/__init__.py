@@ -8,13 +8,14 @@ registered with `answers` and found by `answer`, or a `Choice`, its finals marke
 (`answer.py`).
 '''
 
-from .base import AbstractClassVar, AbstractVar, Frozen, Marker, PerLevel, remembered
-from .ordered_map import OrderedMap
+from .base import AbstractClassVar, AbstractVar, Frozen, Marker, PerLevel, converted, remembered
+from .ordered_map import OrderedMap, as_ordered_map
 from .answer import Answer, Choice, answer, answer_for_class, answered, answers, choice, choices
 from .violation import Violation, checked, dotted, first, name_of, violations
 
 __all__ = [
-    'AbstractClassVar', 'AbstractVar', 'Frozen', 'Marker', 'PerLevel', 'remembered', 'OrderedMap',
+    'AbstractClassVar', 'AbstractVar', 'Frozen', 'Marker', 'PerLevel', 'converted', 'remembered', 'OrderedMap',
+    'as_ordered_map',
     'Answer', 'Choice', 'answer', 'answer_for_class', 'answered', 'answers', 'choice', 'choices',
     'Violation', 'checked', 'first', 'violations', 'name_of', 'dotted',
 ]

@@ -8,7 +8,7 @@ from ...core import (
     Condition, ConditionalNode, Label, NodeDefinition, Place, Violation,
     Graph, GraphOp, Plan, Valid,
 )
-from ...core.frozen import Frozen, OrderedMap, answer, answers, checked
+from ...core.frozen import Frozen, OrderedMap, answer, answers, checked, converted, as_ordered_map
 from ..surface.interface import DerivedNames, Written
 from ..surface.interface_types import Field, Index, Key, Step
 from .interface_types import Declaration, Tagged, Tags, Wrapper, merged_tags, untagged
@@ -27,9 +27,9 @@ class Declared[N: Label, V: Place](Frozen):
     '''
 
     plan       : Plan
-    given      : OrderedMap[V, Any] = dataclasses.field(compare=False)
-    place_tags : Tags[V] = dataclasses.field(default=OrderedMap(), compare=False)
-    node_tags  : Tags[N] = dataclasses.field(default=OrderedMap(), compare=False)
+    given      : OrderedMap[V, Any] = converted(as_ordered_map, compare=False)
+    place_tags : Tags[V] = converted(as_ordered_map, default={}, compare=False)
+    node_tags  : Tags[N] = converted(as_ordered_map, default={}, compare=False)
 
     @property
     def graph(self) -> Graph[N, V]:
@@ -44,7 +44,7 @@ class Declared[N: Label, V: Place](Frozen):
         inputs = set(self.graph.boundary_inputs)
         if stray := tuple(p for p in values if p not in inputs):
             raise NotAnInput(stray).raised
-        return dataclasses.replace(self, given=OrderedMap({**self.given, **values}))
+        return dataclasses.replace(self, given={**self.given, **values})
 
 # ---------------------------------------------------------------- a tree of models walked
 
@@ -70,8 +70,8 @@ def declare(*models: Any) -> Declared:
     if (first := next(places, None)) is None:
         if found:
             raise Nameless(tuple(leaf for _, leaf, _ in found)).raised
-        return Declared(Plan(Graph(OrderedMap(), OrderedMap())),
-                        OrderedMap())
+        return Declared(Plan(Graph({}, {})),
+                        {})
     names = answer(DerivedNames, first)
     nodes, node_tags = [], []
     for steps, leaf, tags in found:

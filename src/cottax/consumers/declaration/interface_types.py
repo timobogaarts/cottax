@@ -13,7 +13,9 @@ import sys
 from typing import TYPE_CHECKING, Any, overload
 
 from ...core import ConditionalNode, FunctionalNode, Label, Mint, NodeDefinition, Place, Violation, minted
-from ...core.frozen import AbstractClassVar, AbstractVar, Frozen, OrderedMap, answer, name_of
+from ...core.frozen import (
+    AbstractClassVar, AbstractVar, Frozen, OrderedMap, answer, as_ordered_map, converted, name_of,
+)
 from ...core.realisation import implemented
 from ..surface.interface_types import Given, Key, Named, Surface
 from .refusals import HeldByValue, NoOutputs, NotPositional, ReadsUnlike, Unnamed
@@ -170,8 +172,8 @@ class Wrapper[N: Label, V: Place](Declaration[N, V]):
     '''The place each parameter of `fn` reads, in signature order, with the value where one
     was written.'''
     outputs          : tuple[V, ...]
-    output_tags      : Tags[V] = dataclasses.field(default=OrderedMap(), kw_only=True,
-                                                   compare=False)
+    output_tags      : Tags[V] = converted(as_ordered_map, default={}, kw_only=True,
+                                             compare=False)
     '''The tags written on its outputs.'''
     function_outputs : AbstractVar[tuple[V, ...]]
     '''The places its return values are written to, in order: a residual's are places of

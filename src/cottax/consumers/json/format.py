@@ -154,7 +154,7 @@ class NodeWriter[N: Label, V: Place](Frozen):
         if node.attributes:
             if others := [k.__name__ for k in node.attributes if k is not Implementation]:
                 raise self.refuse(', '.join(others), 'an attribute this format has no spelling for')
-            bare = self.node(dataclasses.replace(node, attributes=OrderedMap()))
+            bare = self.node(dataclasses.replace(node, attributes={}))
             if not self.implementations:
                 return bare
             return {'kind': IMPLEMENTED, 'node': bare,

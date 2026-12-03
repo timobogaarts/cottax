@@ -117,11 +117,13 @@ One stored value, facts as views, rules as groups, edits as ops (`plan/`).
      and after every op; `graphs` built by a loop; `+` applies, a refused op never enters.
      A graph need not be `Valid` between ops (a model repository never is); assemblies ask
      `keeps=Valid`.
-   - **`primitive_ops.py`**: Insert, Delete (refuses stranding a pair: `Stranded`), Nest
-     (refuses an unbound end), Unnest, Contract (`Graph.boxed` as an edit; a box at a new name
-     is appended, as `contracted` places it), Replace, Rename, Cut, Set/RemoveAttribute.
-     Refusals from intent sit on the op, not on `Edit`. Keeping attributes is `relabel`'s
-     contract.
+   - **`primitive_ops.py`**: the five primitives, one per `Edit` field: Insert, Delete
+     (refuses stranding a pair: `Stranded`), Nest (refuses an unbound end), Unnest, Replace
+     (a map, so batchable).
+   - **`composite_ops.py`**: the generic composites over those: Rename, Cut,
+     Set/RemoveAttribute, Contract (`Graph.boxed` as an edit; a box at a new name is
+     appended, as `contracted` places it). Refusals from intent sit on the op, not on `Edit`.
+     Keeping attributes is `relabel`'s contract.
    - **Outside `plan/`**: AssignByRule, ImplementDrivers, Drive, FixedPointCut,
      CloseFunctionalCycles are `Composite`s; SetOwnsInside, Assign, Undrive, Combine are
      `PrimitiveOp`s (`assigned_by_rule` shared by AssignByRule and Drive). `Architecture` is a

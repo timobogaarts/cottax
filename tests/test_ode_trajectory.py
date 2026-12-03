@@ -189,8 +189,8 @@ def test_1_decay_the_history_against_the_exponential_the_final_state_unchanged()
     ts = jnp.linspace(0.0, 2.0, 5)
     out = run(GraphWithValues(driven(decay, implementation=diffrax_run()), values(
         k=0.5, x0=1.0, span=(0.0, 2.0), times=ts)))
-    without = run(GraphWithValues(driven(bare, implementation=diffrax_run()), OrderedMap({
-        s.place('k'): 0.5, s.place(cx.initial('x')): 1.0, s.place(cx.span('x')): (0.0, 2.0)})))
+    without = run(GraphWithValues(driven(bare, implementation=diffrax_run()), {
+        s.place('k'): 0.5, s.place(cx.initial('x')): 1.0, s.place(cx.span('x')): (0.0, 2.0)}))
     xs, err = out[s.place('xs')], float(jnp.max(jnp.abs(out[s.place('xs')] - jnp.exp(-0.5 * ts))))
     print(f'\n[1] xs={xs.tolist()}\n    max |xs - exp(-kt)| = {err:.2e}; final with '
           f'{float(out[s.place("x")])!r}, without {float(without[s.place("x")])!r}')
@@ -315,7 +315,7 @@ def test_6_the_trajectory_asked_of_drive_or_assigned_by_hand():
     by_drive = driven(bare, area_of_bare, implementation=diffrax_run(), optional=(Trajectory,))
     at, g = problem('bare'), declare(bare, area_of_bare).graph
     by_hand = (Plan(g) + s.assign(at, RECORDING, optional=(Trajectory,))
-               + Implement(OrderedMap({at: diffrax_run()}))).graph
+               + Implement({at: diffrax_run()})).graph
     Runnable.prove(by_hand)
     assert by_drive == by_hand
     out = run(GraphWithValues(by_drive, inputs))
@@ -394,7 +394,7 @@ def test_8_an_implementation_without_the_report_is_refused_by_drive_and_by_the_p
     '''`Drive` asks before the graph is touched; implemented by hand, the proof refuses it.'''
     with pytest.raises(TypeError, match='EndOnly does not support'):
         Plan(declare(decay).graph) + Drive((EndOnly(10),), s.role_places)
-    g = (Plan(declare(decay).graph) + Implement(OrderedMap({problem('decay'): EndOnly(10)}))).graph
+    g = (Plan(declare(decay).graph) + Implement({problem('decay'): EndOnly(10)})).graph
     assert [type(v) for v in Runnable.check(g)] == [NotSupported]
     Runnable.prove((Plan(declare(bare).graph)
            + Drive((EndOnly(10),), s.role_places)).graph)
@@ -443,8 +443,8 @@ def test_9_two_odes_recording_alike_join_as_one_driven_problem():
     assert one.family is two.family and one.data == two.data
     g = (Plan(declared) + Undrive(at) + Undrive(other)
          + Combine(at, (at, other), OdeCondition)
-         + Assign(at, one.family, OrderedMap({**one.data, **{
-                  role: one.reports[role] + two.reports[role] for role in one.reports}}))).graph
+         + Assign(at, one.family, {**one.data, **{
+                  role: one.reports[role] + two.reports[role] for role in one.reports}})).graph
     assert g[at].driver.data == OrderedMap({Times: (s.place('times'),)})
     assert g[at].driver.reports == OrderedMap({Trajectory: (s.place('xs'), s.place('vs'))})
     ts = jnp.linspace(0.0, 1.5, 7)

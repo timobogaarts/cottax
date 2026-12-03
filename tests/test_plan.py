@@ -74,9 +74,9 @@ def test_delete_leaves_what_a_survivor_read_unowned(sellar):
 
 def test_insert_refuses_a_name_or_an_output_already_taken(looped):
     with pytest.raises(ValueError, match='already bound'):
-        Insert(OrderedMap({N('d1'): source(R)})).apply(looped)
+        Insert({N('d1'): source(R)}).apply(looped)
     with pytest.raises(ValueError, match='owned by both'):                    # where `Valid` is kept
-        Plan(looped, keeps=Valid) + Insert(OrderedMap({N('other'): source(Y1)}))
+        Plan(looped, keeps=Valid) + Insert({N('other'): source(Y1)})
 
 
 # ---------------------------------------------------------------- composed
@@ -88,7 +88,7 @@ class Retype(Composite):
     def _ops(self, graph):
         return (
             Delete((N('d2'),)),
-            Insert(OrderedMap({N('d2b'): call([Y1, Z], [Y2])})),
+            Insert({N('d2b'): call([Y1, Z], [Y2])}),
         )
 
 
@@ -96,7 +96,7 @@ def test_each_op_is_checked_against_the_graph_it_will_meet(looped):
     '''The insert alone would be refused -- `y2` is produced -- and is not, because the
     delete has already been applied by the time it is checked.'''
     with pytest.raises(ValueError, match='owned by both'):
-        Plan(looped, keeps=Valid) + Insert(OrderedMap({N('d2b'): call([Y1, Z], [Y2])}))
+        Plan(looped, keeps=Valid) + Insert({N('d2b'): call([Y1, Z], [Y2])})
     assert names((Plan(looped, keeps=Valid) + Retype()).graph) == ['.d1', '.d2b', '.obj']
 
 
@@ -109,7 +109,7 @@ def test_a_composed_op_is_one_op_in_the_plan(looped):
 # ---------------------------------------------------------------- the plan
 
 def test_a_plan_is_its_prefixes(looped):
-    drop, add = Delete((N('obj'),)), Insert(OrderedMap({N('con'): call([Y2], [C])}))
+    drop, add = Delete((N('obj'),)), Insert({N('con'): call([Y2], [C])})
     plan = looped + drop + add
     assert plan.graph == add.apply(drop.apply(looped))
     assert plan.graphs == (looped, drop.apply(looped), add.apply(drop.apply(looped)))
@@ -143,7 +143,7 @@ def test_a_definition_that_cannot_rename_itself_cannot_exist():
 # ---------------------------------------------------------------- an op's change, as data
 
 def test_an_op_gives_its_change_as_edits_and_the_graph_they_leave(looped):
-    add, drop = Insert(OrderedMap({N('d0'): source(R)})), Delete((N('obj'),))
+    add, drop = Insert({N('d0'): source(R)}), Delete((N('obj'),))
     graph, edits = add.apply(looped), add.edits(looped)
     assert edits == (Edit(insert=add.nodes),) and graph == add.apply(looped)
 
@@ -174,18 +174,18 @@ def test_a_name_an_op_looks_up_is_refused_by_the_lookup_noted_with_the_op(looped
 
 
 def test_an_op_needs_of_its_input_what_its_checks_assume(looped):
-    twice = Graph(looped.definitions | {N('d3'): source(Y1)}, OrderedMap())   # Y1 owned twice
+    twice = Graph(looped.definitions | {N('d3'): source(Y1)}, {})   # Y1 owned twice
     assert Delete((N('d3'),)).apply(twice) == looped             # needs nothing: it repairs
     with pytest.raises(ValueError, match='owned by both'):
         Cut(Y1, (N('d2'),), lambda v: v).apply(twice)            # needs `Valid`: refused first
 
 
 def test_a_graph_need_not_be_valid_between_ops_and_a_plan_keeps_what_it_asks(looped):
-    twice = Insert(OrderedMap({N('d3'): source(Y1)}))            # Y1 owned twice: not `Valid`
+    twice = Insert({N('d3'): source(Y1)})            # Y1 owned twice: not `Valid`
     assert (Plan(looped) + twice + Delete((N('d3'),))).graph == looped     # keeps nothing by default
     with pytest.raises(ValueError, match='owned by both'):
         Plan(looped, keeps=Valid) + twice
-    add = Insert(OrderedMap({N('d0'): source(R)}))
+    add = Insert({N('d0'): source(R)})
     Plan(looped, keeps=Valid) + add
     with pytest.raises(ValueError):
         Plan(looped, keeps=Executable) + add                     # the loop has no driver
@@ -194,7 +194,7 @@ def test_a_graph_need_not_be_valid_between_ops_and_a_plan_keeps_what_it_asks(loo
 def test_a_plan_refuses_a_base_not_holding_what_it_keeps(looped):
     '''`keeps` holds of every graph the plan holds, the base included.'''
     from cottax.core.maths.graph import Graph
-    broken = Graph(looped.definitions, OrderedMap({N('d1'): N('nope')}))
+    broken = Graph(looped.definitions, {N('d1'): N('nope')})
     assert Plan(broken).base == broken                      # nothing asked by default
     with pytest.raises(KeyError, match='not a node'):
         Plan(broken, keeps=Valid)

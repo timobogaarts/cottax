@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from typing import Any
 
 from ....core import ConditionalNode, Label, NodeDefinition, Place, Violation, minted
-from ....core.frozen import AbstractVar, Frozen, OrderedMap, violations, name_of
+from ....core.frozen import AbstractVar, Frozen, OrderedMap, violations, name_of, converted, as_ordered_map
 from ....consumers.surface.interface import DerivedNames
 from ...mints import Cond, Require
 from ....consumers.declaration.interface_types import (
@@ -62,8 +62,8 @@ class Bounds[V: Place](Frozen):
     number was written), or `None` for zero; a place absent from a side is unbounded there.
     '''
 
-    at_least : OrderedMap[V, PlaceWithValue[V] | None]
-    at_most  : OrderedMap[V, PlaceWithValue[V] | None]
+    at_least : OrderedMap[V, PlaceWithValue[V] | None] = converted(as_ordered_map)
+    at_most  : OrderedMap[V, PlaceWithValue[V] | None] = converted(as_ordered_map)
 
     def relations(self, among: tuple[V, ...]) -> tuple[Relation[V], ...]:
         '''`lo <= x` and `x <= hi` for each of `among` that a side bounds; a side of `None`
@@ -152,7 +152,7 @@ class InequalityConstraint[N: Label, V: Place](Constraint[N, V]):
 class EqualityConstraint[N: Label, V: Place](Constraint[N, V]):
     '''Each output equal to its target: `h = h_target`, or `h = 0` where it is `None`.'''
 
-    targets : OrderedMap[V, PlaceWithValue[V] | None]
+    targets : OrderedMap[V, PlaceWithValue[V] | None] = converted(as_ordered_map)
     '''Each output's target (with its value where a number was written), or `None` for
     zero.'''
 

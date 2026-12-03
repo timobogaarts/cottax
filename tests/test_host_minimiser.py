@@ -81,8 +81,7 @@ def graph(nodes):
 
 
 def solve(nodes, values):
-    return run(GraphWithValues(graph(nodes), OrderedMap(
-        {k: jnp.asarray(v) for k, v in values.items()})))
+    return run(GraphWithValues(graph(nodes), {k: jnp.asarray(v) for k, v in values.items()}))
 
 
 def traced_run(g, values):
@@ -406,7 +405,7 @@ def test_unknowns_under_a_jit_is_in_the_models_units_and_retraces_for_no_scale()
 
     condition = RelationalCondition((), (Objective(V('f'), Min),), (V('x'),), ())
     implementation = implemented(driven(ConditionalNode(condition), ConstrainedMinimisation,
-                                              OrderedMap({Start: (STARTS(V('x')),), cx.Scales: (V('s'),)})),
+                                              {Start: (STARTS(V('x')),), cx.Scales: (V('s'),)}),
                                  Asks(ask=ask))
     go = eqx.filter_jit(traced_run)
     nodes = {N('m'): call(['x'], ['f'], model), N('opt'): implementation}

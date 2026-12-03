@@ -73,7 +73,7 @@ def test_an_array_in_the_graph_is_refused_naming_its_leaves():
 def test_an_array_in_a_solver_setting_is_named_by_its_leaf():
     '''The leaves are found under every field, a solver's settings included.'''
     h     = SQUARE[N('h')]
-    held  = implemented(dataclasses.replace(h, attributes=OrderedMap()), dataclasses.replace(
+    held  = implemented(dataclasses.replace(h, attributes={}), dataclasses.replace(
         implementation_of(h), atol=jnp.asarray(1e-8)))
     found = list(Jittable.check(graph_of(dict(SQUARE.definitions) | {N('h'): held})))
     assert [type(v) for v in found] == [Unhashable]

@@ -9,7 +9,7 @@ from ...core import Label, Mint, Place, PlaceToPlace
 from ...core import Condition
 from ...core.conditional import ConditionItself, ConditionItselfType, Role
 from ...core.conditional import roles
-from ...core.frozen import Frozen, OrderedMap, answer, answer_for_class
+from ...core.frozen import Frozen, OrderedMap, answer, answer_for_class, converted, as_ordered_map
 from .refusals import NoPlaceFor, NotANode, NotAPlace, StandsForSeveral
 
 if TYPE_CHECKING:                                   # the interface is built on this
@@ -207,7 +207,7 @@ class RolePlaces(Frozen):
     says so. `a | b` joins two, `b`'s winning.
     '''
 
-    entries : OrderedMap[type[Role], PlaceToPlace]
+    entries : OrderedMap[type[Role], PlaceToPlace] = converted(as_ordered_map)
 
     def rule(self, role: type[Role]) -> PlaceToPlace:
         '''The rule for `role`: its own entry, else its nearest ancestor's.'''

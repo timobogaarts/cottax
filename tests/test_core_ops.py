@@ -1,5 +1,5 @@
 '''
-`core/plan/primitive_ops.py`'s edits on what a node reads and owns: `Cut`, which names no
+`core/plan/composite_ops.py`'s edits on what a node reads and owns: `Cut`, which names no
 relation. `Determine` / `Undetermine` are relational's, and `test_rewrites.py`'s.
 
 Names are built by hand from key entries, as in `test_algebra.py` and `test_rewrites.py`.
@@ -90,7 +90,7 @@ def test_a_bare_cut_leaves_the_producer_droppable(looped):
 def test_a_residual_makes_the_pair_an_edge(looped):
     '''Reading both halves puts the producer back in the structure, where a restriction sees it.'''
     op = opening(looped, Y1)
-    g  = (looped + op + Insert(OrderedMap({N('res'): call([Y1, op.copy], [R])}))).graph
+    g  = (looped + op + Insert({N('res'): call([Y1, op.copy], [R])})).graph
     assert Dependencies.of(g).is_acyclic
     assert names(contributing(g, F, R)) == ['.d1', '.d2', '.obj', '.res']
 
@@ -98,7 +98,7 @@ def test_a_residual_makes_the_pair_an_edge(looped):
 def test_a_source_that_reads_nothing_leaves_the_producer_droppable(looped):
     '''Driving from outside: acyclic, but nothing inside needs the computed value.'''
     op = opening(looped, Y1)
-    g  = (looped + op + Insert(OrderedMap({N('guess'): source(op.copy)}))).graph
+    g  = (looped + op + Insert({N('guess'): source(op.copy)})).graph
     assert Dependencies.of(g).is_acyclic
     assert '.d1' not in names(contributing(g, F))
 
@@ -107,7 +107,7 @@ def test_a_source_that_reads_the_computed_value_keeps_the_cycle(looped):
     '''`d1 -> mda -> d2 -> d1`. The loop is closed inside the graph, so cutting bought
     nothing that assigning a driver would not have.'''
     op = opening(looped, Y1)
-    g  = (looped + op + Insert(OrderedMap({N('mda'): call([Y1], [op.copy])}))).graph
+    g  = (looped + op + Insert({N('mda'): call([Y1], [op.copy])})).graph
     assert not Dependencies.of(g).is_acyclic
     assert '.d1' in names(contributing(g, F))
 

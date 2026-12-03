@@ -157,7 +157,7 @@ CASES : list[Case] = [
 
     # -------------------------------------------------- chain
     op_case('chain-insert', chain(),
-            Insert(OrderedMap({N('d'): call([Y], [W])})),
+            Insert({N('d'): call([Y], [W])}),
             graph_of(OrderedMap({
                 N('c'): call([B], [Y]),
                 N('b'): call([A], [B]),
@@ -210,7 +210,7 @@ CASES : list[Case] = [
 
     # -------------------------------------------------- deep
     op_case('deep-insert', deep(),
-            Insert(OrderedMap({N('probe'): call([FLUX], [OUT2])})),
+            Insert({N('probe'): call([FLUX], [OUT2])}),
             graph_of(OrderedMap({
                 N('mesh') : source(MESH),
                 FEM       : call([MESH],   [PSI, Q]),
@@ -241,7 +241,7 @@ CASES : list[Case] = [
 
     # -------------------------------------------------- wide
     op_case('wide-insert', wide(),
-            Insert(OrderedMap({N('extra'): call([Y2], [G])})),
+            Insert({N('extra'): call([Y2], [G])}),
             graph_of(OrderedMap({
                 N('src')  : source(Z, M),
                 N('multi'): call([Z, M, W], [Y1, Y2, F]),
@@ -250,10 +250,10 @@ CASES : list[Case] = [
             }))),
 
     op_case('wide-insert-two', wide(),
-            Insert(OrderedMap({
+            Insert({
                 N('extra'): call([Y2], [G]),
                 N('more') : call([G],  [K]),     # the delta reads what the delta owns
-            })),
+            }),
             graph_of(OrderedMap({
                 N('src')  : source(Z, M),
                 N('multi'): call([Z, M, W], [Y1, Y2, F]),
@@ -284,7 +284,7 @@ CASES : list[Case] = [
 
     # -------------------------------------------------- repeated reads
     op_case('repeated-insert', repeated(),
-            Insert(OrderedMap({N('again'): call([X, X], [K])})),
+            Insert({N('again'): call([X, X], [K])}),
             graph_of(OrderedMap({
                 N('src')  : source(X),
                 N('twice'): call([X, X],  [Y1]),
@@ -333,7 +333,7 @@ CASES : list[Case] = [
             }))),
 
     op_case('implicit-insert', implicit(),
-            Insert(OrderedMap({N('con'): call([U], [C])})),
+            Insert({N('con'): call([U], [C])}),
             graph_of(OrderedMap({
                 N('z')   : source(Z),
                 N('body'): call([U, Z], [R_U]),
@@ -350,7 +350,7 @@ CASES : list[Case] = [
 
     # -------------------------------------------------- minted namespaces
     op_case('minted-insert', minted(),
-            Insert(OrderedMap({N('probe'): call([COND_Y1], [NEW])})),
+            Insert({N('probe'): call([COND_Y1], [NEW])}),
             graph_of(OrderedMap({
                 N('d1')   : call([Y2],         [Y1]),
                 N('d2')   : call([HAT_Y1],     [Y2]),
@@ -467,7 +467,7 @@ def test_an_insert_owning_something_enclosing_an_existing_output_is_refused():
         N('b'): call([V('s', 'u')], [Y]),
     }))
     with pytest.raises(ValueError, match='lies inside'):
-        Plan(base, keeps=Valid) + Insert(OrderedMap({N('c'): source(V('s'))}))
+        Plan(base, keeps=Valid) + Insert({N('c'): source(V('s'))})
 
 
 def test_an_insert_reading_inside_an_existing_output_is_refused():
@@ -477,7 +477,7 @@ def test_an_insert_reading_inside_an_existing_output_is_refused():
         N('b'): call([V('s')], [Y]),
     }))
     with pytest.raises(ValueError, match='would silently be a boundary input'):
-        Plan(base, keeps=Valid) + Insert(OrderedMap({N('c'): call([V('s', 'u')], [W])}))
+        Plan(base, keeps=Valid) + Insert({N('c'): call([V('s', 'u')], [W])})
 
 
 def test_a_rewire_reading_inside_an_existing_output_is_refused():
@@ -494,7 +494,7 @@ def test_an_insert_owning_inside_an_existing_read_is_refused():
     '''The mirror: `.b` reads `.s` wholesale, so it would silently miss `.s.u`.'''
     base = graph_of(OrderedMap({N('b'): call([V('s')], [Y])}))
     with pytest.raises(ValueError, match='would silently miss this output'):
-        Plan(base, keeps=Valid) + Insert(OrderedMap({N('c'): source(V('s', 'u'))}))
+        Plan(base, keeps=Valid) + Insert({N('c'): source(V('s', 'u'))})
 
 
 def test_an_insert_reading_around_an_existing_output_is_refused():
@@ -506,7 +506,7 @@ def test_an_insert_reading_around_an_existing_output_is_refused():
         N('b'): call([V('s', 'u')], [Y]),
     }))
     with pytest.raises(ValueError, match='would silently miss this output'):
-        Plan(base, keeps=Valid) + Insert(OrderedMap({N('c'): call([V('s')], [W])}))
+        Plan(base, keeps=Valid) + Insert({N('c'): call([V('s')], [W])})
 
 
 def test_a_rewire_reading_around_an_existing_output_is_refused():
@@ -552,7 +552,7 @@ def _probe_asked_during(action, graph) -> int:
 
 
 EDITS = [
-    pytest.param(lambda g: Plan(g, keeps=Valid) + Insert(OrderedMap({N('d'): call([Y], [W])})),
+    pytest.param(lambda g: Plan(g, keeps=Valid) + Insert({N('d'): call([Y], [W])}),
                  id='insert'),
     pytest.param(lambda g: Plan(g, keeps=Valid) + Delete((N('c'),)),        id='delete'),
     pytest.param(lambda g: Plan(g, keeps=Valid) + Cut(B, (N('c'),), HAT),   id='rewire'),
@@ -579,8 +579,8 @@ def test_a_plan_keeps_the_graph_well_formed_and_says_so_where_it_breaks_it():
     '''A plan keeping `Valid` proves every result: a second producer of a place is refused
     at the op that binds it, not by whatever next reads an edge.
     '''
-    twice = Insert(OrderedMap({N('d'): source(Y)}))
+    twice = Insert({N('d'): source(Y)})
     with pytest.raises(ValueError, match='owned by both'):
         Plan(chain(), keeps=Valid) + twice
-    kept = (Plan(chain(), keeps=Valid) + Insert(OrderedMap({N('d'): call([Y], [W])}))).graph
+    kept = (Plan(chain(), keeps=Valid) + Insert({N('d'): call([Y], [W])})).graph
     assert recalled(kept, Valid)

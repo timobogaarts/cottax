@@ -7,9 +7,9 @@ their words.
 import dataclasses
 from collections.abc import Iterator
 
-from ..frozen import OrderedMap, Violation
+from ..frozen import Violation
 from ..maths import Label, Graph, Place
-from ..plan import Edit, PrimitiveOp
+from ..plan import Composite, GraphOp, Replace
 from .node import ConditionalNode
 
 
@@ -40,7 +40,7 @@ def check_owns_inside_is_stored(op: 'SetOwnsInside', graph: Graph) -> Iterator[V
         yield OwnsInsideDriven(op.node)
 
 
-class SetOwnsInside[N: Label, V: Place](PrimitiveOp[N, V]):
+class SetOwnsInside[N: Label, V: Place](Composite[N, V]):
     """A condition node owns `owns_inside` inside, and nothing else of it changes: with
     none it is a requirement, with some an encloser. For a condition that stores
     `owns_inside` as a field."""
@@ -51,10 +51,10 @@ class SetOwnsInside[N: Label, V: Place](PrimitiveOp[N, V]):
     checks = (check_owned_once,)
     checks_graph = (check_owns_inside_is_stored,)
 
-    def _edit(self, graph: Graph[N, V]) -> Edit[N, V]:
+    def _ops(self, graph: Graph[N, V]) -> tuple[GraphOp[N, V], ...]:
         node = graph[self.node]
-        return Edit(redefine=OrderedMap({self.node: dataclasses.replace(
-            node, condition=dataclasses.replace(node.condition, owns_inside=self.owns_inside))}))
+        return (Replace({self.node: dataclasses.replace(
+            node, condition=dataclasses.replace(node.condition, owns_inside=self.owns_inside))}),)
 
     def __repr__(self) -> str:
         return f'set_owns_inside({self.node} <- {", ".join(str(p) for p in self.owns_inside)})'

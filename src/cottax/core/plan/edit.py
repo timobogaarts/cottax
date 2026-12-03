@@ -14,7 +14,7 @@ They should use the existing GraphOps, which check what they mean before buildin
 from collections.abc import Iterator
 from dataclasses import replace
 
-from ..frozen import Frozen, OrderedMap, Violation, first
+from ..frozen import Frozen, OrderedMap, Violation, first, converted, as_ordered_map
 from ..maths.definition import NodeDefinition
 from ..maths.graph import Graph, NameTaken, NotBound
 from ..maths.places import Label, Place
@@ -29,10 +29,10 @@ class Edit[N: Label, V: Place](Frozen):
     unnest   : frozenset[N]                       = frozenset()
     
     remove   : frozenset[N]                       = frozenset()
-    redefine : OrderedMap[N, NodeDefinition[V]]   = OrderedMap()
-    insert   : OrderedMap[N, NodeDefinition[V]]   = OrderedMap()
+    redefine : OrderedMap[N, NodeDefinition[V]]   = converted(as_ordered_map, default={})
+    insert   : OrderedMap[N, NodeDefinition[V]]   = converted(as_ordered_map, default={})
 
-    nest     : OrderedMap[N, N]                   = OrderedMap()
+    nest     : OrderedMap[N, N]                   = converted(as_ordered_map, default={})
 
     def applied[G: Graph[N, V]](self, graph: G) -> G:
         '''Applied to graph; refused where it does not fit it.'''

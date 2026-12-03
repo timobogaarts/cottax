@@ -146,7 +146,7 @@ def test_the_closure_is_exactly_its_parts(looped):
     where the parts are two.'''
     cut = opening(looped, Y1)
     fp  = FixedPointCut((cut,), PROBLEM(NodePath(cut.var.segments)))
-    assert fp.apply(looped) == (looped + cut + Insert(OrderedMap({fp.at: fp.definition}))).graph
+    assert fp.apply(looped) == (looped + cut + Insert({fp.at: fp.definition})).graph
 
 
 def test_the_minted_names_follow_their_own_roots(looped):
@@ -446,11 +446,11 @@ def test_assign_refuses_a_body_and_a_second_time(sellar):
     # A body answers nothing, so there is no condition node to attach an algorithm to; and
     # replacing one algorithm with another silently is not a rewrite -- `Undrive` says it.
     with pytest.raises(TypeError, match='not a condition node'):
-        Plan(sellar) + Assign(N('d2'), Picard, OrderedMap({Start: (START(Y2),)}))
+        Plan(sellar) + Assign(N('d2'), Picard, {Start: (START(Y2),)})
     cut  = closure(sellar, Y2)
     plan = assigned(Plan(sellar) + cut, cut.at, Picard)
     with pytest.raises(TypeError, match='already carries a'):
-        plan + Assign(cut.at, Picard, OrderedMap({Start: (START(Y2),)}))
+        plan + Assign(cut.at, Picard, {Start: (START(Y2),)})
 
 
 def test_assign_refuses_a_driver_that_answers_another_shape(sellar):

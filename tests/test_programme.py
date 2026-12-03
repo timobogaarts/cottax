@@ -50,8 +50,8 @@ def test_each_relation_in_its_group_as_written():
         (Objective(f, Min), Objective(g, Max)),
         (rels[1], rels[5]),
         (rels[2], rels[4]),
-        OrderedMap({x: (lo, lo2), y: (None,)}),
-        OrderedMap({x: (hi,), y: ()}))
+        {x: (lo, lo2), y: (None,)},
+        {x: (hi,), y: ()})
 
 
 def test_a_le_between_two_unknowns_is_an_inequality():

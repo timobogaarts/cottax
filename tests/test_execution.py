@@ -175,7 +175,7 @@ def definitions(close=newton) -> OrderedMap:
 
 
 def flat(changes=OrderedMap()) -> Runnable:
-    graph = Graph(definitions() | changes, OrderedMap())
+    graph = Graph(definitions() | changes, {})
     Runnable.prove(graph)
     return graph
 
@@ -185,7 +185,7 @@ def nested() -> Runnable:
     aim   = call([F, T], [G], lambda f, t: f - t)
     graph = Graph(definitions() | {W('Aim'): aim,
                                                                      TARGET: outer},
-                                      OrderedMap({CLOSE: TARGET}))
+                                      {CLOSE: TARGET})
     Runnable.prove(graph)
     return graph
 
@@ -214,9 +214,9 @@ def test_a_run_computes_every_place_and_the_report_lands_at_its_place():
 
 def test_the_data_arrives_one_tuple_per_role_and_the_conditions_as_values():
     spy = Spy()
-    graph = Graph(definitions(close=spy), OrderedMap())
+    graph = Graph(definitions(close=spy), {})
     Runnable.prove(graph)
-    run(GraphWithValues(graph, OrderedMap({X: 1.0, W('^start.u'): 2.0, W('^budget.DiscA.close'): 7})))
+    run(GraphWithValues(graph, {X: 1.0, W('^start.u'): 2.0, W('^budget.DiscA.close'): 7}))
     posed, context, data = spy.seen[0]
     conditions = posed.conditions
     assert posed.condition == (graph[CLOSE]).condition and posed.reports == (Steps,)
@@ -239,18 +239,18 @@ def test_the_condition_map_holds_no_value_and_one_serves_every_context():
     A graph hashes when its mappings do, so this one is built of `OrderedMap`s.'''
     spy = Spy()
     graph = Graph(definitions(close=spy),
-                                       OrderedMap())
+                                       {})
     Runnable.prove(graph)
     for x in (1.0, 2.0):
-        run(GraphWithValues(graph, OrderedMap({X: x, W('^start.u'): 1.0, W('^budget.DiscA.close'): 50})))
+        run(GraphWithValues(graph, {X: x, W('^start.u'): 1.0, W('^budget.DiscA.close'): 50}))
     (first, one, _), (second, two, _) = spy.seen
     assert first == second and hash(first) == hash(second) and one != two
     assert first.conditions((2.0,), two) == second.conditions((2.0,), two)
 
 
 def test_one_iteration_of_the_outer_problem_is_a_whole_solve_of_the_inner():
-    out = run(GraphWithValues(nested(), OrderedMap({T: 5.0, W('^start.x'): 0.0,
-                                                    W('^budget.target'): 50, **INNER})))
+    out = run(GraphWithValues(nested(), {T: 5.0, W('^start.x'): 0.0,
+                                                    W('^budget.target'): 50, **INNER}))
     assert math.isclose(out[F], 5.0, rel_tol=1e-9)
     assert math.isclose(out[X], 1.0 / 3.0, rel_tol=1e-6)
     assert math.isclose(out[U], exact_u(out[X]), rel_tol=1e-9)
@@ -262,21 +262,21 @@ def test_the_inputs_are_exactly_what_nothing_owns():
     assert [type(v) for v in violations(GraphWithValues, graph, given)] == [
         InputMissing, OwnedGiven, NotAPlace]
     with pytest.raises(KeyError, match='no value given'):
-        GraphWithValues(graph, OrderedMap({X: 1.0}))
+        GraphWithValues(graph, {X: 1.0})
 
 
 def test_a_run_proves_the_graph_callable_itself():
     '''A run asks of the graph what it needs: a graph proved only to a lower level runs once
     it is callable, the proof remembered on it, and one that is not is refused by name,
     before anything runs.'''
-    graph = Graph(definitions(), OrderedMap())
+    graph = Graph(definitions(), {})
     Realised.prove(graph)
     assert not recalled(graph, Runnable)
-    run(GraphWithValues(graph, OrderedMap({X: 1.0, **INNER})))
+    run(GraphWithValues(graph, {X: 1.0, **INNER}))
     assert recalled(graph, Runnable)
     bad = Graph(definitions() | {W('b'): implemented(
-        FunctionalNode((X,), (W('extra'),)), 'not callable')}, OrderedMap())
-    valued = GraphWithValues(bad, OrderedMap({X: 1.0, **INNER}))
+        FunctionalNode((X,), (W('extra'),)), 'not callable')}, {})
+    valued = GraphWithValues(bad, {X: 1.0, **INNER})
     assert NotCallable in [type(v) for v in violations(run, valued)]
 
 
@@ -299,7 +299,7 @@ def test_what_comes_back_is_counted():
                          (lambda c, x, d: ((1.0,), {}), KeyError),
                          (lambda c, x, d: (1.0, 3), TypeError)):
         graph = Graph(definitions(close=Returns(close)),
-                                           OrderedMap())
+                                           {})
         Runnable.prove(graph)
         with pytest.raises(error):
             ran(graph)
@@ -333,7 +333,7 @@ def kinds(graph: Graph) -> list[type]:
 
 def test_a_description_is_refused_a_call():
     changed = definitions() | {W('Mesh'): call([X], [K], RepoRef('git://mesh'))}
-    assert kinds(Graph(changed, OrderedMap())) == [NotCallable]
+    assert kinds(Graph(changed, {})) == [NotCallable]
 
 
 class Tolerance(PerCondition):
@@ -360,7 +360,7 @@ def test_a_driven_node_runs_by_an_implementation_of_its_own_driver():
                           (driven(CLOSE, condition, Returns(print), optional_chosen=(Steps, History)),
                            NotSupported)):
         changed = definitions() | {CLOSE: node}
-        assert kinds(Graph(changed, OrderedMap())) == [refused]
+        assert kinds(Graph(changed, {})) == [refused]
 
 
 class Tolerated(DriverFamily):
@@ -399,10 +399,10 @@ def test_optional_data_placed_is_read_or_refused_and_never_dropped():
     tolerant = OrderedMap({**data, Tolerance: (W('^tolerance.DiscA.close'),)})
     on = lambda d, implementation: definitions() | {
         CLOSE: implemented(with_driver(ConditionalNode(condition), Tolerated, d), implementation)}
-    assert kinds(Graph(on(tolerant, Skips()), OrderedMap())) == [NotSupported]
-    assert kinds(Graph(on(data, Skips()), OrderedMap())) == []
+    assert kinds(Graph(on(tolerant, Skips()), {})) == [NotSupported]
+    assert kinds(Graph(on(data, Skips()), {})) == []
     reads = Reads()
-    graph = Graph(on(tolerant, reads), OrderedMap())
+    graph = Graph(on(tolerant, reads), {})
     Runnable.prove(graph)
     ran(graph, **{'^tolerance.DiscA.close': 1e-9})
     assert reads.seen == [(1e-9,)]
@@ -438,8 +438,8 @@ def test_a_backend_supporting_a_report_supports_what_it_needs():
     gaps      = {Gaps: (W('^gaps.DiscA.close'),)}
     on = lambda d: definitions() | {
         CLOSE: implemented(with_driver(ConditionalNode(condition), Gathered, d), Gathers())}
-    assert kinds(Graph(on(OrderedMap({**data, **tolerance, **gaps})), OrderedMap())) == []
-    assert kinds(Graph(on(OrderedMap({**data, **tolerance})), OrderedMap())) == []
+    assert kinds(Graph(on(OrderedMap({**data, **tolerance, **gaps})), {})) == []
+    assert kinds(Graph(on(OrderedMap({**data, **tolerance})), {})) == []
     with pytest.raises(TypeError, match=r"needing \('Tolerance',\)"):
         class Blind(Gathers):
             supports = (Gaps,)

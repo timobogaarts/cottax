@@ -86,8 +86,8 @@ def test_a_redefine_elsewhere_does_not_void_the_nesting(nested):
     # An op redefining a node rescans when an output moved, and a rescan must not be what drops
     # the graph's second component: an unrelated `Determine` once erased `within` whole.
     unrelated = (Plan(nested)
-                 + Insert(OrderedMap({n('src'): call([], ['w']),
-                                    n('req'): ConditionalNode(root_find((v('w'),), ()))}))
+                 + Insert({n('src'): call([], ['w']),
+                                    n('req'): ConditionalNode(root_find((v('w'),), ()))})
                  + Determine(n('req'), (v('q'),))).graph
     assert dict(unrelated.within) == {n('mda'): n('opt')}
 
@@ -244,7 +244,7 @@ def test_restricting_to_what_contributes_keeps_both_ends_or_neither(nested):
     # reachable after a `Cut` splits the pair, a graph only `Executable` refuses.)
     contributing = lambda g, var: g.subgraph(Dependencies.of(g).ancestors((Dependencies.of(g).owner[var],)))
     assert dict(contributing(nested, v('f')).within) == {n('mda'): n('opt')}
-    beside = (Plan(nested) + Insert(OrderedMap({n('src'): call([], ['w'])}))).graph
+    beside = (Plan(nested) + Insert({n('src'): call([], ['w'])})).graph
     assert dict(contributing(beside, v('w')).within) == {}
 
 
@@ -277,7 +277,7 @@ def test_a_fold_at_the_outer_name_keeps_the_nesting(nested):
     # a requirement folded into `.opt` lands on `Replace`, so the pair `.opt` is the outer
     # end of survives. The same join bound at a name of its own deletes `.opt` and strands
     # the pair -- `Unnest` first, or fold in place.
-    g    = (Plan(nested) + Insert(OrderedMap({n('req'): ConditionalNode(requirement(v('f')))}))).graph
+    g    = (Plan(nested) + Insert({n('req'): ConditionalNode(requirement(v('f')))})).graph
     kept = (Plan(g) + Combine(n('opt'), (n('opt'), n('req')), RelationalCondition)).graph
 
     assert dict(kept.within) == {n('mda'): n('opt')}

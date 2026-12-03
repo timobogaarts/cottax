@@ -113,11 +113,11 @@ def test_a_start_shared_by_two_unknowns_is_valued_twice():
     v, r_v = W('v'), W('r_v')
     other  = implemented(
         driven(ConditionalNode(RelationalCondition((Relation(r_v, None, Eq),), (), (v,), ())), Newton,
-               OrderedMap({Start: (START,), Budget: (W('^budget.Other'),), Steps: (W('^steps.Other'),)})),
+               {Start: (START,), Budget: (W('^budget.Other'),), Steps: (W('^steps.Other'),)}),
         newton)
     graph = Graph(
         definitions() | {W('DiscC'): call([v, X], [r_v], lambda v, x: v - x),
-                         W('Other'): other}, OrderedMap())
+                         W('Other'): other}, {})
     Runnable.prove(graph)
     with pytest.raises(ValueError) as refused:
         s.valued(graph, read_from=held(OrderedMap({X: 1.0, U: 2.0, v: 3.0})))
@@ -222,8 +222,8 @@ class Unindexed(Other):
 
 def over(cls) -> Graph:
     '''A graph whose places are of `cls`.'''
-    return Graph(OrderedMap({W('f'): FunctionalNode((cls('x'),), (cls('y'),))}),
-                        OrderedMap())
+    return Graph({W('f'): FunctionalNode((cls('x'),), (cls('y'),))},
+                        {})
 
 
 def test_a_place_class_nobody_indexes_is_refused_by_name():
@@ -235,5 +235,5 @@ def test_a_place_class_nobody_indexes_is_refused_by_name():
 
 
 def test_a_graph_with_no_place_is_refused():
-    empty = Graph(OrderedMap(), OrderedMap())
+    empty = Graph({}, {})
     assert [type(v) for v in violations(answer_for_places, DataStructure, empty)] == [NothingToAsk]

@@ -7,7 +7,6 @@ from ..core import (
     Composite, ConditionalNode, Cut, GraphOp, Insert, Label, Graph, Place, SetOwnsInside,
     Violation,
 )
-from ..core.frozen import OrderedMap
 from ..core.conditional.ops import stores_owns_inside
 from .relational_condition import Eq, Relation, RelationalCondition
 
@@ -100,7 +99,7 @@ class FixedPointCut[N: Label, V: Place](Composite[N, V]):
         ))
 
     def _ops(self, graph: Graph[N, V]) -> Sequence[GraphOp[N, V]]:
-        return (*self.cuts, Insert(OrderedMap({self.at: self.definition})))
+        return (*self.cuts, Insert({self.at: self.definition}))
 
     def __repr__(self) -> str:
         cut = ', '.join(f'{v}->{m}' for v, m in zip(self.vars, self.copies))

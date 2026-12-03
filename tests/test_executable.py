@@ -234,7 +234,7 @@ def driven(graph, *ops, implementations=(Subtract(),)) -> Graph:
 
 
 def ran(graph) -> OrderedMap:
-    return run(GraphWithValues(graph, OrderedMap()))
+    return run(GraphWithValues(graph, {}))
 
 
 def test_combining_the_problems_is_the_merged_block(two_problems):
@@ -578,7 +578,7 @@ def test_implement_fills_the_slot_the_proof_refuses(two_problems):
     g = graph_of(OrderedMap({**dict(two_problems.definitions.items()),
                           N('post'): FunctionalNode((V('f'),), (V('g'),))}))
     g = driven(g, solving(N('ha')), solving(N('hb')),
-               Implement(OrderedMap({N('post'): lambda f: 2 * f})))
+               Implement({N('post'): lambda f: 2 * f}))
     assert ran(g)[V('g')] == pytest.approx(6.0)
 
 

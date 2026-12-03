@@ -12,7 +12,6 @@ from ...core import (
     Attribute, FunctionalNode, Label, Graph, NodeDefinition, Place,
     RemoveAttribute, SetAttribute, Violation, per_node_check,
 )
-from ...core.frozen import OrderedMap
 from ...core import ConditionalNode
 
 
@@ -51,7 +50,7 @@ def implementation_of(node: NodeDefinition) -> object:
 
 def implemented[D: NodeDefinition](node: D, implementation: object) -> D:
     '''`node` with what runs it: how a node is built implemented, outside a plan.'''
-    return dataclasses.replace(node, attributes=OrderedMap({**node.attributes, Implementation: implementation}))
+    return dataclasses.replace(node, attributes={**node.attributes, Implementation: implementation})
 
 
 # ----------------------------------------------------------------- the edits

@@ -23,7 +23,7 @@ from cottax.core import (
     Composite, Condition, ConditionalNode, Cut, Executable, FunctionalNode,  Insert, Mint, Minting, Graph, minted,
 )
 from cottax.consumers.architectures.cut_rules import GaussSeidel
-from cottax.core.frozen import OrderedMap, answer, answers, choice, violations
+from cottax.core.frozen import answer, answers, choice, violations
 from cottax.core.maths.definition import relabelled
 from cottax.core.plan import Plan
 from cottax.core.conditional import Start
@@ -77,10 +77,10 @@ class Raw(Vanishes):
 
 def coupled(place, kind):
     p = lambda *s: place(s)
-    return Graph(OrderedMap({
+    return Graph({
         p('body'): FunctionalNode((p('k'), p('u')), (p('r'),)),
         p('cond'): ConditionalNode(kind((p('r'),), (p('u'),))),
-    }), OrderedMap())
+    }, {})
 
 
 def test_with_core_alone_a_graph_is_built_proved_and_drawn_grey():
@@ -306,8 +306,8 @@ def solved():
 def test_the_toy_is_declared_through_its_vocabulary_and_runs_in_plain_python():
     g = solved()
     assert g.nodes == (T('sq'), Tok((Zeroed(), 'sq')))
-    out = run(GraphWithValues(g, OrderedMap({T('k'): 2.0,
-                                                           Tok((purposes.Start(), 'u')): 1.0})))
+    out = run(GraphWithValues(g, {T('k'): 2.0,
+                                                           Tok((purposes.Start(), 'u')): 1.0}))
     assert math.isclose(out[T('u')], math.sqrt(2.0), rel_tol=1e-12)
 
 
@@ -365,9 +365,9 @@ class Gap(Composite):
     def _ops(self, graph):
         copies = tuple(c.copy for c in self.cuts)
         gaps   = tuple(map(GapOf(), copies))
-        return (*self.cuts, Insert(OrderedMap({
+        return (*self.cuts, Insert({
             minted(GapOf(), self.at): FunctionalNode((*(c.var for c in self.cuts), *copies), gaps),
-            self.at: ConditionalNode(Zero(gaps, copies))})))
+            self.at: ConditionalNode(Zero(gaps, copies))}))
 
 
 @choice(Closing)
@@ -385,10 +385,10 @@ class ClosedByGap(Closing):
 def test_the_toy_is_placed_by_an_architecture_closing_its_own_way():
     '''Two toy models coupled through their states: an MDA asks each what it is, cuts once,
     closes the cut by the toy's `Gap` and nests both models in the closure.'''
-    g = Graph(OrderedMap({
+    g = Graph({
         T('a'): FunctionalNode((T('k'), T('u'), T('v')), (T('ra'),)), T('A'): ConditionalNode(Zero((T('ra'),), (T('u'),))),
         T('b'): FunctionalNode((T('u'), T('v')), (T('rb'),)),         T('B'): ConditionalNode(Zero((T('rb'),), (T('v'),))),
-    }), OrderedMap())
+    }, {})
     out = (Plan(g) + MDA(GaussSeidel(), ClosedByGap())).graph
     closure, hat = Tok((purposes.Closure(), 'a')), Tok((purposes.Copy(), 'v'))
     assert dict(out.within) == {T('A'): closure, T('B'): closure}

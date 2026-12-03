@@ -38,14 +38,14 @@ def two(a):
 def test_a_run_refuses_a_miscount_naming_the_node():
     g = graph(flat.function(two, 'b', 'c'))
     with pytest.raises(ValueError) as refused:
-        run(GraphWithValues(g, OrderedMap({v('a'): 1.0})))
+        run(GraphWithValues(g, {v('a'): 1.0}))
     assert refused.value.args[0] == ReturnedUnlike(
         cx.absolute.node('two'), 2, (v('b'), v('c')), '3 values').message
 
 
 def test_one_output_takes_the_whole_return_value():
     g = graph(flat.function(two, 'b'))
-    shaped = Traced(GraphWithValues(g, OrderedMap({v('a'): 1.0}))).shapes[v('b')]
+    shaped = Traced(GraphWithValues(g, {v('a'): 1.0})).shapes[v('b')]
     assert [(s.shape, s.dtype) for s in shaped] == [((), jnp.float64)] * 3
 
 
@@ -55,8 +55,8 @@ def test_every_place_is_shaped_from_shapes_alone():
         return a[:n], jnp.sum(a)
 
     g = graph(split)
-    t = Traced(GraphWithValues(g, OrderedMap({v('a'): jax.ShapeDtypeStruct((5,), jnp.float32),
-                                              v('n'): 2})))           # a setting stays a value
+    t = Traced(GraphWithValues(g, {v('a'): jax.ShapeDtypeStruct((5,), jnp.float32),
+                                              v('n'): 2}))           # a setting stays a value
     assert t.shapes[v('b')] == jax.ShapeDtypeStruct((2,), jnp.float32)
     assert t.shapes[v('c')] == jax.ShapeDtypeStruct((), jnp.float32)
     assert (t.shapes[v('n')].shape, t.shapes[v('n')].dtype) == ((), jnp.int64)
@@ -71,7 +71,7 @@ def test_a_solve_is_traced_whole_and_its_interior_shaped():
     g = model.graph
     Runnable.prove(g)
     start = flat.place(cx.start('u'))
-    t = Traced(GraphWithValues(g, OrderedMap({v('z'): jnp.zeros(3), start: jnp.ones(3)})))
+    t = Traced(GraphWithValues(g, {v('z'): jnp.zeros(3), start: jnp.ones(3)}))
     assert t.shapes[v('u')] == jax.ShapeDtypeStruct((3,), jnp.float64)
     assert t.shapes[flat.place(cx.cond('u'))] == jax.ShapeDtypeStruct((3,), jnp.float64)
 
@@ -93,15 +93,15 @@ def test_shapes_that_do_not_match_are_refused_at_the_node():
     def add(a, b):
         return a + b
 
-    [found] = violations(Traced, GraphWithValues(graph(add), OrderedMap({
+    [found] = violations(Traced, GraphWithValues(graph(add), {
         v('a'): jax.ShapeDtypeStruct((3,), jnp.float64),
-        v('b'): jax.ShapeDtypeStruct((4,), jnp.float64)})))
+        v('b'): jax.ShapeDtypeStruct((4,), jnp.float64)}))
     assert type(found) is TraceFailed and found.node == cx.absolute.node('add')
 
 
 def test_the_whole_graph_is_one_jaxpr():
     g = graph(flat.function(two, 'b'))
-    t = Traced(GraphWithValues(g, OrderedMap({v('a'): jax.ShapeDtypeStruct((3,), jnp.float64)})))
+    t = Traced(GraphWithValues(g, {v('a'): jax.ShapeDtypeStruct((3,), jnp.float64)}))
     assert [x.aval.shape for x in t.jaxpr.jaxpr.invars] == [(3,)]
     assert len(t.jaxpr.out_avals) == len(jax.tree.leaves(t.shapes))
 
@@ -109,7 +109,7 @@ def test_the_whole_graph_is_one_jaxpr():
 def test_a_failure_in_a_plain_run_names_its_node():
     try:
         run(GraphWithValues(graph(flat.function(numpyish, 'b')),
-                            OrderedMap({v('a'): 'not a number'})))
+                            {v('a'): 'not a number'}))
     except Exception as e:
         assert "raised at node NodePath(['numpyish'])" in e.__notes__
     else:

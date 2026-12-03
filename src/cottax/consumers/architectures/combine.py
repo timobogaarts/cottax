@@ -8,11 +8,12 @@ from collections.abc import Collection, Iterator
 from functools import reduce
 
 from ...core import (
-    ConditionalNode, Edit, Label, Graph, Place, PrimitiveOp, Violation, drivers_in,
+    Composite, ConditionalNode, Delete, GraphOp, Insert, Label, Graph, Place, Replace, Violation,
+    drivers_in,
 )
-from ...core.frozen import OrderedMap, answer_for_class
+from ...core.frozen import answer_for_class
 from ...core.maths.graph import NameTaken
-from ...core.plan.primitive_ops import nested_among, stranded
+from ...core.plan.primitive_ops import stranded
 from .interface import ModelReading
 from .refusals import (
     CarriesAttributes, FoldsDriven, NodeTwice, NotAddable, NotOfKind, NothingToCombine,
@@ -73,10 +74,10 @@ def check_fold_keeps_nesting_whole[N: Label](op: 'Combine', g: Graph[N, Place]
     yield from stranded(g, set(op.nodes) - {op.at})
 
 
-class Combine[N: Label, V: Place](PrimitiveOp[N, V]):
+class Combine[N: Label, V: Place](Composite[N, V]):
     '''
     Fold several condition nodes into one by their kind's join: the others are removed and
-    the fold is defined at `at`, in one rebinding. Whether the fold fits the graph depends on
+    then the fold is defined at `at` (`Delete`, then `Replace` or `Insert`). Whether the fold fits the graph depends on
     the join, so that is checked on the result.
     '''
 
@@ -99,13 +100,13 @@ class Combine[N: Label, V: Place](PrimitiveOp[N, V]):
         join = join_of(self.kind)
         return ConditionalNode(reduce(join, (graph[n].condition for n in self.nodes)))
 
-    def _edit(self, graph: Graph[N, V]) -> Edit[N, V]:
-        '''The folded nodes but `at` removed, their pairs with both ends among them gone too;
-        the fold redefined at `at`, or inserted where `at` is new.'''
-        removed = frozenset(self.nodes) - {self.at}
-        fold    = OrderedMap({self.at: self.definition(graph)})
-        return Edit(unnest=nested_among(graph, removed), remove=removed,
-                    **{'redefine' if self.at in graph else 'insert': fold})
+    def _ops(self, graph: Graph[N, V]) -> tuple[GraphOp[N, V], ...]:
+        '''The folded nodes but `at` deleted, their pairs with both ends among them gone too;
+        then the fold, read off `graph` before, replaced at `at`, or inserted where `at` is new.'''
+        fold = self.definition(graph)
+        placed = (Replace({self.at: fold}) if self.at in graph
+                  else Insert({self.at: fold}))
+        return (Delete(tuple(n for n in self.nodes if n != self.at)), placed)
 
     def __repr__(self) -> str:
         return f'combine({self.at} <- {", ".join(str(n) for n in self.nodes)})'

@@ -15,6 +15,9 @@ from .condition import Condition
 from .driver import ConditionItselfType, Driver, Role
 
 def check_accepted(node: 'ConditionalNode') -> Iterator[Violation]:
+    '''
+    Driver accepts condition
+    '''
     if (driver := node.driver) is None:
         return
     if not driver.family.accepts(node.condition):
@@ -22,8 +25,10 @@ def check_accepted(node: 'ConditionalNode') -> Iterator[Violation]:
 
 
 def check_roles_placed(node: 'ConditionalNode') -> Iterator[Violation]:
-    '''Each role sits at as many places as the role's `index` has entries on the condition,
-    and that index names each entry once.'''
+    '''
+    The places of the driver of the node is consistent with the condition itself:
+    each place maps 1-to-1 with the role.index(condition).
+    '''
     if (driver := node.driver) is None:
         return
     for role, places in driver.places.items():

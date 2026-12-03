@@ -74,7 +74,7 @@ def test_a_re_assembled_graph_traces_once():
     def run(graph, z):
         traces.append(1)
         Jittable.prove(graph)
-        return run_graph(GraphWithValues(graph, OrderedMap({var('z'): z})))
+        return run_graph(GraphWithValues(graph, {var('z'): z}))
 
     for i in range(3):
         out = run(build(), jnp.asarray(float(i)))

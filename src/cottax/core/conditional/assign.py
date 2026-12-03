@@ -5,9 +5,9 @@ The edits putting a driver on, converting it to another family, and taking it of
 import dataclasses
 from collections.abc import Callable, Collection, Iterator, Mapping
 
-from ..frozen import OrderedMap, Violation, violations
+from ..frozen import OrderedMap, Violation, violations, converted, as_ordered_map
 from ..maths import Label, Graph, Place
-from ..plan import Composite, Edit, PrimitiveOp
+from ..plan import Composite, GraphOp, Replace
 from .driver import Driver, DriverFamily, NotNamed, Role
 from .node import ConditionalNode, drivers_in
 
@@ -64,20 +64,19 @@ def check_drivable(op: 'Assign', graph: Graph) -> Iterator[Violation]:
         yield from driving_violations(node, op.family, op.places)
 
 
-class Assign[N: Label, V: Place](PrimitiveOp[N, V]):
+class Assign[N: Label, V: Place](Composite[N, V]):
     '''Attach a driver to a condition node, and say where each of its roles sits: the
     algorithm choice and its places, recorded in the plan and carried by the node. Where a
     place sits is a decision, so the op records it: a surface supplies the obvious ones.'''
 
     problem : N
     family  : type[DriverFamily]
-    places  : OrderedMap[type[Role], tuple[V, ...]] = OrderedMap()
+    places  : OrderedMap[type[Role], tuple[V, ...]] = converted(as_ordered_map, default={})
 
     checks_graph = (check_drivable,)
 
-    def _edit(self, graph: Graph[N, V]) -> Edit[N, V]:
-        return Edit(redefine=OrderedMap(
-            {self.problem: driven(graph[self.problem], self.family, self.places)}))
+    def _ops(self, graph: Graph[N, V]) -> tuple[GraphOp[N, V], ...]:
+        return (Replace({self.problem: driven(graph[self.problem], self.family, self.places)}),)
 
     def __repr__(self) -> str:
         return f'assign({self.problem} <- {self.family.__name__})'
@@ -129,7 +128,7 @@ def check_undrives_a_driven_node(op: 'Undrive', graph: Graph) -> Iterator[Violat
         yield NotDriven(op.problem, type(graph[op.problem]).__name__)
 
 
-class Undrive[N: Label, V: Place](PrimitiveOp[N, V]):
+class Undrive[N: Label, V: Place](Composite[N, V]):
     '''The inverse of `Assign`: the condition node alone again, and the driver's places
     gone with it. What the node carries stays on it: what runs the driver no longer fits, so
     `Unimplement` it first, or a realised graph refuses it (`ImplementationWithoutDriver`).'''
@@ -138,8 +137,8 @@ class Undrive[N: Label, V: Place](PrimitiveOp[N, V]):
 
     checks_graph = (check_undrives_a_driven_node,)
 
-    def _edit(self, graph: Graph[N, V]) -> Edit[N, V]:
-        return Edit(redefine=OrderedMap({self.problem: dataclasses.replace(graph[self.problem], driver=None)}))
+    def _ops(self, graph: Graph[N, V]) -> tuple[GraphOp[N, V], ...]:
+        return (Replace({self.problem: dataclasses.replace(graph[self.problem], driver=None)}),)
 
     def __repr__(self) -> str:
         return f'undrive({self.problem})'
@@ -151,20 +150,15 @@ def reassigned(op: 'Reassign', driver: Driver) -> OrderedMap:
 
 
 def check_reassignable(op: 'Reassign', graph: Graph) -> Iterator[Violation]:
-    '''A driven node, each role it holds kept by the new family or dropped by name, and the
-    node it makes well formed -- the new family accepting it, its roles one choice.'''
-    node = graph[op.problem]
+    '''A driven node, each role it holds kept by the new family or dropped by name. Whether
+    the node it makes is well formed is the `Assign` it makes's to say.'''
     if (driver := drivers_in(graph).get(op.problem)) is None:
-        yield NotDriven(op.problem, type(node).__name__)
-        return
-    kept = reassigned(op, driver)
-    if lost := tuple(r.__name__ for r in kept if r not in op.family.roles()):
+        yield NotDriven(op.problem, type(graph[op.problem]).__name__)
+    elif lost := tuple(r.__name__ for r in reassigned(op, driver) if r not in op.family.roles()):
         yield RoleDropped(op.problem, op.family.__name__, lost)
-        return
-    yield from driving_violations(dataclasses.replace(node, driver=None), op.family, kept)
 
 
-class Reassign[N: Label, V: Place](PrimitiveOp[N, V]):
+class Reassign[N: Label, V: Place](Composite[N, V]):
     '''The node answered by another family instead, each role it holds kept at its places (a
     `Start` stays where it was): converting, say, a fixed-point iteration to root finding is
     a stated choice, never a fallback. A role the new family does not name is refused unless
@@ -177,10 +171,10 @@ class Reassign[N: Label, V: Place](PrimitiveOp[N, V]):
 
     checks_graph = (check_reassignable,)
 
-    def _edit(self, graph: Graph[N, V]) -> Edit[N, V]:
-        node = graph[self.problem]
-        return Edit(redefine=OrderedMap({self.problem: dataclasses.replace(
-            node, driver=Driver(self.family, in_order(self.family, reassigned(self, node.driver))))}))
+    def _ops(self, graph: Graph[N, V]) -> tuple[GraphOp[N, V], ...]:
+        '''`Undrive`, then `Assign` to the new family at the places kept.'''
+        kept = reassigned(self, graph[self.problem].driver)
+        return (Undrive(self.problem), Assign(self.problem, self.family, kept))
 
     def __repr__(self) -> str:
         return f'reassign({self.problem} <- {self.family.__name__})'

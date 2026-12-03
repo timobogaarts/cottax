@@ -16,7 +16,7 @@ from collections.abc import Callable, Iterable, Iterator
 from enum import Enum
 from typing import ClassVar
 
-from ..frozen import AbstractClassVar, Frozen, Marker, OrderedMap, Violation
+from ..frozen import AbstractClassVar, Frozen, Marker, OrderedMap, Violation, converted, as_ordered_map
 from ..maths import Place, Renaming, relabelled
 from .condition import Condition
 
@@ -149,7 +149,7 @@ class Driver[V: Place](Frozen):
     '''
 
     family : type[DriverFamily]
-    places : OrderedMap[type[Role], tuple[V, ...]] = OrderedMap()
+    places : OrderedMap[type[Role], tuple[V, ...]] = converted(as_ordered_map, default={})
     '''Per role, its places: an optional role is used by placing it.'''
 
     checks = (check_roles_chosen,)

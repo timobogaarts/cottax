@@ -64,7 +64,7 @@ def call(reads, owns, fn) -> 'FunctionalNode':
 def driven(relations, unknowns) -> 'ConditionalNode':
     condition = RelationalCondition(tuple(relations), (), tuple(unknowns), ())
     return implemented(with_driver(ConditionalNode(condition), RootFinding,
-                                    OrderedMap({Start: tuple(STARTS(u) for u in unknowns)})), newton)
+                                    {Start: tuple(STARTS(u) for u in unknowns)}), newton)
 
 
 STARTS = purposes.Start()
@@ -118,8 +118,8 @@ def jitted(graph, wanted):
 # ---------------------------------------------------------------- the run
 
 def test_a_root_find_runs_eagerly():
-    out = run(GraphWithValues(SQUARE, OrderedMap({V('z'): jnp.asarray(9.0),
-                                                  start('u'): jnp.asarray(1.0)})))
+    out = run(GraphWithValues(SQUARE, {V('z'): jnp.asarray(9.0),
+                                                  start('u'): jnp.asarray(1.0)}))
     assert float(out[V('u')]) == pytest.approx(3.0, rel=1e-10)
     assert float(out[V('r')]) == pytest.approx(0.0, abs=1e-10)
 

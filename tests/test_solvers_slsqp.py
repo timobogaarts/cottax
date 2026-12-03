@@ -78,8 +78,8 @@ def optimise(objective, design, relations, implementation, bounded=False, steps=
 def solve(nodes, values):
     graph = graph_of(OrderedMap(nodes))
     Runnable.prove(graph)
-    return run(GraphWithValues(graph, OrderedMap({k: jnp.asarray(v) if not isinstance(v, tuple)
-                                                  else v for k, v in values.items()})))
+    return run(GraphWithValues(graph, {k: jnp.asarray(v) if not isinstance(v, tuple)
+                                                  else v for k, v in values.items()}))
 
 
 # ---------------------------------------------------------------- the problem it answers
@@ -186,7 +186,7 @@ def test_a_limit_held_fixed_is_read_as_a_parameter():
     out = solve({
         N('m')  : call(['x'], ['f', 'g'], lambda x: ((x - 5.0) ** 2, x)),
         N('opt'): implemented(driven(ConditionalNode(condition), ConstrainedMinimisation,
-                                           OrderedMap({Start: (STARTS(V('x')),)})), ScipyMinimize()),
+                                           {Start: (STARTS(V('x')),)}), ScipyMinimize()),
     }, {STARTS(V('x')): 0.0, V('g_max'): 2.0})
     assert float(out[V('x')]) == pytest.approx(2.0, abs=1e-6)
 

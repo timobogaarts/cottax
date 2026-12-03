@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from typing import Any
 
 from ...core import ConditionalNode, Label, Mint, Place, PlaceToPlace, Violation, minted
-from ...core.frozen import OrderedMap, choice, name_of
+from ...core.frozen import OrderedMap, choice, name_of, converted, as_ordered_map
 from ...core.conditional import driven
 from ...consumers.declaration.interface import Declaring
 from ...consumers.declaration.interface_types import Keyword, Paired, PlaceWithValue, Solve, declares
@@ -34,11 +34,11 @@ class Rate[N: Label, V: Place](Paired[N, V]):
     a history (`record`, at `times`) the ODE is declared driven, by `Integration` asked a `Trajectory`,
     so a model reading a history is coupled to it from the declaration on.'''
 
-    record  : OrderedMap[V, V]
+    record  : OrderedMap[V, V] = converted(as_ordered_map)
     '''The place each recorded state's history is written to.'''
     times   : PlaceWithValue[V] | None
     '''Where the times a history is saved at are read.'''
-    initial : OrderedMap[V, PlaceWithValue[V]]
+    initial : OrderedMap[V, PlaceWithValue[V]] = converted(as_ordered_map)
     '''Where each named state's initial value is read.'''
     span    : PlaceWithValue[V] | None
     '''Where the span is read.'''
@@ -81,7 +81,7 @@ class Rate[N: Label, V: Place](Paired[N, V]):
         histories = tuple(self.record.get(x) or minted(mints.Trajectory(), x)
                           for x in self.condition.owns_inside)
         return driven(ConditionalNode(self.condition), Integration,
-                      OrderedMap({Times: (self.times.place,), Trajectory: histories}))
+                      {Times: (self.times.place,), Trajectory: histories})
 
     @property
     def problem(self) -> N:

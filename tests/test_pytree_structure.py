@@ -56,7 +56,7 @@ def square(start=START(V('u'))) -> Runnable:
     graph = graph_of({
         N('res'): implemented(FunctionalNode((V('u'), V('z')), (V('r'),)),
                                       lambda u, z: u * u - z),
-        N('h')  : implemented(driven(ConditionalNode(condition), RootFinding, OrderedMap({Start: (start,)})),
+        N('h')  : implemented(driven(ConditionalNode(condition), RootFinding, {Start: (start,)}),
                                     Newton(rtol=1e-10, atol=1e-10)),
     })
     Runnable.prove(graph)

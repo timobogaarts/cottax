@@ -2,12 +2,13 @@
 `Frozen`, the base every frozen dataclass of the graph layer inherits from: `AbstractVar`
 and `AbstractClassVar` as in equinox, without jax; abstract-or-final enforced for them and
 for every method; `checks` (per value) and `class_checks` (per concrete class) accumulated
-per level rather than overridden; `Marker`, a class named and never built.
+per level rather than overridden; `converted` fields, which take more than they hold;
+`Marker`, a class named and never built.
 '''
 
 import inspect
 from abc import ABC
-from dataclasses import dataclass, fields
+from dataclasses import MISSING, dataclass, field, fields
 from collections.abc import Callable, Hashable, Iterator
 import functools
 from functools import cached_property
@@ -72,6 +73,17 @@ def _abstract_kind(annotation) -> 'type | None':
     return origin if origin in (AbstractVar, AbstractClassVar) else None
 
 
+def converted(convert: Callable[[Any], Any], *, default: Any = MISSING, **options: Any) -> Any:
+    '''A field whose value is passed through `convert` at construction, before any check: the
+    class says what it takes beside what it holds (`= converted(as_ordered_map)` takes a dict
+    too). `convert` gives back a value it already converted unchanged, since a copy or a
+    `dataclasses.replace` builds again from the fields. A default is converted once, here;
+    `options` are `dataclasses.field`'s.'''
+    if default is not MISSING:
+        options['default'] = convert(default)
+    return field(metadata={'convert': convert}, **options)
+
+
 class Frozen(ABC):
     '''
     Every subclass is a frozen dataclass whose `checks`, each level's added to its
@@ -94,6 +106,9 @@ class Frozen(ABC):
     __per_level__ = frozenset({'checks', 'class_checks'})
     '''The names declared `PerLevel` here and above: what `per_level` may be asked.'''
 
+    __converted__ : ClassVar[tuple[tuple[str, Callable[[Any], Any]], ...]] = ()
+    '''Each `converted` field of the class, with its converter: set once per class.'''
+
     @classmethod
     def per_level(cls, name: str) -> 'Iterator[Callable]':
         '''
@@ -108,10 +123,12 @@ class Frozen(ABC):
 
     def __post_init__(self) -> None:
         '''
-        Ask each level's checks, root first. At the first level refusing anything, raise its
-        first violation, carrying all of that level's as `violations` and this value as
-        `refused`; the levels below are not asked.
+        Convert each `converted` field, then ask each level's checks, root first. At the first
+        level refusing anything, raise its first violation, carrying all of that level's as
+        `violations` and this value as `refused`; the levels below are not asked.
         '''
+        for name, convert in type(self).__converted__:
+            object.__setattr__(self, name, convert(getattr(self, name)))
         _refuse(type(self), 'checks', self)
 
     def __reduce__(self) -> tuple:
@@ -169,6 +186,8 @@ class Frozen(ABC):
             cls.__written_repr__ = True
         dataclass(frozen=True, eq=not getattr(cls, '__written_eq__', False),
                   repr=not getattr(cls, '__written_repr__', False))(cls)
+        cls.__converted__ = tuple((f.name, f.metadata['convert']) for f in fields(cls)
+                                  if f.init and 'convert' in f.metadata)
         # The hash `dataclass` generated, over the eq fields, computed once per instance:
         # a value is frozen, so the memo can never be stale, and it lives in `__dict__`
         # like every cached query. A hash a level wrote is left as it is.

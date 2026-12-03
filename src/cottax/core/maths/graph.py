@@ -11,7 +11,7 @@ from typing import Self
 from dataclasses import replace
 from functools import cached_property
 
-from ..frozen import Frozen, OrderedMap, Violation, checked, first, remembered
+from ..frozen import Frozen, OrderedMap, Violation, checked, first, remembered, converted, as_ordered_map
 from .definition import NodeDefinition
 from .places import Label, Place
 
@@ -61,8 +61,8 @@ class Graph[N: Label, V: Place](Frozen):
     Definitions bound to names, and a nesting decision over them: `within`, inner -> outer.
     '''
 
-    definitions : OrderedMap[N, NodeDefinition[V]]
-    within      : OrderedMap[N, N] = OrderedMap()
+    definitions : OrderedMap[N, NodeDefinition[V]] = converted(as_ordered_map)
+    within      : OrderedMap[N, N]                 = converted(as_ordered_map, default={})
 
     # ------------------------------------------------------------ the bindings
     @cached_property

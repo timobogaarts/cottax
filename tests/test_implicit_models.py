@@ -12,7 +12,6 @@ import pytest
 
 import cottax.assemblies.jax as cx
 from cottax.core import AbstractConditionalNode
-from cottax.core.frozen import OrderedMap
 from cottax.core.plan import Plan
 from cottax.core.conditional import DriverFamily
 from cottax.relational.contracts import RootFinding
@@ -99,7 +98,7 @@ def test_the_pair_runs(sellar):
     problem = cx.absolute.node(cx.solve(N['disc1']))
     driven  = (Plan(sellar) + cx.absolute.assign(problem, SelfStarting)
                + cx.absolute.implement({problem: Relax()})).graph
-    out = run(GraphWithValues(driven, OrderedMap({v('z'): 1.0})))
+    out = run(GraphWithValues(driven, {v('z'): 1.0}))
     assert out[v('y1')] == pytest.approx(1.0 + 0.2 * out[v('y2')])
     assert out[v('y2')] == pytest.approx(math.sqrt(abs(out[v('y1')])) + 1.0)
     assert out[v('f')]  == pytest.approx(out[v('y1')] + out[v('y2')])

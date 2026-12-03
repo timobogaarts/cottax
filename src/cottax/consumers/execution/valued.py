@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from typing import Any
 
 from ...core import Graph, Place
-from ...core.frozen import Frozen, OrderedMap, Violation
+from ...core.frozen import Frozen, OrderedMap, Violation, converted, as_ordered_map
 from .refusals import InputMissing, NotAPlace, OwnedGiven
 
 
@@ -33,6 +33,6 @@ class GraphWithValues[G: Graph, V: Place](Frozen):
     '''
 
     graph  : G
-    values : OrderedMap[V, Any]
+    values : OrderedMap[V, Any] = converted(as_ordered_map)
 
     checks = (check_every_input_given, check_nothing_owned_given, check_only_inputs_given)

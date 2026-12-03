@@ -229,7 +229,7 @@ def test_a_lone_node_may_own_the_whole_structure():
 def test_components_ready_at_once_run_in_binding_order(bound, run):
     """Dependency order first, binding order among what is ready: a graph bound in
     dependency order runs as bound."""
-    g = Graph(OrderedMap({Word(n): declared(*io) for n, io in bound.items()}))
+    g = Graph({Word(n): declared(*io) for n, io in bound.items()})
     assert [c[0] for c in Dependencies.of(g).components] == [Word(n) for n in run]
 
 
@@ -286,9 +286,9 @@ def test_an_ownership_violation_names_each_owner():
 def test_a_nesting_with_a_bad_end_is_listed_not_raised():
     """A pair with a bad end is the one rule's that names it."""
     a, t = Word('a'), Word('t')
-    graph = Graph(OrderedMap({a: states([], ['x']), t: toy([], ['y'])}))
-    assert [type(v) for v in Valid.check(Graph(graph.definitions, OrderedMap({Word('zz'): a})))] == [Unbound]
-    assert [type(v) for v in Valid.check(Graph(graph.definitions, OrderedMap({t: a})))] == [EndOwnsNothingInside]
+    graph = Graph({a: states([], ['x']), t: toy([], ['y'])})
+    assert [type(v) for v in Valid.check(Graph(graph.definitions, {Word('zz'): a}))] == [Unbound]
+    assert [type(v) for v in Valid.check(Graph(graph.definitions, {t: a}))] == [EndOwnsNothingInside]
 
 
 def test_what_a_box_must_be_its_kind_refuses():
@@ -351,7 +351,7 @@ def test_a_replaced_definition_is_handed_over_attributes_and_all():
     """`Replace` hands a definition over, attributes and all: what the old one carried goes."""
     a = Word('a')
     g = G({a: dataclasses.replace(toy(['p'], ['q']), attributes=OrderedMap({Note: 'n'}))})
-    replaced = Replace(a, toy(['p', 's'], ['q'])).apply(g)
+    replaced = Replace({a: toy(['p', 's'], ['q'])}).apply(g)
     assert replaced[a].reads == places(['p', 's']) and replaced[a].attributes == OrderedMap()
 
 
@@ -361,7 +361,7 @@ def test_the_maths_asks_an_attribute_nothing():
     the layer defining it (an implementation's: `test_realisation`)."""
     a, b = Word('a'), Word('b')
     g = G({a: toy(['p'], ['q']), b: toy(['p', 's'], ['t'])})
-    assert dataclasses.replace(g[b], attributes=OrderedMap({Shaped: 1})).attributes == OrderedMap({Shaped: 1})
+    assert dataclasses.replace(g[b], attributes={Shaped: 1}).attributes == OrderedMap({Shaped: 1})
     assert list(refusals(SetShaped(OrderedMap({b: 1})), g)) == []
     shaped = SetShaped(OrderedMap({a: 1})).apply(g)
     assert Rename(a, ((Word('p'), Word('r')),)).apply(shaped)[a].attributes == OrderedMap({Shaped: 1})
@@ -428,10 +428,10 @@ def test_every_case_a_rule_can_name_has_wording():
     cyc = {a: states(['y'], ['x']), b: states(['x'], ['y']), t: toy(['x'], ['w'])}
     with pytest.raises(KeyError, match='not a node of this graph'):     # `check_nesting_ends_bound`
         Valid.prove(G({a: states([], ['x'])}, {a: b}))
-    seen(Valid.check(Graph(G({a: states([], ['x'])}).definitions, OrderedMap({a: b}))))   # unbound
-    seen(Valid.check(Graph(G(cyc).definitions, OrderedMap({a: t}))))            # t not a problem
+    seen(Valid.check(Graph(G({a: states([], ['x'])}).definitions, {a: b})))   # unbound
+    seen(Valid.check(Graph(G(cyc).definitions, {a: t})))            # t not a problem
     seen(refusals(Nest(a, b), G(cyc, {a: b})))                                  # already
-    seen(Valid.check(Graph(G(cyc).definitions, OrderedMap({a: a}))))            # inside itself
+    seen(Valid.check(Graph(G(cyc).definitions, {a: a})))            # inside itself
     seen(Valid.check(Nest(a, b).apply(G(cyc, {b: a}))))                         # loop, on the result
     seen(Executable.check(G({a: states([], ['x']), b: states([], ['y'])}, {a: b})))   # unreachable
     seen(violations(Graph.boxed, G({a: states([], ['x']), b: states([], ['y'])}), {Word('p'): (a,), Word('q'): (a, b)}, functional))  # a short block, a node twice
@@ -452,7 +452,7 @@ def test_every_case_a_rule_can_name_has_wording():
                                  t: driven(['x'], ['w'])})))                              # a-b still cyclic inside t
     seen(violations(answer_for_labels, Said, G({})))                                          # no node to ask
     with pytest.raises(ValueError) as twice:                            # an edit naming one node twice
-        Edit(remove=frozenset({a}), insert=OrderedMap({a: toy([], ['x'])})).applied(G({a: toy([], ['x'])}))
+        Edit(remove=frozenset({a}), insert={a: toy([], ['x'])}).applied(G({a: toy([], ['x'])}))
     seen(twice.value.violations)
     seen(violations(GraphWithValues, G({a: body(['k'], ['x'])}),
                     OrderedMap({Word('x'): 1.0, Word('z'): 2.0})))      # k missing, x owned, z none

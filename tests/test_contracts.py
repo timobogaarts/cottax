@@ -174,8 +174,8 @@ def test_a_driver_holds_exactly_one_choice():
     requires and what the chosen roles need. `Times` alone is a choice, an input left unread;
     a `Trajectory` without its `Times`, or a role the family does not name, is refused.'''
     t, x = W('t'), W('x')
-    assert Driver(Integration, OrderedMap({Trajectory: (x,), Times: (t,)})).optional_chosen == (Trajectory, Times)
-    assert Driver(Integration, OrderedMap({Times: (t,)})).optional_chosen == (Times,)
+    assert Driver(Integration, {Trajectory: (x,), Times: (t,)}).optional_chosen == (Trajectory, Times)
+    assert Driver(Integration, {Times: (t,)}).optional_chosen == (Times,)
     for places, kind in ((OrderedMap({Steps: (t,)}), NotNamed),
                          (OrderedMap({Trajectory: (x,)}), RoleMissing)):
         with pytest.raises(ValueError) as e:
@@ -184,7 +184,7 @@ def test_a_driver_holds_exactly_one_choice():
 
 
 def test_a_driven_node_reads_its_drivers_data_and_owns_its_reports():
-    node = driven(FIXED_POINT, RootFinding, slots(RootFinding, FIXED_POINT, (Steps,)))
+    node = driven(ConditionalNode(FIXED_POINT), RootFinding, slots(RootFinding, FIXED_POINT, (Steps,)))
     assert node.reads_outside[-2:] == (W('^start.u'), W('^start.v'))
     assert node.owns_outside[-1:] == (W('^steps.p'),)
 
@@ -193,16 +193,16 @@ def test_a_driven_node_reads_its_drivers_data_and_owns_its_reports():
 
 def test_reassign_keeps_the_places_both_families_name():
     '''An iteration converted to root finding keeps its start and steps where they were.'''
-    node = driven(FIXED_POINT, FixedPointIteration, slots(FixedPointIteration, FIXED_POINT, (Steps,)))
-    graph = Graph(OrderedMap({W('p'): node}), OrderedMap())
+    node = driven(ConditionalNode(FIXED_POINT), FixedPointIteration, slots(FixedPointIteration, FIXED_POINT, (Steps,)))
+    graph = Graph({W('p'): node}, {})
     after = Reassign(W('p'), RootFinding).apply(graph)[W('p')]
     assert after.driver.family is RootFinding and after.driver.places == node.driver.places
 
 
 def test_reassign_refuses_dropping_a_role_unless_named():
-    node = driven(CONSTRAINED, ConstrainedMinimisation,
+    node = driven(ConditionalNode(CONSTRAINED), ConstrainedMinimisation,
                   slots(ConstrainedMinimisation, CONSTRAINED, (Scales,)))
-    graph = Graph(OrderedMap({W('p'): node}), OrderedMap())
+    graph = Graph({W('p'): node}, {})
     assert [type(v) for v in op_refusals(Reassign(W('p'), RootFinding), graph)] == [RoleDropped]
     assert [type(v) for v in op_refusals(Reassign(W('p'), RootFinding, drop=(Scales,)), graph)] \
         == [NotAccepted]
@@ -228,7 +228,7 @@ class Minimises(DriverImplementation):
 
 
 def refusals(family, implementation, condition=ROOT_FIND, optional_chosen=()) -> list:
-    node = driven(condition, family, slots(family, condition, optional_chosen))
+    node = driven(ConditionalNode(condition), family, slots(family, condition, optional_chosen))
     return [type(v) for v in check_implements_its_driver.node(W('p'),
                                                               implemented(node, implementation))]
 

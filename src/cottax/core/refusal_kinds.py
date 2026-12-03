@@ -15,9 +15,10 @@ from .maths.valid import (
 )
 from .maths.kinds import OwnsNothing, ReadOnBothSides, StatesNothing
 from .maths.valid import EndOwnsNothingInside, NestingLoop, SelfNested, Unbound
-from .plan.primitive_ops import (
+from .plan.primitive_ops import Stranded
+from .plan.composite_ops import (
     AlreadyCut, AttributeAlreadySet, AttributeNotSet,
-    DoesNotRead, NoAttributeNamed, NoReaders, NotProduced, NotRenamed, Stranded,
+    DoesNotRead, NoAttributeNamed, NoReaders, NotProduced, NotRenamed,
 )
 from .conditional.ops import OwnedInsideTwice, OwnsInsideDriven, OwnsInsideNotAChoice
 from .conditional.driver import (

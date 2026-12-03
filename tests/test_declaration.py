@@ -289,8 +289,8 @@ def test_a_second_vocabulary_joins_and_its_problems_are_driven_by_its_own_family
     assert assigned[0].places == OrderedMap({Low: (T('^lo.x'),), High: (T('^hi.x'),)})
 
     graph = (Plan(d.graph) + drive).graph
-    out = run(GraphWithValues(graph, OrderedMap({
-        T('k'): 2.0, T('^lo.x'): 0.0, T('^hi.x'): 2.0, T('^start.u'): 1.0})))
+    out = run(GraphWithValues(graph, {
+        T('k'): 2.0, T('^lo.x'): 0.0, T('^hi.x'): 2.0, T('^start.u'): 1.0}))
     assert math.isclose(out[T('x')], math.sqrt(2.0), rel_tol=1e-12)
     assert math.isclose(out[T('u')], math.sqrt(2.0), rel_tol=1e-12)
 

@@ -330,7 +330,7 @@ def test_contract_is_the_contraction_as_a_step_of_a_plan(sellar):
         op = Contract(OrderedMap(blocks), functional)
         assert op.apply(sellar) == sellar.contracted(blocks, functional)
         assert (Plan(sellar) + op).ops == (op,)
-    bad = Contract(OrderedMap({N('obj'): (N('d1'), N('d2'))}), functional)
+    bad = Contract({N('obj'): (N('d1'), N('d2'))}, functional)
     assert refusals(bad, sellar) == (NameTaken(N('obj')),)
     with pytest.raises(ValueError) as refused:
         bad.apply(sellar)

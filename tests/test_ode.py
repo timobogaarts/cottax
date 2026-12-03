@@ -157,8 +157,8 @@ def test_an_ode_determines_its_states_and_nothing_else():
     '''What an ODE owns inside is not a choice: `Determine` and `Undetermine` refuse it.'''
     x, v, r, q = Word('x'), Word('v'), Word('r'), Word('q')
     ode = OdeCondition((Dt(x, r, Word('x0')), Dt(v, q, Word('v0'))), Word('t'))
-    g = Graph(OrderedMap({
-        Word('body'): FunctionalNode((x, v), (r, q)), Word('ode'): ode}), OrderedMap())
+    g = Graph({
+        Word('body'): FunctionalNode((x, v), (r, q)), Word('ode'): ode}, {})
     with pytest.raises(TypeError, match='what it owns inside is not a choice'):
         Undetermine(Word('ode')).apply(g)
     assert [type(v) for v in refusals(Determine(Word('ode'), (x,)), g)] == [OwnsInsideNotAChoice]
@@ -185,19 +185,19 @@ class Euler(DriverImplementation):
 def test_over_a_toy_place_an_ode_is_proved_rewritten_driven_and_run_on_floats():
     '''Asked of a place only what core asks: `Word` is segments and a `str`.'''
     w = Word
-    g = Graph(OrderedMap({
+    g = Graph({
         w('body'): implemented(FunctionalNode((w('x'), w('k')), (w('r'),)), lambda x, k: -k * x),
         w('ode') : ConditionalNode(OdeCondition((Dt(w('x'), w('r'), w('x0')),), w('span'))),
-    }), OrderedMap())
+    }, {})
     Executable.prove(g)
     moved = Rename(w('ode'), ((w('r'), w('q')),)).apply(
         Rename(w('body'), ((w('r'), w('q')),)).apply(g))
     assert moved[w('ode')].condition.rates == (w('q'),)
     solved = (Plan(g) + Assign(w('ode'), Integration)
-              + Implement(OrderedMap({w('ode'): Euler(10_000)}))).graph
+              + Implement({w('ode'): Euler(10_000)})).graph
     Driven.prove(solved)
     out = run(GraphWithValues(solved,
-                              OrderedMap({w('k'): 1.0, w('x0'): 1.0, w('span'): (0.0, 1.0)})))
+                              {w('k'): 1.0, w('x0'): 1.0, w('span'): (0.0, 1.0)}))
     assert out[w('x')] == pytest.approx(math.exp(-1.0), rel=1e-4)
 
 
@@ -215,7 +215,7 @@ def test_decay_runs_on_a_dict_its_initial_value_given_and_its_final_one_written_
 
 def test_two_states_a_harmonic_oscillator_the_state_a_tuple():
     graph = driven(oscillator, implementation=diffrax_run())
-    out = run(GraphWithValues(graph, OrderedMap({s.place('w'): 2.0, **ivp((0.0, 1.5), x=1.0, v=0.0)})))
+    out = run(GraphWithValues(graph, {s.place('w'): 2.0, **ivp((0.0, 1.5), x=1.0, v=0.0)}))
     assert out[s.place('x')] == pytest.approx(math.cos(3.0), abs=1e-8)
     assert out[s.place('v')] == pytest.approx(-2.0 * math.sin(3.0), abs=1e-8)
 
@@ -298,7 +298,7 @@ def test_an_ode_whose_rate_reads_a_function_of_its_state_and_feeds_another():
     graph = driven(squared, logistic, doubled, implementation=diffrax_run())
     (solve,) = [step for step in Schedule.of(graph).steps if hasattr(step, 'interior')]
     assert set(solve.interior.graph.nodes) == {node('squared'), node('logistic')}
-    out = run(GraphWithValues(graph, OrderedMap({s.place('k'): 1.0, **ivp((0.0, 3.0), x=0.1)})))
+    out = run(GraphWithValues(graph, {s.place('k'): 1.0, **ivp((0.0, 3.0), x=0.1)}))
     x = 1.0 / (1.0 + 9.0 * math.exp(-3.0))
     assert out[s.place('x')] == pytest.approx(x, rel=1e-8)
     assert out[s.place('y')] == pytest.approx(2.0 * x, rel=1e-8)
@@ -329,9 +329,9 @@ def test_two_odes_on_one_cycle_are_refused_until_combined_and_then_integrate_as_
     graph = (plan + drive(diffrax_run())).graph
     Runnable.prove(graph)
     values = {s.place('w'): 2.0, s.place(cx.initial('x')): 1.0, s.place(cx.initial('v')): 0.0}
-    out = run(GraphWithValues(graph, OrderedMap({**values, s.place('span'): (0.0, 1.5)})))
+    out = run(GraphWithValues(graph, {**values, s.place('span'): (0.0, 1.5)}))
     one = run(GraphWithValues(driven(oscillator, implementation=diffrax_run()),
-                              OrderedMap({**values, span_of('x'): (0.0, 1.5)})))
+                              {**values, span_of('x'): (0.0, 1.5)}))
     assert out[s.place('x')] == pytest.approx(math.cos(3.0), abs=1e-8)
     assert out[s.place('v')] == pytest.approx(-2.0 * math.sin(3.0), abs=1e-8)
     assert (out[s.place('x')], out[s.place('v')]) == pytest.approx(
@@ -370,9 +370,9 @@ def index_one(c):
     plan = Plan(declare(relaxing, algebraic).graph) + Nest(inner, ode)
     graph = (plan + drive(Newton(rtol=1e-12, atol=1e-12), diffrax_run())).graph
     Runnable.prove(graph)
-    return run(GraphWithValues(graph, OrderedMap({
+    return run(GraphWithValues(graph, {
         s.place('c'): c, **ivp((0.0, 0.8), x=1.5),
-        s.place(cx.start('z')): 0.0})))
+        s.place(cx.start('z')): 0.0}))
 
 
 def test_an_algebraic_constraint_nested_in_an_ode_is_solved_at_every_rate():
@@ -468,9 +468,9 @@ def test_an_mda_nests_the_algebraic_constraint_in_the_ode():
     assert dict(plan.graph.within) == {solve_at('algebraic'): solve_at('relaxing')}
     graph = (plan + drive(Newton(rtol=1e-12, atol=1e-12), diffrax_run())).graph
     Runnable.prove(graph)
-    out = run(GraphWithValues(graph, OrderedMap({
+    out = run(GraphWithValues(graph, {
         s.place('c'): 2.0, **ivp((0.0, 0.8), x=1.5),
-        s.place(cx.start('z')): 0.0})))
+        s.place(cx.start('z')): 0.0}))
     assert out[s.place('x')] == pytest.approx(np.asarray(index_one(2.0)[s.place('x')]), rel=1e-12)
 
 

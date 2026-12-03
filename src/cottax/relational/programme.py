@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from typing import Any, NamedTuple
 
 from ..core import Place, Violation, first
-from ..core.frozen import Frozen, OrderedMap
+from ..core.frozen import Frozen, OrderedMap, converted, as_ordered_map
 from .relational_condition import Eq, Le, Objective, Relation, RelationalCondition
 
 
@@ -19,10 +19,10 @@ class Programme[V: Place](Frozen):
     '''`lhs = rhs`, a side of `None` zero.'''
     inequalities : tuple[Relation[V], ...]
     '''`lhs <= rhs`, the bounds taken out.'''
-    lower        : OrderedMap[V, tuple[V | None, ...]]
+    lower        : OrderedMap[V, tuple[V | None, ...]] = converted(as_ordered_map)
     '''Per unknown, in `unknowns` order, the sides bounding it from below as met; `None`
     is zero.'''
-    upper        : OrderedMap[V, tuple[V | None, ...]]
+    upper        : OrderedMap[V, tuple[V | None, ...]] = converted(as_ordered_map)
     '''Per unknown, the sides bounding it from above, likewise.'''
 
 

@@ -15,7 +15,10 @@ import pytest
 from cottax.core import Violation, violations
 from typing import ClassVar
 
-from cottax.core.frozen import AbstractClassVar, AbstractVar, Frozen, Marker, OrderedMap, PerLevel, checked
+from cottax.core.frozen import (
+    AbstractClassVar, AbstractVar, Frozen, Marker, OrderedMap, PerLevel, as_ordered_map, checked,
+    converted,
+)
 
 
 class Level(Frozen):
@@ -689,3 +692,55 @@ def test_a_marker_is_named_and_never_built():
     for k in (Kind, Eq):
         with pytest.raises(TypeError, match='marker, not a value'):
             k()
+
+
+# ---------------------------------------------------------------- converted fields
+
+def check_seen_converted(value: 'Mapped') -> list:
+    return [] if isinstance(value.entries, OrderedMap) else [AssertionError('unconverted')]
+
+
+class Mapped(Frozen):
+    entries : OrderedMap[str, int] = converted(as_ordered_map)
+    extra   : OrderedMap[str, int] = converted(as_ordered_map, default={}, kw_only=True)
+    note    : str = converted(str, default=0, compare=False)
+
+    checks = (check_seen_converted,)
+
+
+def test_a_converted_field_takes_a_dict_and_holds_an_ordered_map():
+    '''What the class says it takes beside what it holds: a dict comes in, an `OrderedMap`
+    in the order written is stored, and the value equals and hashes as one built from it.'''
+    value = Mapped({'a': 1, 'b': 2})
+    assert type(value.entries) is OrderedMap and tuple(value.entries) == ('a', 'b')
+    assert value == Mapped(OrderedMap({'a': 1, 'b': 2})) and hash(value) == hash(Mapped(OrderedMap({'a': 1, 'b': 2})))
+    assert value != Mapped({'b': 2, 'a': 1})                            # the order is the value's
+
+
+def test_a_converted_default_is_converted_once_and_options_pass_through():
+    '''The default is held converted; `kw_only` and `compare` are `dataclasses.field`'s.'''
+    value = Mapped({})
+    assert value.extra == OrderedMap() and value.note == '0'
+    assert Mapped({}, extra={'x': 1}).extra == OrderedMap({'x': 1})
+    assert Mapped({}, note='a') == Mapped({}, note='b')                 # compare=False kept
+    with pytest.raises(TypeError):
+        Mapped({}, 'n', {'x': 1})                                       # kw_only kept: two positional only
+
+
+def test_the_checks_see_the_converted_value():
+    assert Mapped({'a': 1}).entries == OrderedMap({'a': 1})            # `check_seen_converted` held
+
+
+def test_a_copy_a_pickle_or_a_replace_keeps_the_converted_value_itself():
+    '''Each builds again from the fields; converting what is converted gives it back, so the
+    mapping and its memos are kept.'''
+    value = Mapped({'a': 1})
+    assert dataclasses.replace(value).entries is value.entries
+    assert copy.copy(value).entries is value.entries
+    assert pickle.loads(pickle.dumps(value)) == value
+
+
+def test_as_ordered_map_gives_an_ordered_map_back_itself():
+    held = OrderedMap({'a': 1})
+    assert as_ordered_map(held) is held and as_ordered_map([('a', 1)]) == held
+

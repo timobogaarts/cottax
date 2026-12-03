@@ -4,9 +4,8 @@ Node definition and its checks, and the attributes a node carries
 
 from abc import abstractmethod
 from collections.abc import Iterable, Iterator, Mapping
-from dataclasses import field
 
-from ..frozen import AbstractVar, Frozen, OrderedMap, Violation
+from ..frozen import AbstractVar, Frozen, OrderedMap, Violation, converted, as_ordered_map
 from .places import Place, self_overlaps, is_prefix, overlaps
 
 # --------------------------------------------------------------- node checks
@@ -53,7 +52,7 @@ class NodeDefinition[V: Place](Frozen):
     owns   : AbstractVar[tuple[V, ...]]
     reads  : AbstractVar[tuple[V, ...]]
 
-    attributes : OrderedMap[Attribute, object] = field(default=OrderedMap(), kw_only=True)
+    attributes : OrderedMap[Attribute, object] = converted(as_ordered_map, default={}, kw_only=True)
     """Additional Node attributes (e.g. implementation or something else)"""
     
     checks = (check_owns_are_separate, check_reads_outside_owns)
