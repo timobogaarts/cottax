@@ -26,7 +26,7 @@ from cottax.consumers.json.interface import PlaceCodec
 from cottax.consumers.json.refusals import SpelledTwice
 from cottax.consumers.json.refusals import UnknownKind, Unexportable
 from cottax.core.frozen.answer import Unanswered
-from cottax.core.answers import NothingToAsk
+from cottax.core.maths.answers import NothingToAsk
 import cottax.assemblies.jax as cx
 from cottax.assemblies.jax import N as NAME, flat
 from cottax.relational.consumers.execution.jax_solvers import Newton

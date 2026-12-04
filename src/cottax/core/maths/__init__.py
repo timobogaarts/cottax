@@ -35,6 +35,11 @@ executable                   (the structural proof, a group implying Valid: cycl
 steps                        (`Schedule.of(graph)`, the view of the steps in order: a Run per
                               node, an Enclosed per cycle, holding its interior's schedule)
 
+Beside the chain, each over what it names:
+mints     (over places: an optional capability -- a purpose a name is derived for, `Mint`,
+           and how a class of names wears one, `Minting`)
+answers   (over graph: the one `Answer` for a graph, by its place class or its label class)
+
 '''
 
 from .places import (
@@ -51,3 +56,5 @@ from .dependencies import Dependencies
 from .nesting import Nesting
 from .executable import Executable, body, outline
 from .steps import Enclosed, Run, Schedule, Step
+from .mints import Closure, Copy, Mint, Minting, mint_of, minted, unminted
+from .answers import answer_for_labels, answer_for_places

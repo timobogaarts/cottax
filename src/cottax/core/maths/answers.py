@@ -5,9 +5,9 @@ Answer for places/labels from a graph directly (convenience only)
 from collections.abc import Iterator, Sequence
 from typing import Any
 
-from .frozen import Answer, Violation, answer, checked, dotted
-from .frozen.answer import Unanswered
-from .maths.graph import Graph
+from ..frozen import Answer, Violation, answer, checked, dotted
+from ..frozen.answer import Unanswered
+from .graph import Graph
 
 
 def _refusals(interface: type[Answer], asked: Sequence[Any], what: str) -> Iterator[Violation]:

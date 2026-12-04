@@ -5,7 +5,7 @@ from .maths.definition import (
     OwnInsideRead, OwnsNested, OwnsTwice, ReadInsideOwn,
     ReadsOwn,
 )
-from .answers import NothingToAsk
+from .maths.answers import NothingToAsk
 from .maths.executable import (
     Constant, NoEncloser, OutsideCycle, OwnReadInsideCycle, ReadInsideCycle, RequirementUnanswered,
     SeveralOutermost, StillCyclic, Unreachable,

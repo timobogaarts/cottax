@@ -2,13 +2,16 @@
 Minting new names from existing ones is in some cases required (i.e. a `Cut`). How to do this can differ 
 per Place type (append/prepend/etc). The interface to this is here: a Mint declares what it is (i.e. a Copy/trajectory/etc) and 
 a Place type how it takes such a Mint and the original name and creates a new one.
+
+An optional capability of a place class: places work without it; a class registering
+`Minting` can derive names.
 '''
 import dataclasses
 from abc import abstractmethod
 from typing import Any
 
-from .frozen import Answer, Frozen, answer
-from .maths.places import Label, Place
+from ..frozen import Answer, Frozen, answer
+from .places import Label, Place
 
 
 class Mint(Frozen):

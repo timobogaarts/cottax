@@ -91,21 +91,19 @@ def _is_answer_module(module: str) -> bool:
 # ================================================================ 1. core
 
 MATHS = ('cottax.core.maths', 'cottax.core.frozen')
-MINTS = (*MATHS, 'cottax.core.mints')
-ANSWERS = (*MATHS, 'cottax.core.answers')
 PLAN = (*MATHS, 'cottax.core.plan')
-DOOR = (*MINTS, 'cottax.core.answers', 'cottax.core.plan', 'cottax.core.conditional')
-'''What the front door `cottax.core` gives: the maths, the mints over its places, the answers for a graph, the plan
+DOOR = (*PLAN, 'cottax.core.conditional')
+'''What the front door `cottax.core` gives: the maths (its mints and answers too), the plan
 over the maths, the condition node over the plan, and `frozen`.'''
-DEFINING = ('cottax.core.maths', 'cottax.core.mints', 'cottax.core.answers', 'cottax.core.plan', 'cottax.core.conditional')
+DEFINING = ('cottax.core.maths', 'cottax.core.plan', 'cottax.core.conditional')
 '''The layers whose names the front door gives, and whose refusal kinds `refusal_kinds` holds.'''
 CORE = (('cottax.core.maths', MATHS), ('cottax.core.frozen', ('cottax.core.frozen',)),
-        ('cottax.core.mints', MINTS), ('cottax.core.answers', ANSWERS), ('cottax.core.plan', PLAN),
+        ('cottax.core.plan', PLAN),
         ('cottax.core.conditional', (*PLAN, 'cottax.core.conditional')),
         ('cottax.core.refusal_kinds', (*DOOR, 'cottax.core.refusal_kinds')),
         ('cottax.core.realisation', (*DOOR, 'cottax.core.realisation')))
-'''Each layer of core and what of cottax it may import, in order: the maths; the mints, the
-answers and the plan, each over it alone; the condition node, its driver with it; `refusals`, their kinds. `realisation` may also take
+'''Each layer of core and what of cottax it may import, in order: the maths, its mints and
+answers in it; the plan over it; the condition node, its driver with it; `refusals`, their kinds. `realisation` may also take
 names from the front door `cottax.core`, which is `DOOR`.'''
 
 
@@ -123,9 +121,9 @@ def _core_import(module: str, name: str) -> bool:
 
 
 def test_core_imports_its_layers_in_order_and_only_the_stdlib_and_networkx():
-    '''Rule 1. `frozen` imports nothing else of cottax; the maths `frozen`; the mints and the
-    plan the maths, neither the other; the condition node and its driver the plan; `realisation` those; the front door those
-    four. Every module of core is in one of these layers, and imports nothing
+    '''Rule 1. `frozen` imports nothing else of cottax; the maths `frozen`; the
+    plan the maths; the condition node and its driver the plan; `realisation` those; the front door those
+    three. Every module of core is in one of these layers, and imports nothing
     outside the standard library but networkx.'''
     core = [m for m in MODULES if _under(m, 'cottax.core')]
     assert [m for m in core if not _core_allows(m)] == []

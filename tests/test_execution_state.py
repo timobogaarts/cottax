@@ -18,7 +18,7 @@ from cottax.consumers.execution.interface import DataStructure
 from cottax.consumers.execution.refusals import ValuedTwice
 from cottax.core import FunctionalNode, Graph, answer_for_places
 from cottax.core.frozen.answer import Unanswered
-from cottax.core.answers import NothingToAsk
+from cottax.core.maths.answers import NothingToAsk
 from cottax.core import ConditionalNode
 from cottax.core.realisation import implemented
 from cottax.relational import Eq, Relation, RelationalCondition
