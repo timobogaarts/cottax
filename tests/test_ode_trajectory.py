@@ -26,8 +26,8 @@ from cottax.consumers.architectures.cut_rules import GaussSeidel
 from cottax.consumers.architectures import Combine
 from cottax.core.frozen import OrderedMap, answer, choice, violations
 from cottax.core.plan import Plan
-from graphs import refusals
-from cottax.core.conditional import Assign, driven as with_driver, Driven, Start
+from graphs import refusals, driven as with_driver
+from cottax.core.conditional import Assign, Driven, Start, Driver, DriverChoice
 from cottax.core.realisation import Implement
 from cottax.consumers.architectures import IDF, MDF, SAND, AtFirstMember
 from cottax.consumers.architectures.refusals import NotCombinable
@@ -132,7 +132,7 @@ def test_a_history_declares_the_ode_driven_its_initial_values_and_span_on_the_co
                               span='span')).graph[problem('oscillator')]
     assert ode.driver.family is RECORDING and ode.condition == undriven.condition
     assert ode.condition.reads_outside == (s.place('x0'), s.place('v0'), s.place('span'))
-    assert (RECORDING.optional, RECORDING.roles_for((Trajectory,))) == (
+    assert (RECORDING.optional, DriverChoice(RECORDING, (Trajectory,)).roles) == (
         (Trajectory, Times), (Trajectory, Times))
     assert ode.driver.data == OrderedMap({Times: (s.place('times'),)})
     assert ode.driver.reports == OrderedMap({Trajectory: (s.place('xs'), s.place(cx.trajectory('v')))})
@@ -443,8 +443,8 @@ def test_9_two_odes_recording_alike_join_as_one_driven_problem():
     assert one.family is two.family and one.data == two.data
     g = (Plan(declared) + Undrive(at) + Undrive(other)
          + Combine(at, (at, other), OdeCondition)
-         + Assign(at, one.family, {**one.data, **{
-                  role: one.reports[role] + two.reports[role] for role in one.reports}})).graph
+         + Assign(at, Driver(one.family, {**one.data, **{
+                  role: one.reports[role] + two.reports[role] for role in one.reports}}))).graph
     assert g[at].driver.data == OrderedMap({Times: (s.place('times'),)})
     assert g[at].driver.reports == OrderedMap({Trajectory: (s.place('xs'), s.place('vs'))})
     ts = jnp.linspace(0.0, 1.5, 7)

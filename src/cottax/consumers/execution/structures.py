@@ -10,7 +10,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping
 from typing import Any, NamedTuple
 
 from ...core import Label, Graph, Place, Rules, answer_for_places, comparable
-from ...core.conditional import role_slots
+from ...core.conditional import role_placements
 from ...core import drivers_in, owns_inside
 from ...core.frozen import Frozen, OrderedMap
 from .interface import DataStructure
@@ -58,7 +58,7 @@ def _by_unknown[N: Label, V: Place](graph: Graph[N, V], role: type
     `None` where it stands for none (the problem as a whole), so a caller's structure keeps it
     nowhere.'''
     return tuple((place, problem, subject if subject in owns_inside(graph[problem]) else None)
-                 for place, problem, subject in role_slots(graph, role))
+                 for place, problem, subject in role_placements(graph, role))
 
 
 def read_from[N: Label, V: Place](graph: Graph[N, V], table: tuple[Slot[V, N], ...],

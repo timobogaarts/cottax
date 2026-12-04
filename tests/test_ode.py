@@ -35,7 +35,7 @@ from cottax.relational.rewrites import Determine, Undetermine
 from cottax.core.frozen import OrderedMap, choice, violations
 from cottax.core.plan import Nest, Plan
 from graphs import refusals
-from cottax.core.conditional import Assign, Driven, Start
+from cottax.core.conditional import Assign, Driven, Start, Driver
 from cottax.core.realisation import Implement, implemented
 from cottax.consumers.declaration import declare
 from cottax.consumers.execution import Runnable, run
@@ -193,7 +193,7 @@ def test_over_a_toy_place_an_ode_is_proved_rewritten_driven_and_run_on_floats():
     moved = Rename(w('ode'), ((w('r'), w('q')),)).apply(
         Rename(w('body'), ((w('r'), w('q')),)).apply(g))
     assert moved[w('ode')].condition.rates == (w('q'),)
-    solved = (Plan(g) + Assign(w('ode'), Integration)
+    solved = (Plan(g) + Assign(w('ode'), Driver(Integration))
               + Implement({w('ode'): Euler(10_000)})).graph
     Driven.prove(solved)
     out = run(GraphWithValues(solved,

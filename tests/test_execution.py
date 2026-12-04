@@ -25,7 +25,7 @@ from cottax.core import (
 )
 from cottax.consumers.execution.valued import InputMissing, NotAPlace, OwnedGiven
 from cottax.core.frozen import OrderedMap
-from cottax.core.conditional import driven as with_driver, Driven, DrivenNodes
+from cottax.core.conditional import Driven, DrivenNodes
 from cottax.core.conditional import DriverFamily, PerCondition, PerUnknown, Role, Side
 from cottax.consumers.execution import Runnable, run
 from cottax.consumers.execution.run import RunnableNodes
@@ -39,6 +39,7 @@ from cottax.core.realisation import implemented, Realised, RealisedNodes, Unimpl
 from cottax.consumers.execution import Drive
 from cottax.relational import Eq, Relation, RelationalCondition, is_root_find
 from cottax.consumers.execution import GraphWithValues
+from graphs import driven as with_driver
 
 
 @dataclass(frozen=True)
@@ -451,7 +452,7 @@ def test_a_driven_node_is_implemented_by_the_first_backend_of_its_family():
     '''`Drive` picks what serves the node's own family, whatever comes first in the list, and
     chooses again on what the graph holds: an implemented node is left alone.'''
     bare = Unimplement((CLOSE,)).apply(flat())
-    op   = Drive((Bisects(), newton), places=lambda *a: ())
+    op   = Drive((Bisects(), newton), place_rule=lambda *a: ())
     (implement,) = op._ops(bare)
     assert implement.values == OrderedMap({CLOSE: newton})
     assert math.isclose(ran(op.apply(bare))[U], exact_u(1.0), rel_tol=1e-12)

@@ -8,7 +8,7 @@ to the laws the vocabulary states.
 '''
 
 from toy_places import Segmented
-from cottax.core import AbstractConditionalNode
+from cottax.core import AbstractConditionalNode, ChoosesUnknowns
 from cottax.core import Dependencies, Nesting
 
 import dataclasses
@@ -40,7 +40,7 @@ from cottax.core.frozen import Answer, OrderedMap, answers
 from cottax.core.maths.valid import EndOwnsNothingInside, Unbound
 from cottax.pytree.path import VarPath
 from cottax.core import Mint, Minting
-from cottax.core.conditional import Driver, DriverFamily, PerCondition, Side
+from cottax.core.conditional import Assign, Driver, DriverFamily, PerCondition, Side, Undrive
 from cottax.consumers.execution import GraphWithValues
 import purposes
 
@@ -97,7 +97,7 @@ Declared = FunctionalNode
 '''A computation with nothing to call.'''
 
 
-class States(Condition):
+class States(ChoosesUnknowns):
     '''A bare condition: two bare tuples, and no relation anywhere. **The whole of a
     `Condition`** -- what it reads and owns inside -- so every rule in the layer runs on a
     condition node whose condition was never written as `lhs op rhs`.'''
@@ -106,6 +106,7 @@ class States(Condition):
     reads_outside = ()
     owns_outside  = ()
     def relabel(self, renaming): return self
+    def with_owns_inside(self, owns_inside): return dataclasses.replace(self, owns_inside=owns_inside)
 
 
 class Driven(Condition):
@@ -405,7 +406,6 @@ def test_every_case_a_rule_can_name_has_wording():
     seen(violations(Insert, OrderedMap({})))                                   # nothing inserted
     seen(violations(Delete, ()))                                            # nothing deleted
     seen(violations(Cut, Word('x'), (), lambda w: w))                       # a copy nothing reads
-    seen(violations(SetOwnsInside, a, places(['u', 'u'])))                  # a place owned inside twice
     seen(violations(SetNote, OrderedMap()))                                            # names no node
 
     # `checks_graph`: what an op needs of the graph, asked before it computes anything --
@@ -416,6 +416,9 @@ def test_every_case_a_rule_can_name_has_wording():
     seen(refusals(SetOwnsInside(a, ()), G({a: driven(['y'], ['u'])})))  # a driven node derives it: not a choice
     attached = dataclasses.replace(states(['y'], ['u']), driver=ported())
     seen(refusals(SetOwnsInside(a, ()), G({a: attached})))                   # it carries a driver
+    seen(refusals(Assign(b, ported()), g))                                   # not a condition node
+    seen(refusals(Assign(a, ported()), G({a: attached})))                    # a driver on it already
+    seen(refusals(Undrive(a), g))                                            # no driver to take off
     seen(refusals(Rename(b, ((Word('nope'), Word('q')),)), g))          # a place it has not got
     seen(refusals(Cut(Word('free'), (b,), hat), g))                     # nothing produces it
     seen(refusals(Cut(Word('x'), (a,), onto), g))                       # the minted name is taken
@@ -460,7 +463,7 @@ def test_every_case_a_rule_can_name_has_wording():
     def finals(cls):
         return {s for c in cls.__subclasses__() for s in ({c} | finals(c))
                 if not s.__module__.startswith((              # those finals' cases are their own tests'
-                    'cottax.relational', 'cottax.ode', 'cottax.core.conditional.driver', 'cottax.core.conditional.node', 'cottax.core.conditional.assign',
+                    'cottax.relational', 'cottax.ode', 'cottax.core.conditional.driver', 'cottax.core.conditional.node',
                     'cottax.core.conditional.proof', 'cottax.core.realisation', 'cottax.consumers.execution',
                     'cottax.consumers.json', 'cottax.consumers.pickle', 'cottax.consumers.visualization',
                     'cottax.consumers.declaration', 'cottax.consumers.surface', 'cottax.consumers.architectures',

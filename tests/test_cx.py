@@ -1290,7 +1290,7 @@ def test_an_input_has_one_source():
 
 
 def test_assign_refuses_a_node_that_is_no_condition_node_by_name():
-    from cottax.core.conditional.assign import NotAConditionalNode
+    from cottax.core.conditional.ops import NotAConditionalNode
     model = flat.declare(disc2)
     with pytest.raises(TypeError) as refused:
         model + flat.assign('disc2', FixedPointIteration)

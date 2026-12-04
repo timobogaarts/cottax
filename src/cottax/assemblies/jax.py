@@ -13,7 +13,7 @@ from ..consumers.architectures.cut_rules import (
     ByName, GaussSeidel, GaussSeidelMinimal, GaussSeidelOrdered, Jacobi, NoCuts,
 )
 from ..core.frozen import OrderedMap, choice
-from ..core.conditional import Start, driven
+from ..core.conditional import Start
 from ..consumers.architectures import (
     IDF, MDA, MDF, SAND, AtFirstMember, Analysis, Architecture, Bodies, Boxes,
     Architecting, CloseFunctionalCycles, Combine, Coupled, Disciplines, IndividualFeasible, Monolithic,
@@ -188,7 +188,7 @@ __all__ = [
     'Times', 'Trajectory',
     'Newton', 'Picard', 'BFGS', 'ScipyMinimize', 'HostMinimiser', 'HostProblem',
     'canonical', 'box', 'Box', 'NotSquare', 'Jittable',
-    'Running', 'Results', 'Inputs', 'Traced', 'Start', 'driven', 'Runnable', 'completed',
+    'Running', 'Results', 'Inputs', 'Traced', 'Start', 'Runnable', 'completed',
     'PlainFormat', 'LatexFormatter', 'render_xdsm_svg', 'render_matrix_svg', 'by_namespace',
     'render_html', 'draw', 'render', 'to_dot', 'Style', 'STYLES', 'TERRACOTTA', 'PYXDSM', 'DARK',
 ]

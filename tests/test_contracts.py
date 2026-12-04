@@ -9,17 +9,16 @@ from toy_places import Segmented
 from dataclasses import dataclass
 
 import pytest
+from cottax.core.conditional import DriverChoice
 
 from cottax.core import ConditionalNode, Graph
 from cottax.core.frozen import OrderedMap
 from cottax.relational import Min, Objective
 from cottax.core.conditional import (
-    ConditionItself, Driver, DriverFamily, PerCondition, PerUnknown, Reassign, Side, Start, Steps, driven,
-    driving_violations,
+    ConditionItself, Driver, DriverFamily, PerCondition, PerUnknown, Side, Start, Steps,
 )
 from cottax.core.conditional.driver import NotNamed, RoleMissing
 from cottax.core.conditional.node import NotAccepted
-from cottax.core.conditional.assign import RoleDropped
 from cottax.relational.contracts import (
     ConstrainedMinimisation, FixedPointIteration, Minimisation, RootFinding, Scales,
 )
@@ -29,7 +28,7 @@ from cottax.consumers.execution.refusals import ImplementsAnother, NotSupported
 from cottax.consumers.execution.run import check_implements_its_driver
 from cottax.core.realisation import implemented
 from cottax.relational import Eq, Le, Relation, RelationalCondition, is_fixed_point
-from graphs import refusals as op_refusals
+from graphs import driven, raised, refusals as op_refusals
 
 
 @dataclass(frozen=True)
@@ -70,7 +69,7 @@ def slots(family: type[DriverFamily], node: RelationalCondition, optional_chosen
     def at(role):
         return tuple(W(f'^{role.__name__.lower()}.{"p" if s is ConditionItself else s}')
                      for s in role.index(node))
-    return OrderedMap((r, at(r)) for r in family.roles_for(optional_chosen))
+    return OrderedMap((r, at(r)) for r in DriverChoice(family, optional_chosen).roles)
 
 
 # ---------------------------------------------------------------- the roles
@@ -133,8 +132,8 @@ def test_an_iteration_refuses_a_fixed_point_without_one_update_per_unknown():
     for node in (twice, once):
         assert is_fixed_point(node) and RootFinding.accepts(node)
         assert not FixedPointIteration.accepts(node)
-        assert [type(v) for v in driving_violations(ConditionalNode(node), FixedPointIteration,
-                                                    slots(FixedPointIteration, node))
+        assert [type(v) for v in raised(driven, ConditionalNode(node), FixedPointIteration,
+                                        slots(FixedPointIteration, node))
                 ] == [NotAccepted]
 
 
@@ -151,8 +150,8 @@ def test_the_families_declare_what_they_take_and_offer():
         ((Start,), (Steps,)), ((Start,), (Steps,)), ((Start,), (Steps,)),
         ((Start,), (Scales, Steps)),
     ]
-    assert [f.roles_for((Steps,)) for f in ACCEPTED] == [(Start, Steps)] * 4
-    assert Integration.roles_for(()) == () and Integration.roles_for((Trajectory,)) == (Trajectory, Times)
+    assert [DriverChoice(f, (Steps,)).roles for f in ACCEPTED] == [(Start, Steps)] * 4
+    assert DriverChoice(Integration, ()).roles == () and DriverChoice(Integration, (Trajectory,)).roles == (Trajectory, Times)
     assert Integration.optional == Integration.roles() == (Trajectory, Times)
 
 
@@ -174,8 +173,8 @@ def test_a_driver_holds_exactly_one_choice():
     requires and what the chosen roles need. `Times` alone is a choice, an input left unread;
     a `Trajectory` without its `Times`, or a role the family does not name, is refused.'''
     t, x = W('t'), W('x')
-    assert Driver(Integration, {Trajectory: (x,), Times: (t,)}).optional_chosen == (Trajectory, Times)
-    assert Driver(Integration, {Times: (t,)}).optional_chosen == (Times,)
+    assert Driver(Integration, {Trajectory: (x,), Times: (t,)}).choice.optional == (Trajectory, Times)
+    assert Driver(Integration, {Times: (t,)}).choice.optional == (Times,)
     for places, kind in ((OrderedMap({Steps: (t,)}), NotNamed),
                          (OrderedMap({Trajectory: (x,)}), RoleMissing)):
         with pytest.raises(ValueError) as e:
@@ -187,25 +186,6 @@ def test_a_driven_node_reads_its_drivers_data_and_owns_its_reports():
     node = driven(ConditionalNode(FIXED_POINT), RootFinding, slots(RootFinding, FIXED_POINT, (Steps,)))
     assert node.reads_outside[-2:] == (W('^start.u'), W('^start.v'))
     assert node.owns_outside[-1:] == (W('^steps.p'),)
-
-
-# ---------------------------------------------------------------- reassigning
-
-def test_reassign_keeps_the_places_both_families_name():
-    '''An iteration converted to root finding keeps its start and steps where they were.'''
-    node = driven(ConditionalNode(FIXED_POINT), FixedPointIteration, slots(FixedPointIteration, FIXED_POINT, (Steps,)))
-    graph = Graph({W('p'): node}, {})
-    after = Reassign(W('p'), RootFinding).apply(graph)[W('p')]
-    assert after.driver.family is RootFinding and after.driver.places == node.driver.places
-
-
-def test_reassign_refuses_dropping_a_role_unless_named():
-    node = driven(ConditionalNode(CONSTRAINED), ConstrainedMinimisation,
-                  slots(ConstrainedMinimisation, CONSTRAINED, (Scales,)))
-    graph = Graph({W('p'): node}, {})
-    assert [type(v) for v in op_refusals(Reassign(W('p'), RootFinding), graph)] == [RoleDropped]
-    assert [type(v) for v in op_refusals(Reassign(W('p'), RootFinding, drop=(Scales,)), graph)] \
-        == [NotAccepted]
 
 
 # ---------------------------------------------------------------- what serves a family
@@ -249,4 +229,4 @@ def test_a_backend_supporting_what_its_family_does_not_offer_is_refused_when_mad
 def test_roles_for_refuses_an_ask_the_family_does_not_list_as_optional():
     '''Not dropped quietly: `Trajectory` is no choice of a root finding.'''
     with pytest.raises(ValueError, match="RootFinding is handed \\('Trajectory',\\)"):
-        RootFinding.roles_for((Trajectory,))
+        DriverChoice(RootFinding, (Trajectory,)).roles

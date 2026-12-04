@@ -1,5 +1,6 @@
 '''The graph constructors the tests share, and `refusals`.'''
 
+import dataclasses
 from typing import Any
 
 from jax.tree_util import GetAttrKey, tree_leaves_with_path
@@ -8,6 +9,7 @@ from cottax.core.frozen import OrderedMap
 
 from cottax.core.maths.graph import Graph
 from cottax.core import Condition, ConditionalNode, FunctionalNode, NodeDefinition
+from cottax.core.conditional import Driver
 from cottax.core.realisation import implemented
 from cottax.pytree.path import NodePath, VarPath
 from cottax.relational import Eq, Min, Objective, Relation, RelationalCondition
@@ -76,13 +78,27 @@ def functional(members, reads, owns) -> FunctionalNode:
     return FunctionalNode(reads, owns)
 
 
+def driven(node: ConditionalNode, family, places=()) -> ConditionalNode:
+    '''`node` with a `family` driver, its roles at `places`: a fixture's driven node, built by
+    hand rather than by `Assign`.'''
+    return dataclasses.replace(node, driver=Driver(family, places))
+
+
+def raised(fn, *args, **kwargs) -> tuple:
+    '''Why `fn(*args, **kwargs)` is refused, as data: the refusal's `violations`, empty when
+    it is not.'''
+    try:
+        fn(*args, **kwargs)
+    except Exception as exception:
+        if hasattr(exception, 'violations'):
+            return exception.violations
+        if hasattr(exception, 'violation'):                 # raised alone, by `Violation.raised`
+            return (exception.violation,)
+        raise
+    return ()
+
+
 def refusals(op, graph) -> tuple:
     '''Why `op` does not apply to `graph`, as data: the refusal's `violations`, empty when
     it applies.'''
-    try:
-        op.apply(graph)
-    except Exception as exception:
-        if not hasattr(exception, 'violations'):
-            raise
-        return exception.violations
-    return ()
+    return raised(op.apply, graph)

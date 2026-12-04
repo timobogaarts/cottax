@@ -1,15 +1,9 @@
-'''`Driven`: an executable graph whose every problem is driven. That each driver fits its
-condition is the node's own rule (`node.check_accepted`, `node.check_roles_placed`), so it
-is not asked here.'''
-
 from collections.abc import Iterator
-
 from ..frozen import Violation
 from ..maths import (
     Executable, Label, NodeDefinition, Place, Rules, per_node_check,
 )
 from .node import ConditionalNode
-
 
 @per_node_check
 def check_driven[N: Label, V: Place](name: N, node: NodeDefinition[V]) -> Iterator[Violation]:
@@ -17,17 +11,11 @@ def check_driven[N: Label, V: Place](name: N, node: NodeDefinition[V]) -> Iterat
     each owns something inside: none is a requirement left loose.'''
     if isinstance(node, ConditionalNode) and node.driver is None:
         yield Undriven(name)
-
-
 class DrivenNodes(Rules):
-    '''Every problem driven.'''
+    '''Every ConditionalNode driven.'''
     rules = (check_driven,)
-
-
 class Driven(Executable, DrivenNodes):
     '''An executable graph whose every problem is driven.'''
-
-
 # ----------------------------------------------------------------- violation finals
 
 class Undriven(Violation):

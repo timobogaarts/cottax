@@ -14,7 +14,7 @@ from jax.tree_util import GetAttrKey
 from cottax.core import maths as core
 from cottax.relational import Min, Objective
 from cottax.core.maths.executable import Executable
-from cottax.core.conditional import Assign
+from cottax.core.conditional import Assign, Driver
 from cottax.core.conditional import DriverFamily
 from cottax.consumers.execution import Runnable, run
 from cottax.consumers.execution.interface import DriverImplementation
@@ -216,7 +216,7 @@ class Subtract(DriverImplementation):
 
 def solving(problem, family=SelfStarting) -> Assign:
     '''`family` on `problem`, taking no data and reporting nothing.'''
-    return Assign(problem, family)
+    return Assign(problem, Driver(family))
 
 
 def driven(graph, *ops, implementations=(Subtract(),)) -> Graph:
@@ -229,7 +229,7 @@ def driven(graph, *ops, implementations=(Subtract(),)) -> Graph:
     for op in ops:
         plan = plan + op
     if any(not is_implemented(plan.graph[n]) for n in tuple(plan.graph.definitions_of(AbstractConditionalNode))):
-        plan = plan + Drive(implementations, places=lambda *a: ())
+        plan = plan + Drive(implementations, place_rule=lambda *a: ())
     return plan.graph
 
 
@@ -530,7 +530,7 @@ def test_a_condition_produced_off_the_cycle_is_a_constant():
         N('c'): call([], ['x']),
     }))
     with pytest.raises(ValueError, match="a constant is not a condition"):
-        Executable.prove(Assign(N('p'), SelfStarting).apply(g))
+        Executable.prove(Assign(N('p'), Driver(SelfStarting)).apply(g))
 
 
 def test_a_parameter_is_a_read_held_fixed_off_the_cycle():
@@ -543,9 +543,9 @@ def test_a_parameter_is_a_read_held_fixed_off_the_cycle():
                                         (V('x'),)),
             N('c'): call(limit_from, ['x']),
         }))
-    Executable.prove(Assign(N('p'), SelfStarting).apply(with_limit([])))
+    Executable.prove(Assign(N('p'), Driver(SelfStarting)).apply(with_limit([])))
     with pytest.raises(ValueError, match='produced inside the block it encloses'):
-        Executable.prove(Assign(N('p'), SelfStarting).apply(with_limit(['u'])))
+        Executable.prove(Assign(N('p'), Driver(SelfStarting)).apply(with_limit(['u'])))
 
 
 # ---------------------------------------------------------------- the proof a run takes

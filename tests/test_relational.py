@@ -28,7 +28,7 @@ from cottax.core import ConditionalNode, FunctionalNode, owns_inside, violations
 from cottax.core.maths.definition import ReadsOwn
 from cottax.core.maths.kinds import ReadOnBothSides
 from cottax.core.realisation import implemented
-from cottax.core.conditional import Start, driven as with_driver
+from cottax.core.conditional import Start
 from cottax.relational.contracts import RootFinding, is_iteration
 from cottax.assemblies.jax import absolute
 
@@ -38,7 +38,7 @@ from cottax.core.frozen import OrderedMap
 from cottax.consumers.visualization.sequencing import entries
 from cottax.consumers.visualization.kinds import problem_type_of
 from cottax.relational.consumers.visualization import kind_of
-from graphs import graph_of
+from graphs import graph_of, driven as with_driver
 from cottax.core.maths.graph import Graph
 
 

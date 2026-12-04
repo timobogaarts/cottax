@@ -5,7 +5,7 @@ from collections.abc import Callable, Collection, Iterator, Mapping
 from typing import Any
 
 from ...core import Label, Minting, Graph, Place, PlaceToPlace, Rules, owns_inside, Dependencies
-from ...core.conditional import AssignByRule, role_slots
+from ...core.conditional import AssignByRule, DriverChoice, role_placements
 from ...core.conditional import ConditionItself, DriverFamily, Role
 from ...core.frozen import AbstractVar, OrderedMap, answer
 from ..surface.interface import Part
@@ -31,7 +31,7 @@ class Driving(Part):
         '''The problem driven by `family`, each of its roles where `role_places` puts it,
         read off the problem when the op is applied; `optional` the optional roles wired, a report
         asked for (`Steps`) or a datum given (`Scales`).'''
-        return AssignByRule(problem, family, self.role_places, tuple(optional))
+        return AssignByRule(problem, DriverChoice(family, tuple(optional)), self.role_places)
 
     def drive(self, *implementations: Any, optional: Collection[type[Role]] = ()) -> Drive:
         '''Every undriven problem driven by the family of the first of `implementations`
@@ -61,7 +61,7 @@ class Results(Mapping):
         problem, at its one place.'''
         unknown = self._surface.place(written, role=f'out[{role.__name__}, ...]')
         owner = Dependencies.of(self._graph).owner.get(unknown)
-        for place, problem, at in role_slots(self._graph, role):
+        for place, problem, at in role_placements(self._graph, role):
             if problem == owner and at in (unknown, ConditionItself):
                 return place
         raise NoRoleAt(role.__name__, unknown).raised

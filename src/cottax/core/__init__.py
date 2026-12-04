@@ -34,5 +34,5 @@ from .plan import (
     Contract, Cut, Delete, Insert, Nest, Rename, Replace, SetAttribute, RemoveAttribute, Unnest,
 )
 from .conditional import (
-    Condition, ConditionalNode, SetOwnsInside, drivers_in,
+    ChoosesUnknowns, Condition, ConditionalNode, SetOwnsInside, drivers_in,
 )

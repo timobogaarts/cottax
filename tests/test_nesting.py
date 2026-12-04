@@ -13,7 +13,7 @@ from jax.tree_util import GetAttrKey as G
 
 from cottax.core.maths.executable import Executable, check_nestings_share_a_cycle
 from cottax.relational import Min, Objective
-from cottax.core.conditional import Assign
+from cottax.core.conditional import Assign, Driver
 from cottax.core.conditional import DriverFamily
 from cottax.core import ConditionalNode, FunctionalNode
 from cottax.core.plan import Delete, Insert, Nest, Plan, Unnest
@@ -291,8 +291,8 @@ def test_driving_and_nesting_are_independent_decisions(nested):
         accepts = staticmethod(lambda node: True)
         requires = ()
 
-    a = (Plan(nested) + Assign(n('mda'), Solver)).graph
-    b = (Plan(mdf_of(nested)) + Assign(n('mda'), Solver)
+    a = (Plan(nested) + Assign(n('mda'), Driver(Solver))).graph
+    b = (Plan(mdf_of(nested)) + Assign(n('mda'), Driver(Solver))
          + Nest(n('mda'), n('opt'))).graph
     assert a == b
     assert dict(a.within) == {n('mda'): n('opt')}

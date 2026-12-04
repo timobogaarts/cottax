@@ -29,7 +29,7 @@ section 7 (operator kinds, partial evaluation, switches, repositories) not copie
   Notebooks still on old driver APIs: `docs/source/examples/coupled_ode_i.ipynb`
   (`Integration()`), `docs/source/theory/theory_6_i.ipynb` (`ImplementDrivers`, flags). `core/plan/bindings.py` is a stale duplicate, committed again: nothing
   imports it; delete when the owner says. Next: review `core/conditional/node.py` (the
-  owner's call, 2026-11-30), then the rest of `conditional/` (`assign.py`, `roles.py`, `ops.py`,
+  owner's call, 2026-11-30), then the rest of `conditional/` (`ops.py` (with the former `assign.py`), `roles.py`,
   `proof.py`); `driver.py` is reviewed.
 - `main` has PRs #7 (condition node's two faces), #8 (node attributes), #9 (driver as a field).
 - **processax** (`~/processax`) is the owner's: never edit it, only report breaks. Known
@@ -124,9 +124,9 @@ One stored value, facts as views, rules as groups, edits as ops (`plan/`).
      Set/RemoveAttribute, Contract (`Graph.boxed` as an edit; a box at a new name is
      appended, as `contracted` places it). Refusals from intent sit on the op, not on `Edit`.
      Keeping attributes is `relabel`'s contract.
-   - **Outside `plan/`**: AssignByRule, ImplementDrivers, Drive, FixedPointCut,
-     CloseFunctionalCycles are `Composite`s; SetOwnsInside, Assign, Undrive, Combine are
-     `PrimitiveOp`s (`assigned_by_rule` shared by AssignByRule and Drive). `Architecture` is a
+   - **Outside `plan/`**: every op is a `Composite` (Assign, AssignByRule, Undrive,
+     SetOwnsInside, Combine, ImplementDrivers, Drive, FixedPointCut, CloseFunctionalCycles);
+     Drive makes an AssignByRule per problem. `Architecture` is a
      `Composite` over private stages `_Outside` -> `_Cutting` -> `_Placing(resolved)`;
      `cutting` / `placing` hold the decisions, which `resolution` walks too. Its design checks
      (`check_design_bound`, `check_design_is_problem`) run first. `legacy.py` deleted.
@@ -252,7 +252,7 @@ first reader (units) lands:
 
 Requirements: R1 the family and its wiring are chosen without a backend (a start wired from
 another graph value); R2 the family is a recorded choice -- a node assigned fixed-point
-iteration is not run by a root finder; converting is an explicit `Reassign`; R3 roles are
+iteration is not run by a root finder; converting is explicit (`Undrive`, then `Assign` the other family); R3 roles are
 required data, optional data, optional reports, and reports bringing data (optional is
 needed); R4 a driver stores only places, paired with `role.index(condition)` by position --
 so every op changing `owns_inside` on a driven node refuses (SetOwnsInside, Combine do);
@@ -263,15 +263,19 @@ R6 default placement by a recorded rule; R7 `Drive` picks backends and wires def
 class Role(Marker):                 # a class, never built; side bound once (AbstractClassVar)
     side  : AbstractClassVar[Side]  # IN | OUT
     needs : ClassVar[tuple[type[Role], ...]] = ()   # IN roles; on OUT roles only (one level)
-    index(c) -> tuple               # PerUnknown: c.owns_inside; PerCondition: (None,)
+    index(c) -> tuple               # PerUnknown: c.owns_inside; PerCondition: (ConditionItself,)
 class DriverFamily(Marker):         # class_checks at definition (= import)
     accepts; requires (IN roles); optional (every other role, needs listed too)
-    roles() = requires + optional; roles_for(chosen) = requires + chosen + their needs
+    roles() = requires + optional
+DriverChoice(family, optional=())       # options ⊆ family.optional (`check_optional_listed`);
+                                        # .roles = requires + chosen + their needs, family order
 Driver(family, places={role: places})   # places ⊆ requires + optional; requires and the
-                                        # needs of each held role are held (`check_roles_chosen`)
+                                        # needs of each held role are held (`check_roles_chosen`);
+                                        # .choice = its DriverChoice, read off its places
 ConditionalNode: check_accepted, check_roles_placed, places_for(role)  # need both parts
 class Newton(Optimistix): family = RootFinding; supports = (Steps,)  # ⊆ optional, needs too
-Assign / AssignByRule / Undrive / Reassign(node, family, drop=()) / Drive(backends, places, optional_chosen)
+Assign(node, driver) / AssignByRule(node, choice, place_rule) / Undrive(node)
+Drive(backends, place_rule, optional_chosen)   # optional_chosen across families: choice_for(family)
 ```
 
 Gone: level/final contracts, `CONTRACTS`, `contract_for`, `entry_for`, `ImplementDrivers`,
@@ -289,12 +293,13 @@ Settled in the build (2026-11-30, do not reopen without cause):
   `is_finished`, `RoleIsFinal`, hand-written `__init_subclass__` checks gone. A subclass of a
   role is another role (matched by identity); only rebinding `side` is refused.
 - Names: `requires` / `optional` on the family (was `takes` / `offers`); what a driver chose
-  is `optional_chosen` everywhere internally, `optional=` only as the surface keyword
-  (`s.drive(Newton(), optional=(Steps,))`). `HostMinimiser.asks` is unrelated and stays.
+  is a `DriverChoice(family, optional)` (ops hold one; `Assign` holds the built `Driver`, so
+  their rules fire as the op is built); `Drive.optional_chosen` spans families; `optional=`
+  is the surface keyword (`s.drive(Newton(), optional=(Steps,))`). `HostMinimiser.asks` is unrelated and stays.
 - `optional` is complete: every need of a listed role is listed (`NeedNotListed`), so a need
   may be chosen alone (`Times` without `Trajectory`: an input left unread, like a `Start` a
   self-starting solver ignores). A backend supporting a report supports its needs
-  (`SupportsWithoutNeeds`). `roles_for` refuses a choice outside `optional`.
+  (`SupportsWithoutNeeds`). `DriverChoice` refuses a choice outside `optional`.
 - Needs are one level: only an output has needs, and they are inputs. A bundle of data may be
   one role (a small pytree); a function or a switch (a norm) is a backend field, never a role.
 - `Driver` speaks roles only: `reads` / `owns` gone (the node flattens `data` / `reports`

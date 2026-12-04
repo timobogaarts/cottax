@@ -20,9 +20,9 @@ from cottax.core import FunctionalNode, Graph, answer_for_places
 from cottax.core.frozen.answer import Unanswered
 from cottax.core.answers import NothingToAsk
 from cottax.core import ConditionalNode
-from cottax.core.conditional import driven
 from cottax.core.realisation import implemented
 from cottax.relational import Eq, Relation, RelationalCondition
+from graphs import driven
 from test_execution import (
     CLOSE, F, Budget, Newton, Start, Steps, U, W, Word, X, call, definitions, exact_u, flat, nested, newton,
 )
@@ -176,14 +176,14 @@ def test_a_run_is_valued_run_and_written_back():
 
 # ---------------------------------------------------------------- where a problem takes a role
 
-def test_role_slots_pair_each_place_with_its_problem_and_unknown():
-    from cottax.core.conditional import ConditionItself, role_slots
+def test_role_placements_pair_each_place_with_its_problem_and_unknown():
+    from cottax.core.conditional import ConditionItself, role_placements
     from test_execution import Budget, History
     graph = nested()
-    assert role_slots(graph, Start) == ((START, CLOSE, U), (W('^start.x'), W('target'), X))
-    assert role_slots(graph, Budget) == ((BUDGET, CLOSE, ConditionItself),
+    assert role_placements(graph, Start) == ((START, CLOSE, U), (W('^start.x'), W('target'), X))
+    assert role_placements(graph, Budget) == ((BUDGET, CLOSE, ConditionItself),
                                          (W('^budget.target'), W('target'), ConditionItself))
-    assert role_slots(graph, History) == ()                     # a role no driver takes
+    assert role_placements(graph, History) == ()                     # a role no driver takes
 
 
 # ---------------------------------------------------------------- the structure registered

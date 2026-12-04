@@ -7,7 +7,7 @@ determine and the parameters they hold fixed, and `join`, two stated as one.
 import dataclasses
 from collections.abc import Iterator
 
-from ..core import Condition, Place, Renaming, Violation, relabelled
+from ..core import ChoosesUnknowns, Place, Renaming, Violation, relabelled
 from ..core.frozen import AbstractClassVar, Frozen, Marker
 
 
@@ -119,7 +119,7 @@ def check_parameters(node: 'RelationalCondition') -> Iterator[Violation]:
                       if r.terms and all(t in node.parameters for t in r.terms)):
         yield FixedRelation(fixed)
 
-class RelationalCondition[V: Place](Condition[V]):
+class RelationalCondition[V: Place](ChoosesUnknowns[V]):
     '''A condition: relations and objectives over places, the unknowns it determines and
     the parameters it holds fixed. Every other term is read inside. Joins another (`join`).'''
 
@@ -155,6 +155,9 @@ class RelationalCondition[V: Place](Condition[V]):
                                    self.unknowns   + other.unknowns,
                                    self.parameters + tuple(p for p in other.parameters
                                                            if p not in self.parameters))
+
+    def with_owns_inside(self, owns_inside: tuple[V, ...]) -> 'RelationalCondition[V]':
+        return dataclasses.replace(self, owns_inside=owns_inside)
 
     def relabel(self, renaming: Renaming[V]) -> 'RelationalCondition[V]':
         '''

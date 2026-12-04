@@ -44,7 +44,7 @@ class ImplementsAnother(Violation):
     implements : str
     error    = TypeError
     template = ('{node!r} is driven by {driver}, and its implementation serves {implements}: '
-                'what runs it is not the family chosen -- `Reassign` the node to change it')
+                'what runs it is not the family chosen -- `Undrive` the node and `Assign` another to change it')
 
 
 class NotSupported(Violation):

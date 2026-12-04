@@ -14,9 +14,9 @@ from jax.tree_util import GetAttrKey
 from cottax.core.frozen import OrderedMap
 from cottax.relational import Min, Objective
 from cottax.core.plan import Cut, Insert, Plan
-from graphs import refusals
+from graphs import refusals, driven as with_driver
 from cottax.core import Condition, ConditionalNode, FunctionalNode, body, AbstractConditionalNode, Dependencies
-from cottax.core.conditional import Assign, driven as with_driver
+from cottax.core.conditional import Assign, Driver
 from cottax.core.conditional import DriverFamily
 from cottax.core.conditional import Start
 from cottax.assemblies.jax import absolute
@@ -446,11 +446,11 @@ def test_assign_refuses_a_body_and_a_second_time(sellar):
     # A body answers nothing, so there is no condition node to attach an algorithm to; and
     # replacing one algorithm with another silently is not a rewrite -- `Undrive` says it.
     with pytest.raises(TypeError, match='not a condition node'):
-        Plan(sellar) + Assign(N('d2'), Picard, {Start: (START(Y2),)})
+        Plan(sellar) + Assign(N('d2'), Driver(Picard, {Start: (START(Y2),)}))
     cut  = closure(sellar, Y2)
     plan = assigned(Plan(sellar) + cut, cut.at, Picard)
     with pytest.raises(TypeError, match='already carries a'):
-        plan + Assign(cut.at, Picard, {Start: (START(Y2),)})
+        plan + Assign(cut.at, Driver(Picard, {Start: (START(Y2),)}))
 
 
 def test_assign_refuses_a_driver_that_answers_another_shape(sellar):
@@ -582,7 +582,7 @@ def test_every_rewrite_case_has_wording():
     """The ops' own checks, each formatting: what `__post_init__` used to raise."""
     from cottax.core import violations
     from graphs import refusals
-    from cottax.core.refusal_kinds import OwnedInsideTwice, OwnsInsideNotAChoice
+    from cottax.core.refusal_kinds import OwnsInsideNotAChoice
     from cottax.relational.rewrites import (
         AlreadyDetermined, AlreadyUndetermined, CutTwice, NoUnknowns, NothingCut,
     )
@@ -592,11 +592,10 @@ def test_every_rewrite_case_has_wording():
     for vs in (violations(FixedPointCut, (), N('mda')),
                violations(FixedPointCut, (cut, cut), N('mda')),
                violations(Determine, N('c'), ()),
-               violations(Determine, N('c'), (U, U)),
                refusals(Determine(N('c'), (GU,)), (Plan(req) + Determine(N('c'), (U,))).graph),
                refusals(Undetermine(N('c')), req),
                refusals(Undetermine(N('m')), req)):
         for x in vs:
             produced.add(type(x)); x.message
-    assert produced == {NothingCut, CutTwice, NoUnknowns, OwnedInsideTwice, AlreadyDetermined,
+    assert produced == {NothingCut, CutTwice, NoUnknowns, AlreadyDetermined,
                         AlreadyUndetermined, OwnsInsideNotAChoice}

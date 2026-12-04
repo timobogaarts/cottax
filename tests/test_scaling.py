@@ -21,7 +21,7 @@ from cottax.relational.consumers.execution.jax_solvers.canonical_nlp import (
     Box, Canonical, canonical, scaled, scaled_unknowns, unscaled_unknowns,
 )
 from cottax.relational.contracts import ConstrainedMinimisation, Scales
-from cottax.core.conditional import Start
+from cottax.core.conditional import Start, DriverChoice
 from cottax.relational.programme import (
     ScaleOnABound, ScaleOnNoConstraint, ScaleOnNoUnknown, check_scaling, scales_by_group,
 )
@@ -207,7 +207,7 @@ OF_M = flat.scaling(unknowns={COPY: M}, constraints={COPY: M})
 def test_the_family_takes_scales_only_when_asked():
     '''`Scales` is optional data of the family: placed when asked for, and not required.'''
     family = ConstrainedMinimisation
-    assert family.roles_for(()) == (Start,) and family.roles_for((Scales,)) == (Start, Scales)
+    assert DriverChoice(family, ()).roles == (Start,) and DriverChoice(family, (Scales,)).roles == (Start, Scales)
     assert Scales in family.optional
     assert Scales in study(optional=(cx.Scales,)).graph[cx.absolute.node('OPT')].driver.data
     assert Scales not in study().graph[cx.absolute.node('OPT')].driver.data

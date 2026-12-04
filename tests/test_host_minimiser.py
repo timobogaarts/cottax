@@ -23,7 +23,7 @@ from cottax.consumers.execution import Runnable, run
 from cottax.consumers.execution.interface_types import Posed
 from cottax.core import FunctionalNode
 from cottax.core import ConditionalNode
-from cottax.core.conditional import driven, Start, Steps, role_slots
+from cottax.core.conditional import Start, Steps, role_placements
 from cottax.core.conditional import DriverFamily, PerCondition, Role, Side
 from cottax.core.frozen import OrderedMap
 from cottax.core.realisation import implemented
@@ -34,7 +34,7 @@ from cottax.relational.consumers.execution.jax_solvers import (
 )
 from cottax.relational.consumers.execution.jax_solvers.scipy_minimize import METHODS
 from cottax.relational.contracts import ConstrainedMinimisation, Scales
-from graphs import graph_of
+from graphs import graph_of, driven
 from cottax.consumers.execution import GraphWithValues
 
 
@@ -615,7 +615,7 @@ def idf(driver, M):
 
 def idf_scaling(ran, M):
     '''An unknown and its coupling each in units of `M`.'''
-    (_, problem, _), = role_slots(ran.graph, cx.Scales)
+    (_, problem, _), = role_placements(ran.graph, cx.Scales)
     condition = (ran.graph[problem]).condition
     column = {u: jnp.asarray(M if 'y2' in str(u) else 1.0) for u in condition.unknowns}
     rows = OrderedMap((r, column[s]) for r in programme(condition).equalities

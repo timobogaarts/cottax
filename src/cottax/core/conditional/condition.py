@@ -39,3 +39,13 @@ class Condition[V: Place](Frozen):
     @abstractmethod
     def relabel(self, renaming: Renaming[V]) -> 'Condition[V]':
         """The same condition with its places renamed."""
+
+class ChoosesUnknowns[V: Place](Condition[V]):
+    '''
+    Acausal condition that can choose its unknowns (i.e. a residual-like condition; compared to an 
+    ODE where the owns_inside are what defines the condition itself)
+    '''
+
+    @abstractmethod
+    def with_owns_inside(self, owns_inside: tuple[V, ...]) -> 'ChoosesUnknowns[V]':
+        '''The same condition, determining `owns_inside` instead.'''

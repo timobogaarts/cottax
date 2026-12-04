@@ -7,7 +7,7 @@ from ..core import (
     Composite, ConditionalNode, Cut, GraphOp, Insert, Label, Graph, Place, SetOwnsInside,
     Violation,
 )
-from ..core.conditional.ops import stores_owns_inside
+from ..core.conditional.ops import chooses_unknowns
 from .relational_condition import Eq, Relation, RelationalCondition
 
 
@@ -22,14 +22,14 @@ def check_unknowns(op: 'Determine') -> Iterator[Violation]:
 def check_determines_nothing_yet(op: 'Determine', graph: Graph) -> Iterator[Violation]:
     """The node determines nothing yet: unknowns are set, never added to."""
     node = graph[op.node]
-    if stores_owns_inside(node) and node.driver is None and node.owns_inside:   # else `SetOwnsInside` refuses it
+    if chooses_unknowns(node) and node.driver is None and node.owns_inside:   # else `SetOwnsInside` refuses it
         yield AlreadyDetermined(op.node, node.owns_inside)
 
 
 def check_determines_something(op: 'Undetermine', graph: Graph) -> Iterator[Violation]:
     """There is something to drop."""
     node = graph[op.node]
-    if stores_owns_inside(node) and node.driver is None and not node.owns_inside:   # else `SetOwnsInside` refuses it
+    if chooses_unknowns(node) and node.driver is None and not node.owns_inside:   # else `SetOwnsInside` refuses it
         yield AlreadyUndetermined(op.node)
 
 

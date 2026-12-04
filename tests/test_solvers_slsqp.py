@@ -15,7 +15,6 @@ from cottax.core import FunctionalNode
 from cottax.relational import Min, Objective
 from cottax.core.frozen import OrderedMap
 from cottax.core import ConditionalNode
-from cottax.core.conditional import driven
 from cottax.core.conditional import Start, Steps
 from cottax.relational.contracts import ConstrainedMinimisation
 from cottax.consumers.execution import Runnable, run
@@ -26,7 +25,7 @@ from cottax.relational import Eq, Le, Relation, RelationalCondition
 from cottax.relational.consumers.execution.jax_solvers.canonical_nlp import Canonical, box, canonical
 from cottax.relational.consumers.execution.jax_solvers import ScipyMinimize
 from cottax.relational.consumers.execution.jax_solvers.host import HostProblem
-from graphs import graph_of
+from graphs import graph_of, driven
 from cottax.consumers.execution import GraphWithValues
 
 

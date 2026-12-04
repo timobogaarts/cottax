@@ -9,7 +9,7 @@ from ...core import (
     ConditionalNode, FunctionalNode,  Label, Graph, NodeDefinition,
     Place, per_node_check, Rules, Run, Schedule, Violation, ConditionalNode)
 from ...core.frozen import OrderedMap, checked
-from ...core.conditional import DriverFamily, Role
+from ...core.conditional import DriverChoice
 from ...core.realisation import Realised, implementation_of, is_implemented
 from .interface import DriverImplementation
 from .interface_types import ConditionMap, ConditionValues, Context, Posed, Unknowns
@@ -45,17 +45,17 @@ def check_implements_its_driver[N: Label, V: Place](name: N, node: NodeDefinitio
         if not isinstance(implementation, DriverImplementation):
             yield NotADriverImplementation(name, implementation)
         else:
-            yield from serves(name, implementation, driver.family, driver.optional_chosen)
+            yield from serves(name, implementation, driver.choice)
 
 
-def serves[N: Label](name: N, implementation: DriverImplementation, family: type[DriverFamily],
-                     optional_chosen: tuple[type[Role], ...]) -> Iterator[Violation]:
-    '''Whether `implementation` can run a driver of `family` using `optional_chosen`: it serves that
-    family, and supports each role asked. What the family takes it is always given. Asked of
-    a driven node, and by `Drive` of the driver it is about to place.'''
-    if implementation.family is not family:
-        yield ImplementsAnother(name, family.__name__, implementation.family.__name__)
-    elif unsupported := tuple(r.__name__ for r in optional_chosen if r not in implementation.supports):
+def serves[N: Label](name: N, implementation: DriverImplementation, choice: DriverChoice
+                     ) -> Iterator[Violation]:
+    '''Whether `implementation` can run a driver of `choice`: it serves that family, and supports
+    each option chosen. What the family takes it is always given. Asked of a driven node, and
+    by `Drive` of the driver it is about to place.'''
+    if implementation.family is not choice.family:
+        yield ImplementsAnother(name, choice.family.__name__, implementation.family.__name__)
+    elif unsupported := tuple(r.__name__ for r in choice.optional if r not in implementation.supports):
         yield NotSupported(name, type(implementation).__name__, unsupported)
 
 

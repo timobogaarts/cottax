@@ -5,7 +5,7 @@ from typing import Any
 
 from ...core import ConditionalNode, Label, Mint, Place, PlaceToPlace, Violation, minted
 from ...core.frozen import OrderedMap, choice, name_of, converted, as_ordered_map
-from ...core.conditional import driven
+from ...core.conditional import Driver
 from ...consumers.declaration.interface import Declaring
 from ...consumers.declaration.interface_types import Keyword, Paired, PlaceWithValue, Solve, declares
 from ...consumers.surface.interface import Part
@@ -80,8 +80,8 @@ class Rate[N: Label, V: Place](Paired[N, V]):
             return ConditionalNode(self.condition)
         histories = tuple(self.record.get(x) or minted(mints.Trajectory(), x)
                           for x in self.condition.owns_inside)
-        return driven(ConditionalNode(self.condition), Integration,
-                      {Times: (self.times.place,), Trajectory: histories})
+        return ConditionalNode(self.condition, driver=Driver(
+            Integration, {Trajectory: histories, Times: (self.times.place,)}))
 
     @property
     def problem(self) -> N:

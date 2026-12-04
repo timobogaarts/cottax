@@ -15,7 +15,21 @@ from ..maths.rules import AnyGraph, Rules
 from .edit import Edit
 
 class GraphOp[N: Label, V: Place](Frozen):
-    '''Graph Operation taking Graphs and creating Edits conditionally.'''
+    '''Graph Operation taking Graphs and creating Edits conditionally.
+    
+    The checks of such a graph op have the following hierarchy and are checked in this order:
+
+    1. `checks`: the fields of this graph op actually make sense (e.g. a SetAttribute actually has an attribute)
+    2. `needs`: what is needed for the operation to function (requires e.g. a View that needs that)    
+    3. `checks_graph`: with the op and this graph, does this edit make sense? (intent and whether e.g. nodes are actually in the graph)
+        (these may not assume eachother, so guarding may be necessary in some checks)
+
+    Beyond what a GraphOp implements, the following is checked as well:
+
+    4. Values built inside a GraphOp enforce their own rules  (e.g. a Driver fits the conditional node its applied to)
+    5. The resulting Edit is well-formed (e.g. name inserted is not already in the graph). Primitives delegate some checks to this layer.
+    6. `keeps` of a `Plan` after every GraphOp.        
+    '''
 
     needs : ClassVar[type[Rules]] = AnyGraph
     '''Needed for Op validity (e.g. requires a particular View; although this is checked per View, provides intent here)'''

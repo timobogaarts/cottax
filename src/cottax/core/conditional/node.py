@@ -87,19 +87,24 @@ def drivers_in[N: Label, V: Place](graph: Graph[N, V]) -> OrderedMap[N, Driver[V
                       if c.driver is not None)
 
 
-# ----------------------------------------------------------------- violation finals
+def role_placements[N: Label, V: Place](graph: Graph[N, V], role: type[Role]
+                                        ) -> tuple[tuple[V, N, V | ConditionItselfType], ...]:
+    """
+    For a particular role each place that has that role and the node that reads and owns it, 
+    and the variable (or condition itself) it stands for.
+    """
+    return tuple((place, name, subject)
+                 for name, driver in drivers_in(graph).items() if role in driver.places
+                 for subject, place in graph[name].places_for(role).items())
 
+# ----------------------------------------------------------------- violation finals
 class NotAccepted(Violation):
     driver    : str
     problem   : object
     predicate : str
     error    = ValueError
     template = ('{driver} does not answer {problem!r}: its `accepts` is `{predicate}` -- the '
-                'family is a recorded choice; `Reassign` the node to another to change it')
-
-
-
-
+                'family is a recorded choice; `Undrive` the node and `Assign` another to change it')
 
 class IndexRepeats(Violation):
     role     : str

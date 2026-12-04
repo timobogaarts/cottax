@@ -112,21 +112,32 @@ class DriverFamily(Marker):
         '''Every possible role in the family: what it requires, then what is optional.'''
         return (*cls.requires, *cls.optional)
 
-    @classmethod
-    def roles_for(cls, optional_chosen: Iterable[type[Role]]) -> tuple[type[Role], ...]:
-        '''
-        Filtered roles for the `optional_chosen` subset of cls.optional 
-        
-        Checks whether it is a subset first.
-        '''
-        optional_chosen = tuple(optional_chosen)
-        if stray := tuple(r.__name__ for r in optional_chosen if r not in cls.optional):
-            raise NotNamed(cls.__name__, stray).raised
-        wanted = set(_with_needs((*cls.requires, *optional_chosen)))
-        return tuple(r for r in cls.roles() if r in wanted)
-
 def _with_needs(roles: Iterable[type[Role]]) -> tuple[type[Role], ...]:
     return tuple(dict.fromkeys(r for role in roles for r in (role, *role.needs)))
+
+# ---------------------------------------------------------------- the choice
+def check_optional_listed(choice: 'DriverChoice') -> Iterator[Violation]:
+    '''Each option chosen is one the family lists as optional.'''
+    if stray := tuple(r.__name__ for r in choice.optional if r not in choice.family.optional):
+        yield NotNamed(choice.family.__name__, stray)
+
+
+class DriverChoice(Frozen):
+    '''
+    A family with its options chosen: what a driver will be before its places are known.
+    '''
+    family   : type[DriverFamily]
+    optional : tuple[type[Role], ...] = ()    
+
+    checks = (check_optional_listed,)
+
+    @property
+    def roles(self) -> tuple[type[Role], ...]:        
+        wanted = set(_with_needs((*self.family.requires, *self.optional)))
+        return tuple(r for r in self.family.roles() if r in wanted)
+
+    def __repr__(self) -> str:
+        return f'{self.family.__name__}({", ".join(r.__name__ for r in self.optional)})'
 
 # ---------------------------------------------------------------- the driver
 def check_roles_chosen(d: 'Driver') -> Iterator[Violation]:
@@ -135,13 +146,10 @@ def check_roles_chosen(d: 'Driver') -> Iterator[Violation]:
     - All roles held are listed by the family (required or optional)
     - All required roles, and the needs of every listed role held, are held
     '''
-    listed = (*d.family.requires, *d.family.optional)
-    if extra := tuple(r.__name__ for r in d.places if r not in listed):
+    if extra := tuple(r.__name__ for r in d.places if r not in d.family.roles()):
         yield NotNamed(repr(d), extra)
-    wanted = dict.fromkeys((*d.family.requires, *(n for r in d.places if r in listed for n in r.needs)))
-    if missing := tuple(r.__name__ for r in wanted if r not in d.places):
+    if missing := tuple(r.__name__ for r in d.choice.roles if r not in d.places):
         yield RoleMissing(repr(d), missing)
-
 
 class Driver[V: Place](Frozen):
     '''
@@ -149,17 +157,13 @@ class Driver[V: Place](Frozen):
     '''
 
     family : type[DriverFamily]
-    places : OrderedMap[type[Role], tuple[V, ...]] = converted(as_ordered_map, default={})
-    '''Per role, its places: an optional role is used by placing it.'''
+    places : OrderedMap[type[Role], tuple[V, ...]] = converted(as_ordered_map, default={})    
 
     checks = (check_roles_chosen,)
 
     @property
-    def optional_chosen(self) -> tuple[type[Role], ...]:
-        '''
-        Chosen roles: the optional roles it holds (what it requires is never chosen).
-        '''
-        return tuple(r for r in self.places if r in self.family.optional)
+    def choice(self) -> DriverChoice:        
+        return DriverChoice(self.family, tuple(r for r in self.places if r in self.family.optional))
 
     @property
     def data(self) -> OrderedMap[type[Role], tuple[V, ...]]:
