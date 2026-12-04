@@ -117,15 +117,23 @@ One stored value, facts as views, rules as groups, edits as ops (`plan/`).
      and after every op; `graphs` built by a loop; `+` applies, a refused op never enters.
      A graph need not be `Valid` between ops (a model repository never is); assemblies ask
      `keeps=Valid`.
+   - **One change, one Edit (decided 2026-12-04).** A primitive is any op that is one `Edit`,
+     decided once off the graph (it never sees an intermediate graph); a composite is an op of
+     several real changes. An op removing and rebuilding in place is one change, so one Edit:
+     `Combine` and `Contract` are primitives again (reverting their split in `4621240`). The
+     lineage reason given then (lineage reading Edits, a place vanishing in one edit and
+     reappearing in the next read as dropped) lapses under the place-entries direction below,
+     where entries persist; the revert stands as tidiness (one change reads as one Edit).
    - **`primitive_ops.py`**: the five primitives, one per `Edit` field: Insert, Delete
      (refuses stranding a pair: `Stranded`), Nest (refuses an unbound end), Unnest, Replace
      (a map, so batchable).
-   - **`composite_ops.py`**: the generic composites over those: Rename, Cut,
-     Set/RemoveAttribute, Contract (`Graph.boxed` as an edit; a box at a new name is
+   - **`composite_ops.py`**: Rename, Cut, Set/RemoveAttribute (composites over `Replace`);
+     Contract (a primitive: `Graph.boxed` as one edit; a box at a new name is
      appended, as `contracted` places it). Refusals from intent sit on the op, not on `Edit`.
      Keeping attributes is `relabel`'s contract.
-   - **Outside `plan/`**: every op is a `Composite` (Assign, AssignByRule, Undrive,
-     SetOwnsInside, Combine, ImplementDrivers, Drive, FixedPointCut, CloseFunctionalCycles);
+   - **Outside `plan/`**: every op but `Combine` (a primitive) is a `Composite` (Assign,
+     AssignByRule, Undrive, SetOwnsInside, ImplementDrivers, Drive, FixedPointCut,
+     CloseFunctionalCycles);
      Drive makes an AssignByRule per problem. `Architecture` is a
      `Composite` over private stages `_Outside` -> `_Cutting` -> `_Placing(resolved)`;
      `cutting` / `placing` hold the decisions, which `resolution` walks too. Its design checks
@@ -139,6 +147,11 @@ One stored value, facts as views, rules as groups, edits as ops (`plan/`).
      as one step over `cycle_of(top)`; only two tests exercise it). Small: rename `Composite`
      -> `ComposedOp`; fold `in_turn` into `Composite`; `Plan` storing edits once something
      reads them; typos at `op.py:21,54` and `Edit`'s ordering docstring.
+   - **For the architecture review:** whether staged ops get one hook (a framework-owned
+     `Draft` with `edit` / `run` / `stage(label) as g`, or stages as functions) instead of
+     private stage Composites; reopens the declined generator `StagedOp` deliberately.
+     Lineage does not need it. Pseudocode and the blind review's points (2026-12-04) were in
+     a session scratchpad, not kept.
    - Roadmap ideas (none built): copying a node or subgraph over an index (collocation,
      multiple shooting, multi-point design); rebasing a plan; provenance (node -> op); delta
      checks per rule over an Edit's touched names (in `Plan`, a rule's optional delta, full
@@ -226,27 +239,62 @@ a place-keyed table on the graph for per-variable static data; shape undecided, 
 yet. Verify that one place can hold a whole pytree (an `eqx.Module`) and add a test that
 differentiates through one.
 
-**Place attributes: a side table on the base graph (decided), its shape open.** Owner-held
+**Place attributes: a side table on the base graph (decided), its shape proposed below.** Owner-held
 attributes (on the node owning the place) were considered and rejected: who owns a place is
 itself edited -- determining an unknown (`Determine` / `SetOwnsInside`) moves ownership, as do
 Cut and Combine -- so attributes would have to follow ownership changes, and free inputs have
 no owner. A side table keeps a place's attributes independent of who owns it. Open for when the
 first reader (units) lands:
-- Shape: a `place_attributes` field on `Graph` (place -> attributes, like a node's), not a
-  subclass; per-kind policy from the attribute kind, as for node attributes.
-- Lineage: ops state it in their Edit (a new field then), never inferred from a relabel. A
-  move (Rename, a relabel of every mention) and a copy (Cut: the readers get `copy`, the
-  producer keeps `var`) are different and must be written separately (`moves` / `copies`),
-  since renaming one node's read of `z` while another still reads it is a copy.
-- Which kinds an op carries: e.g. a unit carried by every op that moves or copies a place,
-  other kinds perhaps not; decided by the attribute kind, not by each op.
-- Drop rule: what happens to a place's attributes when no node mentions it any more (Delete,
-  Combine); stated per op or collected once when a plan ends -- not per Edit, or Delete +
-  Insert in two steps would differ from one Replace.
-- Conflicts: two places merged (Combine, a rename onto an existing place) with differing
-  attributes -- refuse, or a kind-level rule.
-- Stale entries: whether `Valid` (or a separate group) refuses an entry for a place no node
-  mentions.
+Direction proposed 2026-12-04 after three blind reviews (not built; the owner is not yet sure
+it is a good idea), replacing the event-based lineage drafted earlier the same day:
+- Shape: sparse `places: OrderedMap[V, PlaceDefinition]` on `Graph`; only places with facts have
+  an entry, a missing entry means no facts, an empty one is never stored (canonical equality;
+  hand-built graphs and old JSON unchanged). Changed only by explicit `Edit` fields
+  (`remove_places` / `redefine_places` / `insert_places`).
+- Entries persist: nothing is dropped because no node mentions a place any more; orphans are
+  allowed (an optional check may report them, never `Valid`, which `subgraph` would trip). So
+  no lineage events, no drop rule, no per-Edit vs per-op question.
+- Ops making a place from another copy its facts when they run, by each kind's policy on the
+  *effective* value (a kind's default for a place without an entry, e.g. `Location`: the place
+  itself): `Cut` (var -> copy, whatever `copy_of` gives), `Rename` as rewiring (old -> new when
+  new has no entry; else the kind's conflict rule), role places in `AssignByRule` / `Drive`
+  (`^start.u` from `u`, `derived`); plain `Assign` gets places already chosen, recoverable via
+  `Role.index` (to verify). Kinds own policy: `copied()`, `derived(mint)`, `conflicting()`.
+  Facts are copied once (a snapshot), accepted since facts are set at declaration.
+- No `origin` relation (a reviewer proposed a stored, lazily resolved one): an edge on places,
+  non-local, maintained on every rename/delete; unnecessary once facts are copied when made.
+  Provenance in mint names is informational only and may go stale.
+- First reader: `Location`, where a place's datum sits in the caller's structure, a key path
+  in the user's coordinates, not a graph edge (a graph rename must not change it). `Cut`
+  writes `Location(effective(var))` on the copy; execution reads `effective(Location, p)`,
+  and `Running._at` (`consumers/execution/part.py:132-137`) goes: it re-mints every
+  variable's copy name to guess a copy's original, wrong for a custom `copy_of`, a copy of a
+  copy, or after a rename. Owner's doubt: `Location` is sort of an origin edge, but different.
+- Values in the graph: a `Value` kind, left out of graph eq/hash (as `Declared.given` is
+  `compare=False`); the plan flattened as a pytree with non-static `Value`s as leaves. Then
+  `Declared` goes and `GraphWithValues` becomes a `Valued` rule group. Filtering by a graph op
+  instead would rebuild the graph per jit call and lose the per-object proof/view memos.
+  Open: "equal graphs carry different values" as an explicit semantic choice; a value change
+  meaning a new base and a plan replay (0.4 ms measured) vs `Declared.using` today.
+- `Static`: its own place fact, kept in eq/hash (not a property of `Value`: `using` replaces a
+  value but keeps the place static, `test_cx.py:1133`; not by type: an `int` size must be
+  static). Flatten: a `Value` at a `Static` place is aux data, else a leaf.
+- Tags go: `Declared.place_tags` / `node_tags`, `merged_tags`, `cx.tags_of` deleted for facts
+  and node attributes; `Tagged` stays only as declaration syntax writing facts. `Static` is the
+  only shipped kind, the flatten its only src reader. Reverses `test_cx.py:1206-1213` (tags do
+  not follow a cut) deliberately.
+- Arrays inside nodes (an `eqx.Module`, a closure over arrays): declaration lifts the array
+  leaves into one parameters place per node (`eqx.partition`; the node keeps the skeleton),
+  holding a pytree `Value`, so weights are ordinary inputs and `Value` facts are the only home
+  of arrays. Add a `Jittable` check refusing arrays in closures / defaults (today a lambda over
+  an `eqx.nn.Linear` passes `Jittable` and its weights become hidden jit constants). To verify:
+  solvers taking pytree-valued unknowns; `flat.function` refusing keyword-only `key=`.
+- Also from the reviews: add `join` to `Driver` (beta-style) so `Combine` can fold driven nodes;
+  `Place` constructible from segments; owner APIs (`Graph.owners` tuples vs
+  `Dependencies.owner`) unify (cf. the 58 `test_incremental` failures on `Dependencies.owners`,
+  failing on HEAD too).
+- Superseded (kept for the record): lineage per Edit with declared `moves` / `copies`, a drop
+  rule and "one change, one Edit" as its requirement (granularity decided earlier 2026-12-04).
 
 ## 7. Driver families (decided and built 2026-11-30, uncommitted)
 

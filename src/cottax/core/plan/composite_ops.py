@@ -1,6 +1,6 @@
 '''
-The plan's generic composite ops, each decided off the graph as it is when applied and made of
-primitives (`primitive_ops.py`): renaming, cutting, (node) attributes, and contraction.
+The plan's generic ops, each decided off the graph as it is when applied: renaming, cutting and
+(node) attributes, composites over primitives (`primitive_ops.py`); and contraction, one `Edit`.
 '''
 
 import dataclasses
@@ -12,8 +12,9 @@ from ..maths.dependencies import Dependencies
 from ..maths.graph import Box, Graph, NotBound
 from ..maths.places import Label, Place, PlaceToPlace
 from ..maths.valid import Valid
-from .op import Composite, GraphOp
-from .primitive_ops import Delete, Insert, Replace, Unnest
+from .edit import Edit
+from .op import Composite, GraphOp, PrimitiveOp
+from .primitive_ops import Replace
 
 
 # ---------------------------------------------------------------- renaming
@@ -152,24 +153,22 @@ class RemoveAttribute[N: Label, V: Place](Composite[N, V]):
 
 # ---------------------------------------------------------------- contraction
 
-class Contract[N: Label, V: Place](Composite[N, V]):
+class Contract[N: Label, V: Place](PrimitiveOp[N, V]):
     '''
-    Blocks contracted into boxes, as a step of a plan: `Graph.contracted` as an edit.
+    Blocks contracted into boxes, as a step of a plan: `Graph.contracted` as one edit.
     '''
     blocks : OrderedMap[N, tuple[N, ...]] = converted(as_ordered_map)
     box    : Box[N, V]
 
-    def _ops(self, graph: Graph[N, V]) -> tuple[GraphOp[N, V], ...]:
-        '''Every pair touching a member unnested, the members not boxed deleted, then each box
-        replaced where its name is bound and inserted where it is new.'''
+    def _edit(self, graph: Graph[N, V]) -> Edit[N, V]:
+        '''Every pair touching a member unnested, the members not boxed removed, each box
+        redefined where its name is bound and inserted where it is new.'''
         boxes   = graph.boxed(self.blocks, self.box)
         members = {m for order, _ in boxes.values() for m in order}
-        gone    = tuple(m for m in graph.nodes if m in members and m not in boxes)
-        kept    = OrderedMap((n, b) for n, (_, b) in boxes.items() if n in graph)
-        new     = OrderedMap((n, b) for n, (_, b) in boxes.items() if n not in graph)
-        return (*(Unnest(i) for i, o in graph.within.items() if i in members or o in members),
-                *((Delete(gone),) if gone else ()), *((Replace(kept),) if kept else ()),
-                *((Insert(new),) if new else ()))
+        return Edit(unnest=frozenset(i for i, o in graph.within.items() if i in members or o in members),
+                    remove=frozenset(m for m in graph.nodes if m in members and m not in boxes),
+                    redefine=OrderedMap((n, b) for n, (_, b) in boxes.items() if n in graph),
+                    insert=OrderedMap((n, b) for n, (_, b) in boxes.items() if n not in graph))
 
     def __repr__(self) -> str:
         return 'contract(' + '; '.join(f'{n} <- {", ".join(map(str, ms))}'

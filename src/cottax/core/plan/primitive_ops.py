@@ -1,6 +1,8 @@
 '''
 The plan's primitive ops, one per field of an `Edit`: `Insert`, `Delete`, `Replace`, `Nest`,
-`Unnest`. Every other op is a composite over these (`composite_ops.py`).
+`Unnest`. A primitive is any op that is one `Edit`, decided once off the graph; one change is one
+`Edit` (lineage reads edits), so an op removing and rebuilding in place is a primitive too
+(`Contract`, `Combine`). Ops made of several changes are composites (`composite_ops.py`).
 '''
 
 from collections.abc import Collection, Iterator
