@@ -1,4 +1,5 @@
-'''The purposes relational's declarations derive names for.'''
+'''The purposes relational's declarations derive names for; its role `Scales` (`contracts.py`)
+is a purpose of its own.'''
 
 from ..core import Mint
 
@@ -22,6 +23,3 @@ class Upper(Mint):
 class Target(Mint):
     '''An equality's target written as a value: `^target.h`.'''
 
-
-class Scales(Mint):
-    '''Where a driver reads a problem's `Scaling`: `^scales.<the problem>`.'''

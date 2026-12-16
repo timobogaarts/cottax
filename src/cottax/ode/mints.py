@@ -1,4 +1,5 @@
-'''The purposes the ODE's declarations derive names for, and its roles' places.'''
+'''The purposes the ODE's declarations derive names for; its roles (`Times`, `Trajectory`,
+`contracts.py`) are purposes of their own.'''
 
 from ..core import Mint
 
@@ -24,11 +25,3 @@ class Jumps(Mint):
     '''Where the times the rate jumps at are read, written as a value: `^jumps.<the first
     state>`.'''
 
-
-class Times(Mint):
-    '''Where the save times are read, written as a value: `^times.<the first state>`, or
-    `^times.<the problem>` for a driver's.'''
-
-
-class Trajectory(Mint):
-    '''Where a state's history is written unless `record=` names it: `^trajectory.x`.'''

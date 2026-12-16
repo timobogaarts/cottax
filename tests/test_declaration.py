@@ -26,7 +26,7 @@ from cottax.consumers.execution.interface import DriverImplementation
 from cottax.consumers.declaration import (
     Conventions, Shipped, declare, loose_at, tags_of, term_of,
 )
-from cottax.consumers.surface import Purpose, RolePlaces, core_role_places
+from cottax.consumers.surface import Purpose
 from cottax.consumers.declaration.refusals import NotAnInput, Unnamed
 from cottax.consumers.declaration.interface import Declaring
 from cottax.consumers.declaration.interface_types import (
@@ -213,12 +213,6 @@ class Scratch(Mint):
 class Tol(Mint):
     '''A tolerance written as a value: `^tol.y`.'''
 
-class Lo(Mint):
-    '''Where a bracket starts: `^lo.u`.'''
-
-class Hi(Mint):
-    '''Where it ends: `^hi.u`.'''
-
 
 class Bracketed(Paired):
     '''A residual per unknown (`^gap.u`), held at zero by the problem at `^bracket.at`.'''
@@ -281,16 +275,15 @@ def test_a_second_vocabulary_joins_and_its_problems_are_driven_by_its_own_family
     assert d.graph.nodes == (T('root'), T('^bracket.root'), T('iterate'), T('^solve.iterate'))
     assert d.graph[T('root')].owns == (T('^gap.x'),)
 
-    places = core_role_places | RolePlaces(OrderedMap(((Low, Lo()), (High, Hi()))))
-    drive = Drive((Picard(), Bisection()), places)
-    assigned = [a for op in drive._ops(d.graph) if isinstance(op, AssignByRule) for a in op._ops(d.graph)]
-    assert [(op.problem, op.driver.family) for op in assigned] == [
+    drive = Drive((Picard(), Bisection()))
+    assigned = [op for op in drive._ops(d.graph) if isinstance(op, AssignByRule)]
+    assert [(op.problem, op.family) for op in assigned] == [
         (T('^bracket.root'), Bisect), (T('^solve.iterate'), FixedPointIteration)]
-    assert assigned[0].driver.places == OrderedMap({Low: (T('^lo.x'),), High: (T('^hi.x'),)})
 
     graph = (Plan(d.graph) + drive).graph
+    assert graph[T('^bracket.root')].driver.places == OrderedMap({Low: (T('^low.x'),), High: (T('^high.x'),)})
     out = run(GraphWithValues(graph, {
-        T('k'): 2.0, T('^lo.x'): 0.0, T('^hi.x'): 2.0, T('^start.u'): 1.0}))
+        T('k'): 2.0, T('^low.x'): 0.0, T('^high.x'): 2.0, T('^start.u'): 1.0}))
     assert math.isclose(out[T('x')], math.sqrt(2.0), rel_tol=1e-12)
     assert math.isclose(out[T('u')], math.sqrt(2.0), rel_tol=1e-12)
 

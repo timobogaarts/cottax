@@ -41,10 +41,6 @@ class DerivedNames[N: Label, V: Place](Answer):
         '''The node name a place gives: where a closure over it binds.'''
 
     @abstractmethod
-    def place_at(self, node: N) -> V:
-        '''The place a node name gives: where a driver's per-condition data sits.'''
-
-    @abstractmethod
     def node_in_tree(self, steps: tuple[Step, ...]) -> N:
         '''The node name a position in a tree of models gives: the steps to it from the root.'''
 

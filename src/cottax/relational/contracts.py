@@ -8,7 +8,7 @@ from .classification import is_equalities, is_fixed_point, is_optimise, is_uncon
 
 
 class Scales(PerCondition):
-    '''A problem's one `Scaling`.'''
+    '''A problem's one `Scaling`, at `^scales.<the problem>`.'''
     side = Side.IN
 
 

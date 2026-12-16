@@ -9,12 +9,14 @@ from .ode_condition import is_ode
 
 class Times(PerCondition):
     '''The times a trajectory is saved at: one array, within the span and monotone in the
-    direction of integration; its length is the trajectory's.'''
+    direction of integration; its length is the trajectory's. At `^times.<the problem>` when
+    `AssignByRule` names it; a declaration's `times=` names it off the first state.'''
     side = Side.IN
 
 
 class Trajectory(PerUnknown):
-    '''Reported: each state at every one of the `Times`, stacked along a leading axis.'''
+    '''Reported: each state at every one of the `Times`, stacked along a leading axis. At
+    `^trajectory.x`, unless `record=` names it.'''
     side, needs = Side.OUT, (Times,)
 
 

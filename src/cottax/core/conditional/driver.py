@@ -17,7 +17,7 @@ from enum import Enum
 from typing import ClassVar
 
 from ..frozen import AbstractClassVar, Frozen, Marker, OrderedMap, Violation, converted, as_ordered_map
-from ..maths import Place, Renaming, relabelled
+from ..maths import Mint, Place, Renaming, relabelled
 from .condition import Condition
 
 # ---------------------------------------------------------------- roles
@@ -46,15 +46,23 @@ class ConditionItself(Marker):
 type ConditionItselfType = type[ConditionItself]
 '''The type of `ConditionItself`, for annotations: the class is the value.'''
 
-class Role(Marker):
+def check_role_holds_nothing(role: 'type[Role]') -> Iterator[Violation]:
+    '''A role holds no field: a driver keys its places by the role's class, so two of its
+    values must be one purpose.'''
+    if held := tuple(f.name for f in dataclasses.fields(role)):
+        yield RoleHoldsFields(role.__name__, held)
+
+class Role(Mint):
     '''
-    A role type.
+    A role type, and the purpose its places are made for: `Start()(x)` is `^start.x`. Every
+    role is a `Mint`; not every mint is a role. Used as a class (a driver's places are keyed
+    by it), and called as its value to name a place.
     '''
     side  : AbstractClassVar[Side]
     needs : ClassVar[tuple[type['Role'], ...]] = ()
     '''The data that it needs: a trajectory sampled at given times needs those times.'''
 
-    class_checks = (check_role,)
+    class_checks = (check_role, check_role_holds_nothing)
 
     @classmethod
     @abstractmethod
@@ -146,10 +154,16 @@ def check_roles_chosen(d: 'Driver') -> Iterator[Violation]:
     - All roles held are listed by the family (required or optional)
     - All required roles, and the needs of every listed role held, are held
     '''
-    if extra := tuple(r.__name__ for r in d.places if r not in d.family.roles()):
+    if extra := tuple(r.__name__ for r in d.places if is_role(r) and r not in d.family.roles()):
         yield NotNamed(repr(d), extra)
     if missing := tuple(r.__name__ for r in d.choice.roles if r not in d.places):
         yield RoleMissing(repr(d), missing)
+
+def check_places_keyed_by_roles(d: 'Driver') -> Iterator[Violation]:
+    '''Each key is a role class: a role's value (`Start()`) is the purpose naming its places,
+    not the role.'''
+    if stray := tuple(repr(r) for r in d.places if not is_role(r)):
+        yield NotARole(repr(d), stray)
 
 class Driver[V: Place](Frozen):
     '''
@@ -159,11 +173,11 @@ class Driver[V: Place](Frozen):
     family : type[DriverFamily]
     places : OrderedMap[type[Role], tuple[V, ...]] = converted(as_ordered_map, default={})    
 
-    checks = (check_roles_chosen,)
+    checks = (check_places_keyed_by_roles, check_roles_chosen)
 
     @property
     def choice(self) -> DriverChoice:        
-        return DriverChoice(self.family, tuple(r for r in self.places if r in self.family.optional))
+        return DriverChoice(self.family, tuple(r for r in self.places if is_role(r) and r in self.family.optional))
 
     @property
     def data(self) -> OrderedMap[type[Role], tuple[V, ...]]:
@@ -241,3 +255,19 @@ class NeedNotListed(Violation):
     error    = TypeError
     template = ('{family} names roles needing {roles!r}, which it does not list: list them as '
                 'optional (or required)')
+
+
+class RoleHoldsFields(Violation):
+    role   : str
+    fields : tuple
+    error    = TypeError
+    template = ('{role} holds {fields!r}: a role is a class a driver keys its places by, and '
+                'the purpose naming them, so it holds nothing')
+
+
+class NotARole(Violation):
+    driver : str
+    keys   : tuple
+    error    = TypeError
+    template = ('{driver} is keyed by {keys!r}, which are not role classes: key it by the '
+                'role (`Start`), not its value (`Start()`)')

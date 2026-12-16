@@ -41,7 +41,9 @@ from cottax.core.frozen import Answer, OrderedMap, answers
 from cottax.core.maths.valid import EndOwnsNothingInside, Unbound
 from cottax.pytree.path import VarPath
 from cottax.core import Mint, Minting
-from cottax.core.conditional import Assign, Driver, DriverFamily, PerCondition, Side, Undrive
+from cottax.core.conditional import (
+    Assign, AssignByRule, Driver, DriverChoice, DriverFamily, PerCondition, Role, Side, Undrive,
+)
 from cottax.consumers.execution import GraphWithValues
 import purposes
 
@@ -134,6 +136,20 @@ class Anything(DriverFamily):
     before whether its driver fits.'''
     accepts = staticmethod(lambda condition: True)
     optional = (Taken,)
+
+
+class Elsewhere(Role):
+    '''A datum standing for something neither an unknown nor the problem: no place of its
+    own to name, so `AssignByRule` refuses it.'''
+    side = Side.IN
+    @classmethod
+    def index(cls, condition): return ('elsewhere',)
+
+
+class Stray(DriverFamily):
+    '''A family needing `Elsewhere`.'''
+    accepts = staticmethod(lambda condition: True)
+    requires = (Elsewhere,)
 
 
 def ported(reads=()):
@@ -463,6 +479,7 @@ def test_every_case_a_rule_can_name_has_wording():
     seen(refusals(SetOwnsInside(a, ()), G({a: attached})))                   # it carries a driver
     seen(refusals(Assign(b, ported()), g))                                   # not a condition node
     seen(refusals(Assign(a, ported()), G({a: attached})))                    # a driver on it already
+    seen(refusals(AssignByRule(a, DriverChoice(Stray)), g))                  # a place standing for neither
     seen(refusals(Undrive(a), g))                                            # no driver to take off
     seen(refusals(Rename(b, ((Word('nope'), Word('q')),)), g))          # a place it has not got
     seen(refusals(Cut(Word('free'), (b,)), g))                     # nothing produces it

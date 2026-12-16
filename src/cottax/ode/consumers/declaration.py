@@ -78,7 +78,7 @@ class Rate[N: Label, V: Place](Paired[N, V]):
         times themselves.'''
         if not self.record:
             return ConditionalNode(self.condition)
-        histories = tuple(self.record.get(x) or minted(mints.Trajectory(), x)
+        histories = tuple(self.record.get(x) or Trajectory()(x)
                           for x in self.condition.owns_inside)
         return ConditionalNode(self.condition, driver=Driver(
             Integration, {Trajectory: histories, Times: (self.times.place,)}))
@@ -148,7 +148,7 @@ class OdeDeclaring(Declaring):
         step on; a jump is found exactly only by a rate reading `time`. `record={'x': 'x_history'}` with `times='ts'`
         declares the ODE driven, writing each named state at every time.''',
         record=Keyword('record', record_of),
-        times=Keyword('times', per_problem(mints.Times())),
+        times=Keyword('times', per_problem(Times())),
         initial=Keyword('initial', initial_of),
         span=Keyword('span', per_problem(mints.Span())),
         kinks=Keyword('kinks', per_problem(mints.Kinks())),

@@ -43,7 +43,7 @@ answers   (over graph: the one `Answer` for a graph, by its place class or its l
 '''
 
 from .places import (
-    Label, Place, PlaceToPlace, comparable, comparables_in,
+    Label, Place, PlaceOfNode, PlaceToPlace, comparable, comparables_in,
 )
 from .definition import (
     Attribute, Attributes, NodeDefinition, Renaming, relabelled,

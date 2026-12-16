@@ -229,7 +229,7 @@ def driven(graph, *ops, implementations=(Subtract(),)) -> Graph:
     for op in ops:
         plan = plan + op
     if any(not is_implemented(plan.graph[n]) for n in tuple(plan.graph.definitions_of(AbstractConditionalNode))):
-        plan = plan + Drive(implementations, place_rule=lambda *a: ())
+        plan = plan + Drive(implementations)
     return plan.graph
 
 

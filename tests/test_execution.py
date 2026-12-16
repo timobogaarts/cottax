@@ -452,7 +452,7 @@ def test_a_driven_node_is_implemented_by_the_first_backend_of_its_family():
     '''`Drive` picks what serves the node's own family, whatever comes first in the list, and
     chooses again on what the graph holds: an implemented node is left alone.'''
     bare = Unimplement((CLOSE,)).apply(flat())
-    op   = Drive((Bisects(), newton), place_rule=lambda *a: ())
+    op   = Drive((Bisects(), newton))
     (implement,) = op._ops(bare)
     assert implement.values == OrderedMap({CLOSE: newton})
     assert math.isclose(ran(op.apply(bare))[U], exact_u(1.0), rel_tol=1e-12)

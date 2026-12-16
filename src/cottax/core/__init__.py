@@ -17,7 +17,7 @@ realisation/   what runs a node: implementations
 
 from .frozen import Violation, first, violations
 from .maths import (
-    Label, Place, PlaceToPlace, comparable, comparables_in,
+    Label, Place, PlaceOfNode, PlaceToPlace, comparable, comparables_in,
     NodeDefinition, Renaming, relabelled, Attribute, Attributes,
     AbstractConditionalNode, FunctionalNode, enclosers, owns_inside,
     Graph, View, Box,

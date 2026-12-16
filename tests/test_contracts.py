@@ -84,16 +84,25 @@ def test_the_shipped_roles_say_their_side_and_what_their_places_stand_for():
     assert issubclass(Start, PerUnknown) and issubclass(Steps, PerCondition)
 
 
-def test_a_role_is_never_a_value():
-    with pytest.raises(TypeError, match='marker, not a value'):
-        Start()
+def test_a_role_is_the_purpose_of_its_places():
+    '''A role's value is the mint naming its places: `Start()` spells `^start`, and two are
+    one purpose. An abstract role (no side yet) has none.'''
+    assert str(Start()) == '^start' and Start() == Start() and hash(Start()) == hash(Start())
+    with pytest.raises(TypeError):
+        PerUnknown()
+
+
+def test_a_driver_is_keyed_by_the_role_not_its_value():
+    with pytest.raises(TypeError, match='not role classes'):
+        Driver(RootFinding, {Start(): (W('u'),)})
 
 
 @pytest.mark.parametrize('body, match', [
     ('class X(Start):\n    side = Side.OUT', 'rebinds side'),
     ('class X(PerUnknown):\n    side = Side.IN\n    needs = (Start,)', 'only a report'),
     ('class X(PerUnknown):\n    side = Side.OUT\n    needs = (Steps,)', 'no concrete data'),
-], ids=['flipping a side', 'data needing data', 'needing a report'])
+    ('class X(PerUnknown):\n    side = Side.IN\n    tolerance : float = 0.1', 'holds'),
+], ids=['flipping a side', 'data needing data', 'needing a report', 'holding a field'])
 def test_a_role_is_refused_when_its_class_is_made(body, match):
     with pytest.raises(TypeError, match=match):
         exec(body, {'Start': Start, 'Steps': Steps, 'PerUnknown': PerUnknown, 'Side': Side})

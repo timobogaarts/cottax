@@ -23,7 +23,6 @@ from cottax.consumers.execution.interface import DriverImplementation
 import dataclasses
 
 from cottax.assemblies.jax import absolute
-from cottax.consumers.surface import RolePlaces
 from graphs import graph_from_pytree
 import purposes
 from cottax.core.frozen import OrderedMap
@@ -108,17 +107,11 @@ class ScalarNewton(DriverImplementation):
 newton = ScalarNewton()
 
 
-ROLE_PLACES = RolePlaces(OrderedMap(((Start, purposes.Start()),
-                                     (Budget, purposes.Budget()),
-                                     (Steps, purposes.Steps()))))
-'''This driver's roles, each at its purpose: none is named after its role unless said so.'''
+assign, implement = absolute.assign, absolute.implement
 
-surface = dataclasses.replace(absolute, role_places=ROLE_PLACES)
-assign, implement = surface.assign, surface.implement
-
-START  = purposes.Start()(U)
-BUDGET = purposes.Budget()(v('DiscA.close'))
-STEPS  = purposes.Steps()(v('DiscA.close'))
+START  = Start()(U)                     # each role names its own places: this test's `Start`,
+BUDGET = Budget()(v('DiscA.close'))     # not core's, though both spell `^start`
+STEPS  = Steps()(v('DiscA.close'))
 
 
 def run(graph, given) -> OrderedMap:
@@ -137,22 +130,18 @@ def driven(implementation=newton, *after) -> Plan:
 # ---------------------------------------------------------------- the run
 
 def test_role_places_are_minted_off_each_unknown_and_off_the_problem():
-    condition = RelationalCondition((Relation(R_U, None, Eq),), (), (U,), ())
-    assert tuple(ROLE_PLACES(CLOSE, condition, role) for role in (Start, Budget, Steps)
-                 ) == ((START,), (BUDGET,), (STEPS,))
+    '''Each role names its places: off the unknown it stands for, or off the problem.'''
+    driver = driven().graph[CLOSE].driver
+    assert (driver.places[Start], driver.places[Budget], driver.places[Steps]
+            ) == ((START,), (BUDGET,), (STEPS,))
 
 
-def test_a_role_with_no_rule_is_refused_by_name():
-    from cottax.consumers.surface.refusals import NoPlaceFor
-    with pytest.raises(KeyError, match='Budget has no place'):
-        condition = RelationalCondition((Relation(R_U, None, Eq),), (), (U,), ())
-        RolePlaces(OrderedMap(((Start, purposes.Start()),)))(CLOSE, condition, Budget)
-
-
-def test_a_role_takes_its_nearest_ancestors_rule():
+def test_a_role_subclass_is_a_purpose_of_its_own():
+    '''A subclass of a role is another role (`test_contracts.py`), so it names its places by
+    itself: two roles on one node never share a place.'''
     class Warm(Start):
         '''A start of its own kind.'''
-    assert ROLE_PLACES.rule(Warm) == purposes.Start()
+    assert Warm()(U) != START and str(Warm()) == '^warm'
 
 
 def test_a_start_renamed_onto_a_model_is_still_the_start():

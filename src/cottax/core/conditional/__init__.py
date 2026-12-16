@@ -17,7 +17,7 @@ node                             (ConditionalNode, its driver fitting it among i
 ops                    roles            proof
 (the driver: Assign /  (Start / Steps,  (Driven, every problem
  AssignByRule /         the shipped      driven -- what an export
- Undrive; PlaceRule;    roles)           reads)
+ Undrive;               roles)           reads)
  what it owns inside:
  SetOwnsInside)
 
@@ -28,14 +28,14 @@ vocabulary is imported from here.
 from .condition import ChoosesUnknowns, Condition
 from .driver import ConditionItself, ConditionItselfType, Driver, DriverChoice, DriverFamily, PerCondition, PerUnknown, Role, Side
 from .node import ConditionalNode, check_accepted, check_roles_placed, drivers_in, role_placements
-from .ops import Assign, AssignByRule, PlaceRule, SetOwnsInside, Undrive
+from .ops import Assign, AssignByRule, SetOwnsInside, Undrive
 from .roles import Start, Steps
 from .proof import Driven, DrivenNodes
 
 __all__ = [
     'ChoosesUnknowns', 'Condition', 'ConditionalNode', 'drivers_in', 'SetOwnsInside',
     'ConditionItself', 'ConditionItselfType', 'Driver', 'DriverChoice', 'DriverFamily', 'PerCondition', 'PerUnknown', 'Role', 'Side',
-    'Assign', 'AssignByRule', 'PlaceRule', 'Undrive',
+    'Assign', 'AssignByRule', 'Undrive',
     'Start', 'Steps', 'role_placements',
     'Driven', 'DrivenNodes', 'check_accepted', 'check_roles_placed',
 ]

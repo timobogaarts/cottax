@@ -2,8 +2,11 @@
 A place: a word over segments, and the prefix order on words.
 """
 
+from abc import abstractmethod
 from collections.abc import Callable, Collection, Hashable, Iterable, Iterator, Set
 from typing import Protocol, Self
+
+from ..frozen import Answer
 
 type Label = Hashable
 '''
@@ -26,6 +29,18 @@ type PlaceToPlace[P: Place] = Callable[[P], P]
 '''
 A function on places: what an op that derives a name is handed.
 '''
+
+
+class PlaceOfNode[N: Label, P: Place](Answer):
+    '''How a class of node names gives a place: what a place standing for a node as a whole
+    (a driver's per-condition data, `^steps.<problem>`) is named from. A naming convention of
+    the domain, not a purpose.'''
+
+    about = Label
+
+    @abstractmethod
+    def place_of(self, node: N) -> P:
+        '''The place `node` gives.'''
 
 
 # ---------------------------------------------------------------- prefixing and ordering.

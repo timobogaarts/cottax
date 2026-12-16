@@ -23,6 +23,7 @@ from cottax.core import (
     Composite, Condition, ConditionalNode, Cut, Executable, FunctionalNode,  Insert, Mint, Minting, Graph, minted,
 )
 from cottax.consumers.architectures.cut_rules import GaussSeidel
+from cottax.core import PlaceOfNode
 from cottax.core.frozen import answer, answers, choice, violations
 from cottax.core.maths.definition import relabelled
 from cottax.core.plan import Plan
@@ -33,7 +34,6 @@ from cottax.consumers.architectures.interface import Closing, ModelReading
 from cottax.consumers.execution import Runnable, Drive, GraphWithValues, run
 from cottax.consumers.execution.interface import DriverImplementation
 from cottax.consumers.declaration import declare
-from cottax.consumers.surface import core_role_places
 from cottax.consumers.declaration.interface import Declaring
 from cottax.consumers.declaration.interface_types import Wrapper, declares
 from cottax.consumers.surface.interface import DerivedNames, Locator, Part
@@ -132,7 +132,10 @@ def _spelled(word):
     while todo:
         todo.extend(sub := todo.pop().__subclasses__())
         every.extend(sub)
-    found, = {m for m in every if not m.__abstractmethods__ and str(m()) == f'^{word}'}
+    found = {m for m in every if getattr(m, '__abstractmethods__', True) == frozenset() # a class refused
+             and str(m()) == f'^{word}'}                                     # as made has none
+    shipped = {m for m in found if m.__module__.startswith('cottax.')}   # a role is a purpose too:
+    found, = shipped or found                                            # core's `Start` over a test's
     return found()
 
 
@@ -242,9 +245,15 @@ class TokDerived(DerivedNames):
 
     def beside(self, place, name): return Tok((*place.segments, name))
     def node_at(self, place):    return place
-    def place_at(self, node):    return node
     def node_in_tree(self, steps):
         return Tok(tuple(map(word, steps)))
+
+
+@answers(Tok)
+class TokPlaceOfNode(PlaceOfNode):
+    '''A toy node name is its place.'''
+
+    def place_of(self, node): return node
 
 
 @choice(Locator)
@@ -290,7 +299,7 @@ S = Zeroing(Toks())
 
 def drive(*implementations):
     '''The toy's join, as the assembly's: every problem driven by default under `Secant`.'''
-    return Drive(implementations, core_role_places)
+    return Drive(implementations)
 
 
 @S.zero('u')
@@ -402,7 +411,7 @@ def test_the_toy_is_placed_by_an_architecture_closing_its_own_way():
 
 NODE_INTERFACES  = {'NodeDrawing', 'Spelling', 'ModelReading'}
 PLACE_INTERFACES = {'PlaceDrawing', 'PlaceCodec', 'LabelCodec', 'DataStructure', 'DerivedNames',
-                    'Minting'}
+                    'Minting', 'PlaceOfNode'}
 WRITTEN_INTERFACES = {'Written'}
 PURPOSE_INTERFACES = {'MintDrawing'}
 ATTRIBUTE_INTERFACES = {'Derivation', 'Wiring'}
@@ -419,6 +428,7 @@ SHIPPED = {
     'LabelCodec':       {'NodePath': 'PytreeLabelCodec'},
     'DataStructure':    {'VarPath': 'PytreeStructure'},
     'DerivedNames':     {'VarPath': 'PytreeDerivedNames', 'NodePath': 'PytreeDerivedNames'},
+    'PlaceOfNode':      {'NodePath': 'PytreePlaceOfNode'},
     'Minting':          {'VarPath': 'PathMinting', 'NodePath': 'PathMinting'},
     'Written':          {'Keys': 'WrittenKeys'},
     'MintDrawing':      {'Cond': 'CondDrawing', 'Rate': 'RateDrawing', 'Initial': 'InitialDrawing'},
@@ -430,6 +440,7 @@ UNANSWERED = {
     ('DataStructure', 'NodePath'): 'a node name indexes nothing in a caller\'s data',
     ('PlaceCodec', 'NodePath'):    'a node name is written by a `LabelCodec`',
     ('LabelCodec', 'VarPath'):     'a place is written by a `PlaceCodec`',
+    ('PlaceOfNode', 'VarPath'):    'a place is not a node name: only a node name gives one',
 }
 '''The cells left empty on purpose, and why.'''
 

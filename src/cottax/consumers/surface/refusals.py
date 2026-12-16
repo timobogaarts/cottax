@@ -28,11 +28,4 @@ class NotANode(Violation):
                 'a declaration, and {written} is none of these')
 
 
-class NoPlaceFor(Violation):
-    role : str
-    error    = KeyError
-    template = ('{role} has no place: give it a rule in `role_places`, or pass its places to '
-                '`Assign`')
-
-
-__all__ = ['NotAPlace', 'StandsForSeveral', 'NotANode', 'NoPlaceFor']
+__all__ = ['NotAPlace', 'StandsForSeveral', 'NotANode']

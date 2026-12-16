@@ -153,7 +153,7 @@ def test_drive_answers_each_problem_by_the_implementation_accepting_it(first_for
              'held': Raw((v('r'),), (v('b'),))}
     declared = cx.absolute.declare(model)
     implementations = (Hold(), Newton()) if first_foreign else (Newton(), Hold())
-    drive = Drive(implementations, flat.role_places)
+    drive = Drive(implementations)
     graph = (declared + drive).graph
     assert graph[n('held')].driver.family is Holding
     assert graph[cx.absolute.node(cx.solve(n('f')))].driver.family is RootFinding

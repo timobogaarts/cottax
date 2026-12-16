@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from ...core import Graph, Composite, GraphOp, Label, Place, Violation
 from ...core.frozen import OrderedMap
 from ...core import ConditionalNode, drivers_in
-from ...core.conditional import AssignByRule, DriverChoice, DriverFamily, PlaceRule, Role
+from ...core.conditional import AssignByRule, DriverChoice, DriverFamily, Role
 from ...core.realisation import Implement, is_implemented
 from .interface import DriverImplementation
 from .refusals import NoneAccepts, NoneImplements, NotOptionalAnywhere
@@ -44,13 +44,12 @@ def check_implementations_serve(op: 'Drive', graph: Graph) -> Iterator[Violation
 class Drive[N: Label, V: Place](Composite[N, V]):
     '''Every problem not yet implemented, implemented by the first of `implementations`
     serving it: an undriven one by the first whose family accepts it, and driven by that
-    family at the places `place_rule` gives each role (as `AssignByRule` takes it), each
-    role of `optional_chosen` wired where the family lists it optional; a driven one by the first serving its
+    family, each role's places named by the role (`AssignByRule`), each role of
+    `optional_chosen` wired where the family lists it optional; a driven one by the first serving its
     family. The order of `implementations` is a priority: it decides, say, whether an
     undriven fixed point is iterated or root-found. One already implemented is left alone.'''
 
     implementations : tuple[DriverImplementation, ...]
-    place_rule      : PlaceRule[N, V]
     optional_chosen : tuple[type[Role], ...] = ()
     '''The optional roles wired on each problem whose family lists them optional; one no
     problem lists is refused.'''
@@ -84,7 +83,7 @@ class Drive[N: Label, V: Place](Composite[N, V]):
 
     def _ops(self, graph: Graph[N, V]) -> tuple[GraphOp[N, V], ...]:
         picked = self.picked(graph)
-        return (*(AssignByRule(p, self.choice_for(family), self.place_rule)
+        return (*(AssignByRule(p, self.choice_for(family))
                   for p, family in self.wired(graph).items()),
                 *((Implement(picked),) if picked else ()))
 

@@ -7,9 +7,9 @@ from typing import Any
 from ...core import Label, Minting, Graph, Place, PlaceToPlace, Rules, owns_inside, Dependencies
 from ...core.conditional import AssignByRule, DriverChoice, role_placements
 from ...core.conditional import ConditionItself, DriverFamily, Role
-from ...core.frozen import AbstractVar, OrderedMap, answer
+from ...core.frozen import AbstractVar, OrderedMap, answer, choice
 from ..surface.interface import Part
-from ..surface.interface_types import RolePlaces, Surface
+from ..surface.interface_types import Surface
 from .interface_types import Model
 from .refusals import NoRoleAt, NotAnInput, NotAnUnknown, NotDriverData, TakesNoValue
 from .drive import Drive
@@ -19,25 +19,23 @@ from .run import Runnable, run as _run
 from .valued import GraphWithValues
 
 
+@choice(Part)
 class Driving(Part):
     '''Driving problems: one by a family (`assign`), or every undriven one by the first of the
-    implementations accepting it (`drive`); each role where `role_places` puts it.'''
-
-    role_places : AbstractVar[RolePlaces]
-    '''Where a driver's data and reports go, a rule per role.'''
+    implementations accepting it (`drive`); each role's places named by the role.'''
 
     def assign(self, problem: Label, family: type[DriverFamily], optional: Collection[type[Role]] = ()
                ) -> AssignByRule:
-        '''The problem driven by `family`, each of its roles where `role_places` puts it,
-        read off the problem when the op is applied; `optional` the optional roles wired, a report
+        '''The problem driven by `family`, each of its roles' places named by the role, read
+        off the problem when the op is applied; `optional` the optional roles wired, a report
         asked for (`Steps`) or a datum given (`Scales`).'''
-        return AssignByRule(problem, DriverChoice(family, tuple(optional)), self.role_places)
+        return AssignByRule(problem, DriverChoice(family, tuple(optional)))
 
     def drive(self, *implementations: Any, optional: Collection[type[Role]] = ()) -> Drive:
         '''Every undriven problem driven by the family of the first of `implementations`
         accepting it, each role of `optional` wired where that family lists it optional; a problem driven
         already implemented by the first serving its family.'''
-        return Drive(implementations, self.role_places, tuple(optional))
+        return Drive(implementations, tuple(optional))
 
 
 class Results(Mapping):

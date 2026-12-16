@@ -22,11 +22,11 @@ from .plan.composite_ops import (
 )
 from .conditional.ops import OwnsInsideDriven, OwnsInsideNotAChoice
 from .conditional.driver import (
-    DataNeeds, NeedNotListed, NeedsNotData, NotNamed, RoleListedTwice, RoleMissing,
+    DataNeeds, NeedNotListed, NeedsNotData, NotARole, NotNamed, RoleHoldsFields, RoleListedTwice, RoleMissing,
     RoleUnfinished, RequiresAReport,
 )
 from .conditional.node import IndexRepeats, NotAccepted, RoleMisplaced, RoleNotHeld
-from .conditional.ops import DrivenTwice, NotAConditionalNode, NotDriven
+from .conditional.ops import DrivenTwice, NotAConditionalNode, NotDriven, SubjectUnplaced
 from .conditional.proof import Undriven
 from .maths.graph import BlockTooSmall, NameTaken, NodeInTwoBlocks, NotBound
 from .plan.edit import AlreadyNested, FactsUnaccounted, NamedTwice, NotNested, SetAndFresh
@@ -45,7 +45,7 @@ __all__ = [
     'OwnsInsideDriven', 'OwnsInsideNotAChoice',
     'DataNeeds', 'IndexRepeats', 'NeedsNotData', 'NotAccepted', 'NotNamed',
     'NeedNotListed', 'RoleListedTwice', 'RoleMisplaced', 'RoleMissing', 'RoleNotHeld', 'RoleUnfinished', 'RequiresAReport',
-    'DrivenTwice', 'NotAConditionalNode', 'NotDriven', 'Undriven',
+    'DrivenTwice', 'SubjectUnplaced', 'NotARole', 'RoleHoldsFields', 'NotAConditionalNode', 'NotDriven', 'Undriven',
     'AttributeAlreadySet', 'AttributeNotSet', 'NoAttributeNamed',
     'AlreadyNested', 'NameTaken', 'NamedTwice', 'NotBound', 'NotNested',
     'FactsUnaccounted', 'SetAndFresh', 'WiredDiffer',

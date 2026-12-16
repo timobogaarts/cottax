@@ -13,7 +13,7 @@ from ..consumers.architectures.cut_rules import (
     ByName, GaussSeidel, GaussSeidelMinimal, GaussSeidelOrdered, Jacobi, NoCuts,
 )
 from ..core.frozen import OrderedMap, choice
-from ..core.conditional import Start
+from ..core.conditional import Start, Steps
 from ..consumers.architectures import (
     IDF, MDA, MDF, SAND, AtFirstMember, Analysis, Architecture, Bodies, Boxes,
     Architecting, CloseFunctionalCycles, Combine, Coupled, Disciplines, IndividualFeasible, Monolithic,
@@ -56,7 +56,7 @@ from ..consumers.declaration import (
 )
 from ..consumers.declaration.interface import Declaring
 from ..consumers.declaration.interface_types import PlaceWithValue, Tagged
-from ..consumers.surface import Purpose, RolePlaces, Surface, core_role_places
+from ..consumers.surface import Purpose, Surface
 from ..consumers.surface import interface_types as _surface_mints
 from ..consumers.declaration.interface_types import Solve as _Solve
 from ..relational import mints as _relational_mints
@@ -76,9 +76,6 @@ class ShippedSurface(RelationalDeclaring, OdeDeclaring, RelationalEditing, Archi
     '''The surface a study writes through: every shipped part, at the pair's defaults.'''
 
     copies      : PlaceToPlace = Copy()
-    role_places : RolePlaces = core_role_places | RolePlaces(OrderedMap((
-        (Times, _ode_mints.Times()), (Trajectory, _ode_mints.Trajectory()),
-        (Scales, _relational_mints.Scales()))))
 
     @property
     def closing(self) -> Closing:
@@ -103,17 +100,15 @@ flat = Scope(V, DictKey)
 
 
 copy, closure, given, start, steps = (
-    Purpose(m) for m in (Copy(), Closure(), _surface_mints.Given(), _surface_mints.Start(),
-                         _surface_mints.Steps()))
+    Purpose(m) for m in (Copy(), Closure(), _surface_mints.Given(), Start(), Steps()))
 solve = Purpose(_Solve())
 cond, require, lower, upper, target, scales = (
     Purpose(m) for m in (_relational_mints.Cond(), _relational_mints.Require(),
                          _relational_mints.Lower(), _relational_mints.Upper(),
-                         _relational_mints.Target(), _relational_mints.Scales()))
+                         _relational_mints.Target(), Scales()))
 rate, initial, span, kinks, jumps, times, trajectory = (
     Purpose(m) for m in (_ode_mints.Rate(), _ode_mints.Initial(), _ode_mints.Span(),
-                         _ode_mints.Kinks(), _ode_mints.Jumps(), _ode_mints.Times(),
-                         _ode_mints.Trajectory()))
+                         _ode_mints.Kinks(), _ode_mints.Jumps(), Times(), Trajectory()))
 '''Each shipped purpose, called on a name as written for the name derived from it:
 `cx.copy('y_2')` is `^copy['y_2']`, `cx.solve('f')` the problem named after `f`,
 `cx.given.beside('y', 'k')` a read written as a value.'''
@@ -169,7 +164,7 @@ __all__ = [
     'Explicit', 'Implicit', 'Residual', 'FixedPoint', 'PlaceWithValue', 'InequalityConstraint',
     'EqualityConstraint', 'Problem', 'Tagged',
     'Surface', 'Part', 'Declaring', 'Editing', 'RelationalDeclaring', 'RelationalEditing',
-    'Architecting', 'Driving', 'ShippedSurface', 'Drive', 'RolePlaces', 'core_role_places',
+    'Architecting', 'Driving', 'ShippedSurface', 'Drive',
     'Mint', 'Copy', 'Closure', 'Purpose',
     'copy', 'closure', 'given', 'start', 'steps', 'solve', 'cond', 'require', 'lower', 'upper',
     'target', 'scales', 'rate', 'initial', 'span', 'kinks', 'jumps', 'times', 'trajectory',

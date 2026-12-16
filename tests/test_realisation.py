@@ -28,7 +28,8 @@ from cottax.core.maths.definition import relabelled
 from cottax.core.refusal_kinds import OwnsInsideDriven
 from cottax.core.realisation.implemented import ImplementationWithoutDriver
 from cottax.relational.rewrites import Undetermine
-from cottax.core.frozen import OrderedMap
+from cottax.core import Minting, PlaceOfNode
+from cottax.core.frozen import OrderedMap, answers
 from cottax.core.conditional import Assign, AssignByRule, Driven, Undrive, Driver, DriverChoice
 from cottax.core.conditional import ConditionItself, DriverFamily, PerCondition, PerUnknown, Role, Side
 from cottax.core.conditional.driver import (
@@ -61,6 +62,20 @@ class Word(Segmented):
 
 def W(s: str) -> Word:
     return Word(tuple(s.split('.')))
+
+
+@answers(Word)
+class WordMinting(Minting):
+    '''A purpose worn as its spelling, a leading segment: `^start.u`.'''
+    def minted(self, m, word):  return Word((str(m), *word.segments))
+    def mint_of(self, word):    return None
+    def unminted(self, word):   return word
+
+
+@answers(Word)
+class WordPlaceOfNode(PlaceOfNode):
+    '''A node name is a word too, and its own place.'''
+    def place_of(self, node):   return node
 
 
 class Holding(ChoosesUnknowns):
@@ -178,11 +193,6 @@ def test_a_family_is_a_class_and_nothing_runs():
             family()
 
 
-def test_a_role_is_a_symbol_and_not_a_value():
-    with pytest.raises(TypeError, match='marker, not a value'):
-        Start()
-
-
 def test_the_places_are_kept_by_role():
     '''Per role, its places; both sides flattened after the problem's own reads and owns --
     `reads`, not `conditions` -- and each place paired with what it stands for.'''
@@ -250,8 +260,7 @@ def test_a_driver_holds_the_roles_of_one_choice():
     times, history = by_role((Times, (W('^times'),))), by_role((History, (W('^history'),)))
     assert kinds(raised(with_driver, Holds((r,), (u,)), Recording, times)) == []
     assert kinds(raised(with_driver, Holds((r,), (u,)), Recording, history)) == [RoleMissing]
-    rule = lambda problem, condition, role: tuple(W(f'^{role.__name__.lower()}') for _ in role.index(condition))
-    assert kinds(violations(AssignByRule, W('solve'), DriverChoice(Recording, (Times,)), rule)) == []
+    assert kinds(violations(AssignByRule, W('solve'), DriverChoice(Recording, (Times,)))) == []
 
 
 def test_a_family_holds_together_or_is_never_made():
@@ -540,12 +549,10 @@ def test_driven_then_realised():
 
 
 def test_assign_by_rule_places_what_is_asked_and_what_it_needs():
-    '''The rule is given each role and the condition; `asks` wires a report, and a report
-    the family does not list as optional is refused before anything is placed.'''
-    rule = lambda problem, condition, role: tuple(
-        W(f'^{role.__name__.lower()}.{problem if s is ConditionItself else s}') for s in role.index(condition))
-    driven = AssignByRule(W('solve'), DriverChoice(Solo, (Steps,)), rule).apply(graph())[W('solve')]
+    '''Each role names its places, off each unknown or off the problem; `asks` wires a report,
+    and a report the family does not list as optional is refused before anything is placed.'''
+    driven = AssignByRule(W('solve'), DriverChoice(Solo, (Steps,))).apply(graph())[W('solve')]
     assert driven.driver.places == placed()
-    plain = AssignByRule(W('solve'), DriverChoice(Solo), rule).apply(graph())[W('solve')]
+    plain = AssignByRule(W('solve'), DriverChoice(Solo)).apply(graph())[W('solve')]
     assert plain.driver.reports == by_role() and plain.driver.places == placed(steps=False)
     assert kinds(raised(DriverChoice, Solo, (History,))) == [NotNamed]

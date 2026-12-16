@@ -71,7 +71,7 @@ def diffrax_run(**settings):
 
 
 def drive(*implementations, optional=()) -> Drive:
-    return Drive(implementations, s.role_places, optional)
+    return Drive(implementations, optional)
 
 
 def problem(at: str) -> NodePath:
@@ -393,29 +393,29 @@ class Bisection(DriverImplementation):
 def test_8_an_implementation_without_the_report_is_refused_by_drive_and_by_the_proof():
     '''`Drive` asks before the graph is touched; implemented by hand, the proof refuses it.'''
     with pytest.raises(TypeError, match='EndOnly does not support'):
-        Plan(declare(decay).graph) + Drive((EndOnly(10),), s.role_places)
+        Plan(declare(decay).graph) + Drive((EndOnly(10),))
     g = (Plan(declare(decay).graph) + Implement({problem('decay'): EndOnly(10)})).graph
     assert [type(v) for v in Runnable.check(g)] == [NotSupported]
     Runnable.prove((Plan(declare(bare).graph)
-           + Drive((EndOnly(10),), s.role_places)).graph)
+           + Drive((EndOnly(10),))).graph)
 
 
 def test_8_drive_on_a_driven_problem_nothing_given_serves_is_refused():
     refused = NoneImplements(problem('decay'), 'Integration')
     with pytest.raises(ValueError, match=re.escape(refused.message)):
-        Plan(declare(decay).graph) + Drive((Bisection(),), s.role_places)
+        Plan(declare(decay).graph) + Drive((Bisection(),))
 
 
 def test_8_drive_leaves_a_problem_already_implemented_alone():
-    once = (Plan(declare(bare).graph) + Drive((EndOnly(10),), s.role_places)).graph
-    assert (Plan(once) + Drive((EndOnly(20),), s.role_places)).graph == once
+    once = (Plan(declare(bare).graph) + Drive((EndOnly(10),))).graph
+    assert (Plan(once) + Drive((EndOnly(20),))).graph == once
 
 
 def test_8_an_ask_no_problem_offers_is_refused():
     '''Asked for, and no problem driven here lists it optional: it would be placed nowhere.'''
     from cottax.consumers.execution.refusals import NotOptionalAnywhere
     from graphs import refusals
-    op = Drive((diffrax_run(),), s.role_places, (cx.Scales,))
+    op = Drive((diffrax_run(),), (cx.Scales,))
     assert [type(v) for v in refusals(op, declare(bare).graph)] == [NotOptionalAnywhere]
 
 
