@@ -518,7 +518,7 @@ def test_two_closures_on_one_cycle_are_one_mda_under_mdf(implicit):
     assert len(per_functional_cycle_boxed(Nesting.of(implicit).interior(OPT), Disciplines(), OnePerVariable())) == 2
     with pytest.raises(ValueError, match='two closures bound at'):
         Plan(implicit) + mdf(OnePerVariable())
-    apart = FixedPointClosing(HAT, AtVariable())
+    apart = FixedPointClosing(AtVariable())
     m = (Plan(implicit) + MDF(OnePerVariable(), apart, OPT)).graph
     mda, = [p for p in tuple(m.definitions_of(AbstractConditionalNode)) if p not in tuple(implicit.definitions_of(AbstractConditionalNode))]
     assert dict(m.within) == {mda: OPT, N('h1'): mda, N('h2'): mda}
@@ -539,9 +539,8 @@ def test_a_closure_written_before_the_architecture_is_refused(sellar):
 
 
 def test_reprs():
-    assert repr(mdf()) == 'mdf(disciplines, gauss_seidel, closing(^copy, at_first_member(^closure)), .opt)'
-    assert repr(sand(Jacobi())) == 'sand(bodies, jacobi, closing(^copy, at_first_member(^closure)), .opt)'
-    assert repr(mdf()) != repr(MDF(GaussSeidel(), FixedPointClosing(purposes.Twin(), CLOSING.at), OPT))
+    assert repr(mdf()) == 'mdf(disciplines, gauss_seidel, closing(at_first_member(^closure)), .opt)'
+    assert repr(sand(Jacobi())) == 'sand(bodies, jacobi, closing(at_first_member(^closure)), .opt)'
     assert repr(CloseFunctionalCycles(ByName(((D1, Jacobi()),)), CLOSING)) == \
         'close_functional_cycles(by_name(.D1: jacobi))'
     assert repr(GaussSeidelMinimal(18)) == 'gauss_seidel_minimal(limit=18)'
@@ -602,7 +601,7 @@ def test_mda_is_mdf_without_the_top(implicit, sellar):
     explicit = (Plan(without_top(sellar)) + MDA(GaussSeidel(), CLOSING)).graph
     assert tuple(explicit.definitions_of(AbstractConditionalNode)) == (Y2_MDA,) and not explicit.within
     Executable.prove(explicit)
-    assert repr(MDA(GaussSeidel(), CLOSING)) == 'mda(disciplines, gauss_seidel, closing(^copy, at_first_member(^closure)))'
+    assert repr(MDA(GaussSeidel(), CLOSING)) == 'mda(disciplines, gauss_seidel, closing(at_first_member(^closure)))'
 
 
 def test_the_bare_op_and_the_mda_differ_exactly_on_state_coupling(implicit):

@@ -106,9 +106,9 @@ def looped():
 # ---------------------------------------------------------------- the cut, closed
 
 def opening(graph, var):
-    '''`Cut(var, ..., HAT)` aimed at whatever closes the cycle -- what a caller writes.
+    '''`Cut(var, ...)` aimed at whatever closes the cycle -- what a caller writes.
     The cut's own tests are `test_core_ops.py`'s; here it is what a closure is made of.'''
-    return Cut(var, Dependencies.of(graph).closing_readers(var), HAT)
+    return Cut(var, Dependencies.of(graph).closing_readers(var))
 
 
 def closure(graph, var, place=None):
@@ -120,11 +120,11 @@ def closure(graph, var, place=None):
 
 def test_a_closure_inherits_the_cut_preconditions(sellar, looped):
     with pytest.raises(ValueError, match='no readers'):
-        FixedPointCut((Cut(Y1, (), HAT),), PROBLEM(N('y1')))
+        FixedPointCut((Cut(Y1, ()),), PROBLEM(N('y1')))
     with pytest.raises(KeyError, match='nothing to cut'):
         closure(sellar, Y1).apply(graph_of(OrderedMap({N('d2'): call([Y1], [Y2])})))
     with pytest.raises(KeyError, match='not a node of this graph'):
-        FixedPointCut((Cut(Y1, (N('nope'),), HAT),), PROBLEM(N('y1'))).apply(looped)
+        FixedPointCut((Cut(Y1, (N('nope'),)),), PROBLEM(N('y1'))).apply(looped)
 
 
 def test_a_fixed_point_cut_is_one_node_and_stays_cyclic(looped):
@@ -150,11 +150,11 @@ def test_the_closure_is_exactly_its_parts(looped):
 
 
 def test_the_minted_names_follow_their_own_roots(looped):
-    '''The copy follows the cut's own `copy_of`; the problem is named from the label the
-    closure was handed, so the cut namespace stays plumbing and renames nothing.'''
-    cut = Cut(Y1, (N('d2'),), purposes.Guess())
+    '''The copy is `^copy`; the problem is named from the label the closure was handed, so
+    the cut namespace stays plumbing and renames nothing.'''
+    cut = Cut(Y1, (N('d2'),))
     fp  = FixedPointCut((cut,), PROBLEM(NodePath(cut.var.segments)))
-    assert cut.copy.spelling == '^guess.y1'
+    assert cut.copy.spelling == '^copy.y1'
     assert fp.at.spelling == '^solve.y1'
     assert Dependencies.of(fp.apply(looped)).owner[cut.copy] == fp.at
 
@@ -179,7 +179,7 @@ def two_cycles():
 def test_a_closure_over_several_cuts_is_one_problem(two_cycles):
     '''One problem owning every copy and reading every original, so both are converged
     by one driver in one iteration -- which is the whole difference from two closures.'''
-    op = FixedPointCut((Cut(Y2, (N('d1'),), HAT), Cut(Z, (N('d1'), N('d2'),), HAT)),
+    op = FixedPointCut((Cut(Y2, (N('d1'),)), Cut(Z, (N('d1'), N('d2'),))),
                        PROBLEM(N('mda')))
     g  = op.apply(two_cycles)
 
@@ -194,7 +194,7 @@ def test_a_closure_over_several_cuts_is_one_problem(two_cycles):
 def test_that_is_the_graph_two_cuts_and_a_combine_reach(two_cycles):
     '''Same graph, said in one op instead of three -- so the pairing is what is recorded
     rather than something a reader has to spot across three entries in `Plan.ops`.'''
-    cuts = (Cut(Y2, (N('d1'),), HAT), Cut(Z, (N('d1'), N('d2'),), HAT))
+    cuts = (Cut(Y2, (N('d1'),)), Cut(Z, (N('d1'), N('d2'),)))
     one  = FixedPointCut(cuts, PROBLEM(N('mda'))).apply(two_cycles)
 
     a = FixedPointCut((cuts[0],), PROBLEM(NodePath(cuts[0].var.segments)))
@@ -212,12 +212,12 @@ def test_a_closure_is_always_told_where_it_binds():
     records rather than one it remakes -- the convenient default (the one cut variable's
     own place) lives on the surfaces that know both namespaces.'''
     with pytest.raises(TypeError, match="missing 1 required positional argument: 'at'"):
-        FixedPointCut((Cut(Y2, (N('d1'),), HAT),))
+        FixedPointCut((Cut(Y2, (N('d1'),)),))
 
 
 def test_one_variable_may_not_be_cut_twice_in_one_closure():
     with pytest.raises(ValueError, match='cut twice in one closure'):
-        FixedPointCut((Cut(Y2, (N('d1'),), HAT), Cut(Y2, (N('d2'),), HAT)),
+        FixedPointCut((Cut(Y2, (N('d1'),)), Cut(Y2, (N('d2'),))),
                       PROBLEM(N('mda')))
 
 
@@ -384,13 +384,13 @@ def test_a_rewire_works_on_a_statement_that_groups_its_places():
         N('d')  : call([Z], [Y1]),
     }))
     # The optimiser is not even a reader here: every node of the graph is rebuilt.
-    cut = Cut(Y1, (N('m'),), HAT)
+    cut = Cut(Y1, (N('m'),))
     out = cut.apply(g)
     assert out[N('m')].reads == (Z, cut.copy)
     assert out[N('opt')] is g[N('opt')]              # untouched, and the same object
 
     # ... and when it *is* the reader, the relation's operator survives the rename.
-    op    = Cut(C, (N('opt'),), HAT)
+    op    = Cut(C, (N('opt'),))
     moved = op.apply(g)
     assert is_optimise(moved[N('opt')].condition)
     assert moved[N('opt')].condition.relations == (Relation(op.copy, None, Eq),)
@@ -487,7 +487,7 @@ def test_a_rewire_reaches_the_statement_a_driver_wraps():
         N('h'): root_find((V('r'),), (V('u'),)),
     }))
     driven = assigned(Plan(g), N('h'), Newton)
-    after  = (driven + Cut(V('r'), readers=(N('h'),), copy_of=HAT)).graph[N('h')]
+    after  = (driven + Cut(V('r'), readers=(N('h'),))).graph[N('h')]
 
     assert [p.spelling for p in after.reads] == ['^copy.r', '^start.u']
     assert [p.spelling for p in after.reads_inside] == ['^copy.r']     # renamed, still a condition
@@ -586,7 +586,7 @@ def test_every_rewrite_case_has_wording():
     from cottax.relational.rewrites import (
         AlreadyDetermined, AlreadyUndetermined, CutTwice, NoUnknowns, NothingCut,
     )
-    cut = Cut(Y1, (N('d2'),), HAT)
+    cut = Cut(Y1, (N('d2'),))
     req = graph_with(stated(Relation(R, None, Eq)))
     produced = set()
     for vs in (violations(FixedPointCut, (), N('mda')),

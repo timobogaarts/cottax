@@ -77,8 +77,8 @@ def looped():
 # ---------------------------------------------------------------- Cut, and its hazard
 
 def opening(graph, var):
-    '''`Cut(var, ..., HAT)` aimed at whatever closes the cycle -- what a caller writes.'''
-    return Cut(var, Dependencies.of(graph).closing_readers(var), HAT)
+    '''`Cut(var, ...)` aimed at whatever closes the cycle -- what a caller writes.'''
+    return Cut(var, Dependencies.of(graph).closing_readers(var))
 
 
 def test_a_bare_cut_leaves_the_producer_droppable(looped):
@@ -118,7 +118,7 @@ def test_a_variable_is_cut_at_most_once(sellar):
     name it would mint twice.'''
     plan = Plan(sellar) + opening(sellar, Y1)
     with pytest.raises(ValueError, match='already cut'):
-        plan + Cut(Y1, (N('obj'),), HAT)
+        plan + Cut(Y1, (N('obj'),))
 
 
 @pytest.fixture
@@ -133,9 +133,9 @@ def test_what_an_op_needs_of_the_graph_can_be_asked_for(boundary_fed, sellar):
     anything. `refusals` reports them as data where `apply` raises the first, so one is
     matched by kind exactly as a rule's is.
     """
-    unproduced = Cut(X, (N('a'),), HAT)
+    unproduced = Cut(X, (N('a'),))
     assert [type(v).__name__ for v in refusals(unproduced, boundary_fed)] == ['NotProduced']
-    assert list(refusals(Cut(Y1, (N('d2'),), HAT), sellar)) == []   # applies: nothing to say
+    assert list(refusals(Cut(Y1, (N('d2'),)), sellar)) == []   # applies: nothing to say
     with pytest.raises(KeyError, match='nothing to cut'):
         unproduced.apply(boundary_fed)
 
@@ -143,12 +143,12 @@ def test_what_an_op_needs_of_the_graph_can_be_asked_for(boundary_fed, sellar):
 def test_a_cut_says_why_together(boundary_fed):
     """A cut's own checks are one level, so both are said: nothing produces the place, and
     the reader does not read it."""
-    off = Cut(V('nope'), (N('a'),), HAT)          # `.a` does not read `.nope` either
+    off = Cut(V('nope'), (N('a'),))          # `.a` does not read `.nope` either
     assert [type(v).__name__ for v in refusals(off, boundary_fed)] == ['NotProduced',
                                                                        'DoesNotRead']
 
 
-def test_a_cut_names_its_copy_by_the_function_it_carries():
-    cut = Cut(Y1, (N('d2'),), purposes.Guess())
-    assert cut.copy.spelling == '^guess.y1'
-    assert repr(cut) == 'cut(.y1->^guess.y1)'
+def test_a_cut_names_its_copy_a_copy():
+    cut = Cut(Y1, (N('d2'),))
+    assert cut.copy.spelling == '^copy.y1'
+    assert repr(cut) == 'cut(.y1->^copy.y1)'

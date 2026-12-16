@@ -420,7 +420,7 @@ def mdf():
         N('obj'): call(['z', 'y1', 'y2'], ['f']),
         N('con'): call(['y1'], ['g']),
     }))
-    return (Plan(g) + FixedPointCut((Cut(V('y2'), (N('D1'),), HAT),),
+    return (Plan(g) + FixedPointCut((Cut(V('y2'), (N('D1'),)),),
                                     PROBLEM(N('y2')))).graph
 
 
@@ -604,7 +604,7 @@ def test_proving_a_graph_condenses_each_block_a_bounded_number_of_times():
         N('D2') : call(['z', 'y1'], ['y2']),
         N('obj'): call(['z', 'y1', 'y2'], ['f']),
     }))
-    g = (Plan(g) + FixedPointCut((Cut(V('y2'), (N('D1'),), HAT),),
+    g = (Plan(g) + FixedPointCut((Cut(V('y2'), (N('D1'),)),),
                                  PROBLEM(N('y2'))) + Nest(MDA, N('opt'))
          + solving(N('opt'), Opt) + solving(purposes.Solve()(N('y2')), Iterate)).graph
 

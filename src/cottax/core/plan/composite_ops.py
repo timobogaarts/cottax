@@ -11,7 +11,7 @@ from ..maths.definition import Attribute, NodeDefinition
 from ..frozen import AbstractClassVar, OrderedMap, Violation, name_of, converted, as_ordered_map
 from ..maths.dependencies import Dependencies
 from ..maths.graph import Box, Graph, NotBound
-from ..maths.mints import Copy, Mint
+from ..maths.mints import Copy
 from ..maths.places import Label, Place
 from ..maths.valid import Valid
 from .edit import Edit
@@ -55,12 +55,6 @@ class Rename[N: Label, V: Place](PrimitiveOp[N, V]):
         return (f'rename({self.node}: '
                 + ', '.join(f'{o}->{n}' for o, n in self.onto) + ')')
 # ---------------------------------------------------------------- Cutting
-def check_copy_minted(op: 'Cut') -> Iterator[Violation]:
-    '''The copy is named by a purpose: what it carries is that purpose's to say, and its
-    name decodes back to what it copies.'''
-    if not isinstance(op.copy_of, Mint):
-        yield CopyNotMinted(op.var, name_of(op.copy_of))
-
 def check_readers(op: 'Cut') -> Iterator[Violation]:
     '''A cut has readers; with none, nothing would read the copy.'''
     if not op.readers:
@@ -84,26 +78,25 @@ def check_readers_read_var(op: 'Cut', graph: Graph) -> Iterator[Violation]:
         yield DoesNotRead(op.var, off)
 
 class Cut[N: Label, V: Place](PrimitiveOp[N, V]):
-    '''Make `readers` read a copy of `var`, made for the purpose `copy_of`. The producer and
-    every other reader are untouched.'''
+    '''Make `readers` read a copy of `var`, `^copy.var`. The producer and every other reader
+    are untouched.'''
 
     var     : V
     readers : tuple[N, ...]
-    copy_of : Mint
     needs        = Valid            # its checks read who produces `var`
-    checks       = (check_copy_minted, check_readers)
+    checks       = (check_readers,)
     checks_graph = (check_cuts_a_produced_place, check_readers_read_var)
 
     @property
     def copy(self) -> V:
         '''The boundary variable `readers` end up reading.'''
-        return self.copy_of(self.var)
+        return Copy()(self.var)
     
     def _edit(self, graph: Graph[N, V]) -> Edit[N, V]:
         return Edit(redefine={r: graph[r].relabel({self.var: self.copy}) for r in self.readers})
 
     def _places(self, graph: Graph[N, V]) -> dict[V, Relation[V]]:
-        return {self.copy: Derived(self.var, self.copy_of)}
+        return {self.copy: Derived(self.var, Copy())}
 
     def _fresh(self, graph: Graph[N, V]) -> frozenset[V]:
         return frozenset()
@@ -225,13 +218,6 @@ class NoReaders(Violation):
     copy : Place
     error    = ValueError
     template = 'cut({var}): no readers, so {copy!r} would be a name nothing reads'
-
-class CopyNotMinted(Violation):
-    var     : Place
-    copy_of : str
-    error    = TypeError
-    template = ('cut({var}): its copy is named by {copy_of}, not a `Mint`: a copy is made for a '
-                'purpose, which says what it carries and decodes back to {var!r}')
 
 class NotRenamed(Violation):
     node   : Label

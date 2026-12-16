@@ -266,10 +266,10 @@ def test_a_cut_refuses_the_producer_among_its_readers():
     a, b = Word('a'), Word('b')
     g = G({a: toy(['x'], ['y']), b: toy(['y'], ['z'])})
     hat = purposes.Copy()
-    assert [type(v) for v in refusals(Cut(Word('y'), (a,), hat), g)] == [DoesNotRead]
+    assert [type(v) for v in refusals(Cut(Word('y'), (a,)), g)] == [DoesNotRead]
     with pytest.raises(ValueError, match='do not read'):
-        Cut(Word('y'), (a,), hat).apply(g)
-    assert list(refusals(Cut(Word('y'), (b,), hat), g)) == []            # the reader: fine
+        Cut(Word('y'), (a,)).apply(g)
+    assert list(refusals(Cut(Word('y'), (b,)), g)) == []            # the reader: fine
 
 
 def test_an_ownership_violation_names_each_owner():
@@ -451,8 +451,7 @@ def test_every_case_a_rule_can_name_has_wording():
     seen(violations(Driven, condition(['r'], ['u']), (places(['r']),)))     # r read inside and outside
     seen(violations(Insert, OrderedMap({})))                                   # nothing inserted
     seen(violations(Delete, ()))                                            # nothing deleted
-    seen(violations(Cut, Word('x'), (), purposes.Copy()))                   # a copy nothing reads
-    seen(violations(Cut, Word('x'), (Word('a'),), lambda w: w))             # a copy named by no purpose
+    seen(violations(Cut, Word('x'), ()))                                    # a copy nothing reads
     seen(violations(SetNote, OrderedMap()))                                            # names no node
 
     # `checks_graph`: what an op needs of the graph, asked before it computes anything --
@@ -466,10 +465,10 @@ def test_every_case_a_rule_can_name_has_wording():
     seen(refusals(Assign(a, ported()), G({a: attached})))                    # a driver on it already
     seen(refusals(Undrive(a), g))                                            # no driver to take off
     seen(refusals(Rename(b, ((Word('nope'), Word('q')),)), g))          # a place it has not got
-    seen(refusals(Cut(Word('free'), (b,), hat), g))                     # nothing produces it
+    seen(refusals(Cut(Word('free'), (b,)), g))                     # nothing produces it
     taken = G({a: toy(['x'], ['u']), b: toy([], ['x']), Word('c'): Toy((hat(Word('x')),), (Word('w'),))})
-    seen(refusals(Cut(Word('x'), (a,), hat), taken))                    # the minted name is taken
-    seen(refusals(Cut(Word('x'), (b,), hat), g))                        # `b` produces it, reads nothing
+    seen(refusals(Cut(Word('x'), (a,)), taken))                    # the minted name is taken
+    seen(refusals(Cut(Word('x'), (b,)), g))                        # `b` produces it, reads nothing
     noted = G({a: dataclasses.replace(states(['y'], ['u']), attributes=OrderedMap({Note: 'n'})), b: states(['z'], ['v']),
                t: dataclasses.replace(toy(['p'], ['q']), attributes=OrderedMap({Shaped: 1}))})
     seen(refusals(SetNote(OrderedMap({a: 'm'})), noted))                # carries one under that key already

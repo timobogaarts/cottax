@@ -556,7 +556,7 @@ def test_a_graph_is_added_to_by_inserting_anothers_definitions():
 
 def test_cut_moves_the_readers_onto_a_hat():
     op = cx.absolute.cut(V['y2'], [N['disc1']])
-    assert (op.var, op.readers, op.copy_of) == (v('y2'), (n('disc1'),), purposes.Copy())
+    assert (op.var, op.readers, op.copy) == (v('y2'), (n('disc1'),), purposes.Copy()(v('y2')))
 
 
 def test_close_binds_one_cut_at_its_variable():

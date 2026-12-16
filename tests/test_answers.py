@@ -375,7 +375,7 @@ class ClosedByGap(Closing):
     '''Each group closed by a `Gap` at `^closure.<the cycle's first member>`.'''
 
     def __call__(self, cycle, group):
-        return Gap(tuple(Cut(v, readers, purposes.Copy()) for v, readers in group.items()),
+        return Gap(tuple(Cut(v, readers) for v, readers in group.items()),
                    self.bound_at(cycle, group))
 
     def bound_at(self, cycle, group):

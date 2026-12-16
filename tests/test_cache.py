@@ -145,7 +145,7 @@ def rewritten_plan():
     ]))
     plan = Plan(g)
     for i in range(n):
-        plan = plan + FixedPointCut((Cut(V(f'y{i}'), (N(f'd{(i + 1) % n}'),), HAT),),
+        plan = plan + FixedPointCut((Cut(V(f'y{i}'), (N(f'd{(i + 1) % n}'),)),),
                                     PROBLEM(NodePath(V(f'y{i}').segments)))
     return plan
 

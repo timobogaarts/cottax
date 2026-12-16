@@ -185,7 +185,7 @@ CASES : list[Case] = [
              }))),
 
     op_case('chain-cut', chain(),
-            Cut(B, (N('c'),), HAT),
+            Cut(B, (N('c'),)),
             graph_of(OrderedMap({
                 N('c'): call([HAT_B], [Y]),
                 N('b'): call([A], [B]),
@@ -232,7 +232,7 @@ CASES : list[Case] = [
              }))),
 
     op_case('deep-cut', deep(),
-            Cut(PSI, (N('post'),), purposes.Copy()),
+            Cut(PSI, (N('post'),)),
             graph_of(OrderedMap({
                 N('mesh'): source(MESH),
                 FEM      : call([MESH], [PSI, Q]),
@@ -275,7 +275,7 @@ CASES : list[Case] = [
     sub_case('wide-subgraph-empty', wide(), [], graph_of(OrderedMap())),
 
     op_case('wide-cut', wide(),
-            Cut(Y1, (N('sink'),), HAT),
+            Cut(Y1, (N('sink'),)),
             graph_of(OrderedMap({
                 N('src')  : source(Z, M),
                 N('multi'): call([Z, M, W], [Y1, Y2, F]),
@@ -294,7 +294,7 @@ CASES : list[Case] = [
 
     # A relabel is keyed by variable, so `fn(x, x)` has both reads renamed.
     op_case('repeated-cut', repeated(),
-            Cut(X, (N('twice'),), HAT),
+            Cut(X, (N('twice'),)),
             graph_of(OrderedMap({
                 N('src')  : source(X),
                 N('twice'): call([HAT_X, HAT_X], [Y1]),
@@ -316,7 +316,7 @@ CASES : list[Case] = [
 
     # -------------------------------------------------- a problem in a cycle
     op_case('implicit-cut', implicit(),
-            Cut(U, (N('body'),), HAT),
+            Cut(U, (N('body'),)),
             graph_of(OrderedMap({
                 N('z')   : source(Z),
                 N('body'): call([HAT_U, Z], [R_U]),
@@ -368,7 +368,7 @@ CASES : list[Case] = [
             }))),
 
     op_case('minted-cut', minted(),
-            Cut(Y2, (N('d1'),), HAT),
+            Cut(Y2, (N('d1'),)),
             graph_of(OrderedMap({
                 N('d1')   : call([HAT_Y2],     [Y1]),
                 N('d2')   : call([HAT_Y1],     [Y2]),
@@ -442,7 +442,7 @@ def test_a_definition_the_op_did_not_touch_is_the_same_object(case):
 
 def test_a_rewire_refuses_a_node_that_is_not_there():
     with pytest.raises(KeyError, match='not a node of this graph'):
-        Cut(B, (N('nope'),), HAT).apply(chain())
+        Cut(B, (N('nope'),)).apply(chain())
 
 
 def test_a_rename_refuses_a_place_the_node_does_not_carry():
@@ -555,7 +555,7 @@ EDITS = [
     pytest.param(lambda g: Plan(g, keeps=Valid) + Insert({N('d'): call([Y], [W])}),
                  id='insert'),
     pytest.param(lambda g: Plan(g, keeps=Valid) + Delete((N('c'),)),        id='delete'),
-    pytest.param(lambda g: Plan(g, keeps=Valid) + Cut(B, (N('c'),), HAT),   id='rewire'),
+    pytest.param(lambda g: Plan(g, keeps=Valid) + Cut(B, (N('c'),)),   id='rewire'),
 ]
 
 

@@ -15,9 +15,9 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from ...core import (
-    Cut, Delete, Label, Mint, Nest, Place, Rename, Unnest,
+    Copy, Cut, Delete, Label, Nest, Place, Rename, Unnest,
 )
-from ...core.frozen import AbstractClassVar, AbstractVar, Answer, Choice, Frozen, OrderedMap
+from ...core.frozen import AbstractClassVar, AbstractVar, Answer, Choice, Frozen, OrderedMap, choice
 from ...core.realisation import Implement
 from .interface_types import Step, Surface
 
@@ -109,21 +109,17 @@ class Part(Surface, Choice):
     '''
 
 
+@choice(Part)
 class Editing(Part):
-    '''Core's own edits, written by name: the ops a study writes by hand, each named after the op it builds; a copy goes
-    where `copies` says.'''
-
-    copies : AbstractVar[Mint]
-    '''The purpose a cut's copy is made for, naming it: `^copy.var`.'''
+    '''Core's own edits, written by name: the ops a study writes by hand, each named after the op it builds.'''
 
     def copy(self, var: Place) -> Place:
-        '''Where a cut of `var` puts its copy, as this surface's cuts and closings mint it.'''
-        return self.copies(var)
+        '''Where a cut of `var` puts its copy: `^copy.var`.'''
+        return Copy()(var)
 
-    def cut(self, var: Place, readers: tuple[Label, ...], *,
-            copy_of: Mint | None = None) -> Cut:
+    def cut(self, var: Place, readers: tuple[Label, ...]) -> Cut:
         '''`readers` (one, or several) read a copy of `var`; its producer stays.'''
-        return Cut(var, readers, copy_of or self.copies)
+        return Cut(var, readers)
 
     def rename(self, node: Label, onto: Mapping[Place, Place]) -> Rename:
         '''The node reads and owns each place of `onto` at the place it maps to.'''

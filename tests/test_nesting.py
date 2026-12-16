@@ -204,11 +204,11 @@ def test_severing_a_nested_pair_is_carried_and_refused_as_executable(nested):
     the pair's cycle is not an invariant of `within` but a rule of `Executable`, so
     the plan may cut and `Unnest` in either order, and a graph holding a nesting that
     means nothing is refused only where it would be run.'''
-    severed = Plan(nested) + Cut(v('f'), [n('opt')], HAT)
+    severed = Plan(nested) + Cut(v('f'), [n('opt')])
     assert dict(severed.graph.within) == {n('mda'): n('opt')}
     with pytest.raises(ValueError, match='not on one cycle'):
         Executable.prove(severed.graph)
-    unnested = Plan(nested) + Unnest(n('mda')) + Cut(v('f'), [n('opt')], HAT)
+    unnested = Plan(nested) + Unnest(n('mda')) + Cut(v('f'), [n('opt')])
     assert dict(unnested.graph.within) == {}
     assert (severed + Unnest(n('mda'))).graph == unnested.graph
     # And from nothing: the base case is the same graph.

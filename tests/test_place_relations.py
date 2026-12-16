@@ -232,13 +232,8 @@ def test_a_cuts_copy_carries_what_each_kind_keeps_on_a_copy(accounting):
     '''`x` computed by `a`, read by `b`: `b` reads a copy carrying the unit (`(Unit, Copy)`),
     not the note (no answer).'''
     g = Graph({W('a'): node([], ['x']), W('b'): node(['x'], ['y'])}, places={x: {Unit: 'm', Note: 'n'}})
-    cut = Cut(x, (W('b'),), Copy())
+    cut = Cut(x, (W('b'),))
     assert cut.apply(g).places[cut.copy] == OrderedMap({Unit: 'm'})
-
-
-def test_a_cut_is_named_by_a_purpose():
-    with pytest.raises(TypeError, match='not a `Mint`'):
-        Cut(x, (W('b'),), lambda p: W('xx'))
 
 
 def test_a_rename_onto_a_new_place_copies_and_onto_an_existing_one_wires(accounting):

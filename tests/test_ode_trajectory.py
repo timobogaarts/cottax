@@ -278,7 +278,7 @@ def fitted():
     return declare(decay, misfit, {'opt': s.optimise(design=('k',), minimise='f')})
 
 
-CLOSING = FixedPointClosing(purposes.Copy(), AtFirstMember(purposes.Closure()))
+CLOSING = FixedPointClosing(AtFirstMember(purposes.Closure()))
 
 
 @pytest.mark.slow

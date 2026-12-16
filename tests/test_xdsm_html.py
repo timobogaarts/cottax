@@ -91,11 +91,11 @@ def test_the_key_is_the_pages_and_does_not_pan(sellar):
 
 def _cut_closed(sellar):
     from cottax.relational.rewrites import FixedPointCut
-    return (Plan(sellar) + FixedPointCut((Cut(V('y2'), (N('d1'),), HAT),), purposes.Solve()(N('y2')))).graph
+    return (Plan(sellar) + FixedPointCut((Cut(V('y2'), (N('d1'),)),), purposes.Solve()(N('y2')))).graph
 
 
 def test_a_plan_is_a_frame_per_prefix(sellar):
-    plan = Plan(sellar) + Cut(V('y2'), (N('d1'),), HAT)
+    plan = Plan(sellar) + Cut(V('y2'), (N('d1'),))
     frames = _frames(render_html(plan, blocks=True))
     assert [f['label'] for f in frames] == ['base', repr(plan.ops[0])]
     assert frames[0]['views'][0]['changed'] == []
@@ -106,7 +106,7 @@ def test_a_plan_is_a_frame_per_prefix(sellar):
 def test_a_picture_two_frames_share_is_shipped_once(sellar):
     '''An op that changes nothing drawn -- here, the same cut undone and redone would --
     costs a frame, not a picture: the frame points at the one already shipped.'''
-    plan = Plan(sellar) + Cut(V('y2'), (N('d1'),), HAT)
+    plan = Plan(sellar) + Cut(V('y2'), (N('d1'),))
     doc = render_html(plan)
     frames, svgs = _frames(doc), _svgs(doc)
     used = {v['svg'] for f in frames for v in f['views']}
@@ -146,7 +146,7 @@ def test_views_say_which_pictures_and_which_first(sellar):
 
 def test_every_frame_carries_its_n2(sellar):
     '''The same graph as a matrix, a button away: its own picture, its own row order.'''
-    plan = Plan(sellar) + Cut(V('y2'), (N('d1'),), HAT)
+    plan = Plan(sellar) + Cut(V('y2'), (N('d1'),))
     doc = render_html(plan, blocks=True)
     assert _views(doc) == ['XDSM', 'N2']
     for f in _frames(doc):

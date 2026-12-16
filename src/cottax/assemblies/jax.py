@@ -82,9 +82,9 @@ class ShippedSurface(RelationalDeclaring, OdeDeclaring, RelationalEditing, Archi
 
     @property
     def closing(self) -> Closing:
-        '''Each group closed by `copy = var`, the copy where `copies` says and the closure
-        at `^closure.<the cycle's first member>`: one mint for a cut and a closing.'''
-        return FixedPointClosing(self.copies, AtFirstMember(Closure()))
+        '''Each group closed by `copy = var`, the closure at `^closure.<the cycle's first
+        member>`.'''
+        return FixedPointClosing(AtFirstMember(Closure()))
 
 
 absolute = ShippedSurface(InFull(), Shipped(by_name=False))

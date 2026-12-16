@@ -166,7 +166,7 @@ def test_an_edit_refuses_a_graph_it_does_not_fit(looped):
 
 def test_a_name_an_op_looks_up_is_refused_by_the_lookup_noted_with_the_op(looped):
     class Both(Composite):
-        def _ops(self, graph): return (Delete((N('obj'),)), Cut(Y1, (N('nope'),), purposes.Copy()))
+        def _ops(self, graph): return (Delete((N('obj'),)), Cut(Y1, (N('nope'),)))
     with pytest.raises(KeyError, match='not a node of this graph') as caught:
         Both().apply(looped)
     assert [type(v) for v in caught.value.violations] == [NotBound]
@@ -178,7 +178,7 @@ def test_an_op_needs_of_its_input_what_its_checks_assume(looped):
     twice = Graph(looped.definitions | {N('d3'): source(Y1)}, {})   # Y1 owned twice
     assert Delete((N('d3'),)).apply(twice) == looped             # needs nothing: it repairs
     with pytest.raises(ValueError, match='owned by both'):
-        Cut(Y1, (N('d2'),), purposes.Copy()).apply(twice)         # needs `Valid`: refused first
+        Cut(Y1, (N('d2'),)).apply(twice)         # needs `Valid`: refused first
 
 
 def test_a_graph_need_not_be_valid_between_ops_and_a_plan_keeps_what_it_asks(looped):

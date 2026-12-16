@@ -84,7 +84,7 @@ def bodies(g):
 
 OPT, D1, D2 = N('opt'), N('D1'), N('D2')
 H12 = (N('h1'), N('h2'))
-CLOSING = FixedPointClosing(HAT, AtFirstMember(MINT_MDA))
+CLOSING = FixedPointClosing(AtFirstMember(MINT_MDA))
 __all__ = ['optimise', 'root_find', 'fixed_point', 'requirement', 'V', 'N', 'call', 'names',
            'blocks', 'cyc', 'bodies', 'OPT', 'D1', 'D2', 'H12', 'HAT', 'MINT_MDA', 'CLOSING', 'Y2_MDA',
            'mdf', 'idf', 'sand', 'sellar', 'implicit', 'two_cycles', 'through_explicit']
@@ -264,8 +264,8 @@ def test_a_leaf_rule_takes_one_cycle_as_one_closure(two_cycles):
 
 def test_a_closing_makes_one_closure_of_one_group():
     op = CLOSING((D1, D2), {V('y1'): (D2,), V('y2'): (D1,)})
-    assert op == FixedPointCut((Cut(V('y1'), (D2,), HAT), Cut(V('y2'), (D1,), HAT)), MINT_MDA(D1))
-    assert repr(CLOSING) == 'closing(^copy, at_first_member(^closure))'
+    assert op == FixedPointCut((Cut(V('y1'), (D2,)), Cut(V('y2'), (D1,))), MINT_MDA(D1))
+    assert repr(CLOSING) == 'closing(at_first_member(^closure))'
 
 
 def test_closures_records_a_rule(sellar):

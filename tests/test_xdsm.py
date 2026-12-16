@@ -111,7 +111,7 @@ def test_a_problem_leads_the_block_it_drives(sellar):
     drawing permutes it there -- within the block's own slots, so `.obj` (which sits
     between `.d1` and `.d2` in binding order) does not move.
     '''
-    g = FixedPointCut((Cut(V('y2'), (N('d1'),), HAT),), PROBLEM(N('y2'))).apply(sellar)
+    g = FixedPointCut((Cut(V('y2'), (N('d1'),)),), PROBLEM(N('y2'))).apply(sellar)
     assert [n.spelling for n in g.nodes] == ['.z', '.d1', '.obj', '.d2', '^solve.y2']
 
     assert xdsm_struct(g)['steps'] == ['.z', '^solve.y2', '.obj', '.d1', '.d2']
@@ -179,7 +179,7 @@ def test_an_empty_graph_has_nothing_to_draw():
 @pytest.fixture
 def mdf():
     '''`d1` / `d2` closed by a fixed point on `^copy.y2`, under an optimiser on `.z`.'''
-    hat_y2 = Cut(V('y2'), [N('d1')], HAT).copy
+    hat_y2 = Cut(V('y2'), [N('d1')]).copy
     return graph_of(OrderedMap({
         N('opt'): optimise(V('f'), (V('z'),)),
         N('d1') : implemented(FunctionalNode((V('z'), hat_y2), (V('y1'),)), lambda *a: None),
@@ -333,7 +333,7 @@ def test_a_mark_that_cannot_be_drawn_is_a_combining_character():
 def test_the_struct_keys_by_spelling_and_carries_what_is_drawn(sellar):
     '''Every name keyed by its plain spelling, whatever a formatter makes of it, and what
     is drawn for each carried beside it -- so no renderer spells.'''
-    op     = FixedPointCut((Cut(V('y2'), (N('d1'),), HAT),), PROBLEM(N('y2')))
+    op     = FixedPointCut((Cut(V('y2'), (N('d1'),)),), PROBLEM(N('y2')))
     struct = xdsm_struct(op.apply(sellar), formatter=PLAIN)
     assert '^solve.y2' in struct['steps'] and '^copy.y2' in struct['producer']
     assert struct['shown_steps']['^solve.y2'] == ('solve(.y2)', None)
@@ -364,7 +364,7 @@ def test_two_node_names_spelled_alike_are_refused_naming_both():
 
 
 def test_a_cut_copy_is_drawn_with_a_hat_when_the_formatter_says_so(sellar):
-    cut = Cut(V('y2'), [N('d1')], HAT).apply(sellar)
+    cut = Cut(V('y2'), [N('d1')]).apply(sellar)
     svg = render_xdsm_svg(cut, formatter=CARET)
     assert '^copy' not in svg                    # the namespace is a spelling, not a label
     assert svg.count('<polyline class="deco"') == 1
