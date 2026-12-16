@@ -8,13 +8,13 @@ Dependency:
 places      frozen/          (places: Place, Label, PlaceToPlace, the prefix order;
  ||          ||               frozen/: the frozen values, what a check yields, `remembered`)
  \/          \/
-definition <-'               (NodeDefinition; Attribute, what a node carries opaquely)
+definition <-'               (NodeDefinition; Attribute(s), what a node or a place carries)
  ||
  \/
 kinds                        (FunctionalNode; AbstractConditionalNode, what every rule reads
  ||                           of a condition node: its four names)
  \/
-graph                        (Graph, the one stored graph: definitions and `within`, checked
+graph                        (Graph, the one stored graph: definitions, `within` and `places`, checked
  ||                           at nothing; what is read off the bindings)
  \/
 rules                        (Rules, per_node_check: what is proved of a graph, as classes;
@@ -46,7 +46,7 @@ from .places import (
     Label, Place, PlaceToPlace, comparable, comparables_in,
 )
 from .definition import (
-    Attribute, NodeDefinition, Renaming, relabelled,
+    Attribute, Attributes, NodeDefinition, Renaming, relabelled,
 )
 from .kinds import AbstractConditionalNode, FunctionalNode, enclosers, owns_inside
 from .graph import Box, Graph, View

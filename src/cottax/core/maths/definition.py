@@ -40,8 +40,11 @@ type Renaming[V: Place] = Mapping[V, V]
 # ---------------------------------------------------------------- the definition: one that passed them
 
 type Attribute = type
-'''An attribute's key: its class. A node carries at most one value of each kind
-(an implementation, say), opaque to the maths.'''
+'''An attribute's key: its class. A node or a place carries at most one value of each kind
+(an implementation, a unit, say), opaque to the maths.'''
+
+type Attributes = OrderedMap[Attribute, object]
+'''What a node or a place carries: each kind's value, by its key.'''
 
 class NodeDefinition[V: Place](Frozen):
     """
@@ -52,7 +55,7 @@ class NodeDefinition[V: Place](Frozen):
     owns   : AbstractVar[tuple[V, ...]]
     reads  : AbstractVar[tuple[V, ...]]
 
-    attributes : OrderedMap[Attribute, object] = converted(as_ordered_map, default={}, kw_only=True)
+    attributes : Attributes = converted(as_ordered_map, default={}, kw_only=True)
     """Additional Node attributes (e.g. implementation or something else)"""
     
     checks = (check_owns_are_separate, check_reads_outside_owns)

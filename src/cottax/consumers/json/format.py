@@ -99,7 +99,14 @@ def _json_for_node[N: Label, V: Place](graph: Graph[N, V], name: N, places: Plac
     return {'name': w.label(name), 'definition': w.node(graph[name])}
 
 
-@checked(check_codec, check_nodes_write)
+def check_places_carry_nothing[N: Label, V: Place](graph: Graph[N, V], implementations: bool) -> Iterator[Violation]:
+    '''No place carries an attribute: none is spelled yet, and one left out would come back
+    missing.'''
+    for place, attributes in graph.places.items():
+        yield Unexportable(place, ', '.join(k.__name__ for k in attributes), 'no spelling for what a place carries')
+
+
+@checked(check_codec, check_nodes_write, check_places_carry_nothing)
 def write_json[N: Label, V: Place](graph: Graph[N, V], implementations: bool = True) -> dict:
     '''A graph written as JSON, ready for `json.dump`: each binding its name and its
     definition, places by the registered codecs. With `implementations=False`, the structure

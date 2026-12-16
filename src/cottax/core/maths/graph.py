@@ -12,7 +12,7 @@ from dataclasses import replace
 from functools import cached_property
 
 from ..frozen import Frozen, OrderedMap, Violation, checked, first, remembered, converted, as_ordered_map
-from .definition import NodeDefinition
+from .definition import Attribute, Attributes, NodeDefinition
 from .places import Label, Place
 
 # --------------------------------------------------------------- contract & subgraph checks.
@@ -56,13 +56,29 @@ def check_box_names_free[N: Label](graph: 'Graph', blocks: Mapping[N, Sequence[N
 
 
 # ---------------------------------------------------------------- the graph
+
+def as_places[V: Place](entries: Mapping[V, Mapping[Attribute, object]]
+                                 | Iterable[tuple[V, Mapping[Attribute, object]]]
+                        ) -> OrderedMap[V, Attributes]:
+    '''Each place's attributes as an `OrderedMap`, a place carrying none left out: a missing
+    entry and an empty one say the same, so only one is stored.'''
+    entries = as_ordered_map(entries)
+    if all(isinstance(a, OrderedMap) and a for a in entries.values()):
+        return entries
+    return OrderedMap((p, a) for p, a in ((p, as_ordered_map(a)) for p, a in entries.items()) if a)
+
+
 class Graph[N: Label, V: Place](Frozen):
     '''
-    Definitions bound to names, and a nesting decision over them: `within`, inner -> outer.
+    Definitions bound to names, a nesting decision over them (`within`, inner -> outer), and attributes side-table 
+    for places.
     '''
 
     definitions : OrderedMap[N, NodeDefinition[V]] = converted(as_ordered_map)
     within      : OrderedMap[N, N]                 = converted(as_ordered_map, default={})
+    places      : OrderedMap[V, Attributes]        = converted(as_places, default={})
+    '''Per place, its attributes; only places carrying some have an entry. An entry stays
+    when no node mentions its place any more.'''
 
     # ------------------------------------------------------------ the bindings
     @cached_property
@@ -147,14 +163,16 @@ class Graph[N: Label, V: Place](Frozen):
     @checked(check_kept_bound)
     def subgraph(self, keep: Iterable[N]) -> Self:
         '''
-        Only the nodes in `keep`, with their definitions, in the parent's binding order and the nesting
-        pairs with both ends kept.
+        Only the nodes in `keep`, with their definitions, in the parent's binding order, the nesting
+        pairs with both ends kept, and the attributes of the places they mention.
         '''
         kept = set(keep)
         order = sorted(kept, key=self._position.__getitem__)
+        mentioned = {v for n in order for v in (*self[n].owns, *self[n].reads)}
         return replace(self, definitions=OrderedMap((n, self.definitions[n]) for n in order),
                        within=OrderedMap((i, o) for i, o in self.within.items()
-                                         if i in kept and o in kept))
+                                         if i in kept and o in kept),
+                       places=OrderedMap((p, a) for p, a in self.places.items() if p in mentioned))
 
     @checked(check_blocks_partition, check_blocks_bound, check_box_names_free)
     def boxed(self, blocks: Mapping[N, Sequence[N]], box: Box[N, V]

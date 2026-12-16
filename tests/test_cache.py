@@ -95,7 +95,7 @@ def test_a_rebuilt_instance_starts_empty():
     rebuilt = graph_of(acyclic().definitions, g.within)
     # the binding rules are a group, asked when proved and not at construction, so the
     # rebuilt graph is its two fields alone: nothing of `g`'s memo came across.
-    assert set(rebuilt.__dict__) == {'definitions', 'within'}
+    assert set(rebuilt.__dict__) == {'definitions', 'within', 'places'}
 
 
 # ---------------------------------------------------------------- priming
@@ -256,10 +256,10 @@ def test_a_pickle_carries_the_fields_and_no_memo():
     ask_everything(warm); hash(warm)
     assert len(warm.__dict__) > 2
     back = pickle.loads(pickle.dumps(warm))
-    assert set(back.__dict__) == {'definitions', 'within'}              # the two fields, cold
+    assert set(back.__dict__) == {'definitions', 'within', 'places'}    # the three fields, cold
     assert set(vars(back.definitions)) == {'_keys', '_values'}          # no `_index`, no hash
     assert back == warm and hash(back) == hash(warm)                    # asked now, memoised now
-    assert set(back.__dict__) == {'definitions', 'within', '_frozen_hash'}
+    assert set(back.__dict__) == {'definitions', 'within', 'places', '_frozen_hash'}
 
 
 def test_a_plan_pickles_without_its_prefix_graphs():

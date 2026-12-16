@@ -132,6 +132,20 @@ def test_a_dataclass_body_is_written_as_its_class_and_fields():
     assert read_json(data) == graph
 
 
+class Unit:
+    '''An attribute a place may carry.'''
+
+
+def test_what_a_place_carries_is_refused_rather_than_left_out():
+    '''No attribute of a place has a spelling yet, so a graph whose places carry one is refused,
+    never written without it.'''
+    g = sellar_mdf()
+    place = g.variables[0]
+    carrying = dataclasses.replace(g, places={place: {Unit: 'm'}})
+    refused = [v for v in violations(write_json, carrying, False) if v.node == place]
+    assert [(type(v), v.what) for v in refused] == [(Unexportable, 'Unit')]
+
+
 def test_a_lambda_is_refused_and_the_structure_is_written_without_it():
     g = sellar_mdf()
     refused = list(violations(write_json, g, True))

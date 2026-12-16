@@ -303,6 +303,51 @@ def test_what_a_box_must_be_its_kind_refuses():
     assert boxed.nodes == (a,) and boxed[a].reads == places(['x', 'y'])
 
 
+# ---------------------------------------------------------------- what places carry
+
+def test_a_place_carries_attributes_read_by_key():
+    '''What a place carries is read by key, as a node's attributes are; one it does not carry
+    is refused, never `None`. A place carrying nothing has no entry: a graph given an empty one
+    is the graph given none.'''
+    x, y = Word('x'), Word('y')
+    nodes = {Word('a'): toy(['x'], ['y'])}
+    g = Graph(nodes, places={x: {Note: 'input'}, y: {}})
+    assert g.places[x][Note] == 'input'
+    with pytest.raises(KeyError):
+        g.places[x][Shaped]
+    with pytest.raises(KeyError):
+        g.places[y]
+    assert tuple(g.places) == (x,)
+    assert g == Graph(nodes, places={x: {Note: 'input'}}) and Graph(nodes) == Graph(nodes, places={y: {}})
+
+
+def test_an_entry_no_node_mentions_stays():
+    '''A place's entry is the graph's, not its nodes': one no node mentions is kept.'''
+    g = Graph({Word('a'): toy(['x'], ['y'])}, places={Word('w'): {Note: 'kept'}})
+    assert g.places[Word('w')][Note] == 'kept'
+
+
+def test_a_subgraph_keeps_what_its_places_carry_and_a_contraction_all():
+    '''A subgraph keeps the entries of the places its nodes mention; contracting renames no
+    place, so every entry stays.'''
+    a, b = Word('a'), Word('b')
+    x, z, w = Word('x'), Word('z'), Word('w')
+    g = Graph({a: toy(['x'], ['y']), b: toy(['y'], ['z'])},
+              places={x: {Note: 1}, z: {Note: 2}, w: {Note: 3}})
+    assert tuple(g.subgraph([a]).places) == (x,)
+    assert tuple(g.subgraph([b]).places) == (z,)
+    assert g.contracted({a: (a, b)}, lambda members, reads, owns: Toy(reads, owns)).places == g.places
+
+
+def test_a_drivers_places_are_variables_of_the_graph():
+    '''A driver's places are among the graph's variables: data read outside the node, reports
+    owned outside it (`ConditionalNode.reads_outside` / `owns_outside`). What accounting for
+    the places an edit makes relies on.'''
+    p = Word('p')
+    g = Graph({p: ConditionalNode(condition(['r'], ['u']), driver=ported(places(['t'])))})
+    assert Word('t') in g.variables
+
+
 class Said(Answer):
     '''A toy interface, answered for a word of its own.'''
 
