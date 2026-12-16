@@ -25,12 +25,13 @@ class GraphOp[N: Label, V: Place](Frozen):
     2. `needs`: what is needed for the operation to function (requires e.g. a View that needs that)    
     3. `checks_graph`: with the op and this graph, does this edit make sense? (intent and whether e.g. nodes are actually in the graph)
         (these may not assume eachother, so guarding may be necessary in some checks)
+    4. `unresolved`: checks that the places side-table can be created again (the attribute types on the affected places have registered what happens on a Relation (derivation/wiring))
 
     Beyond what a GraphOp implements, the following is checked as well:
 
-    4. Values built inside a GraphOp enforce their own rules  (e.g. a Driver fits the conditional node its applied to)
-    5. The resulting Edit is well-formed (e.g. name inserted is not already in the graph). Primitives delegate some checks to this layer.
-    6. `keeps` of a `Plan` after every GraphOp.        
+    5. Values built inside a GraphOp enforce their own rules  (e.g. a Driver fits the conditional node its applied to)
+    6. The resulting Edit is well-formed (e.g. name inserted is not already in the graph). Primitives delegate some checks to this layer.
+    7. `keeps` of a `Plan` after every GraphOp.        
     '''
 
     needs : ClassVar[type[Rules]] = AnyGraph
@@ -69,10 +70,11 @@ class GraphOp[N: Label, V: Place](Frozen):
 class PrimitiveOp[N: Label, V: Place](GraphOp[N, V]):
     '''An op that is one edit: an `Edit` with intent (which can use intent-based checks).
 
-    An op making places says how each came about, and nothing else: `_places` (made from a
-    place, or wired onto one) and `_fresh` (made from nothing). The base refuses relations
-    that do not resolve and fills the Edit's `set_places` and `fresh` from them, so its
-    `_edit` does no place bookkeeping.'''
+    Op creating places uses _places and _fresh to signal which places were created / moved in order to 
+    carry side-table entries.
+
+    Internally calls the unresoled.
+    '''
 
     @abstractmethod
     def _edit(self, graph: Graph[N, V]) -> Edit[N, V]:
