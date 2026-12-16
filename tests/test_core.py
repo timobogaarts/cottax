@@ -32,7 +32,8 @@ from cottax.core import (
     violations, comparables_in, first,
     answer_for_labels, answer_for_places, Valid,
 )
-from cottax.core.plan import Edit
+from cottax.core.plan import Edit, Wired, unresolved
+from cottax.core.plan.edit import _misfits as misfits, unaccounted
 from cottax.core.plan.primitive_ops import Nest, Unnest
 from cottax.core.refusal_kinds import DoesNotRead, ReadOnBothSides
 from cottax.core.maths.executable import Executable
@@ -264,7 +265,7 @@ def test_a_cut_refuses_the_producer_among_its_readers():
     """Renaming at the producer would move its *output*, leaving `var` a boundary input."""
     a, b = Word('a'), Word('b')
     g = G({a: toy(['x'], ['y']), b: toy(['y'], ['z'])})
-    hat = lambda w: Word(w.segments + ('hat',))
+    hat = purposes.Copy()
     assert [type(v) for v in refusals(Cut(Word('y'), (a,), hat), g)] == [DoesNotRead]
     with pytest.raises(ValueError, match='do not read'):
         Cut(Word('y'), (a,), hat).apply(g)
@@ -450,13 +451,13 @@ def test_every_case_a_rule_can_name_has_wording():
     seen(violations(Driven, condition(['r'], ['u']), (places(['r']),)))     # r read inside and outside
     seen(violations(Insert, OrderedMap({})))                                   # nothing inserted
     seen(violations(Delete, ()))                                            # nothing deleted
-    seen(violations(Cut, Word('x'), (), lambda w: w))                       # a copy nothing reads
+    seen(violations(Cut, Word('x'), (), purposes.Copy()))                   # a copy nothing reads
+    seen(violations(Cut, Word('x'), (Word('a'),), lambda w: w))             # a copy named by no purpose
     seen(violations(SetNote, OrderedMap()))                                            # names no node
 
     # `checks_graph`: what an op needs of the graph, asked before it computes anything --
     # and asked for, which is what `refusals` is, so nothing here is built by hand.
-    hat  = lambda w: Word(w.segments + ('hat',))
-    onto = lambda w: Word('y')
+    hat  = purposes.Copy()
     g = G({a: states(['y'], ['u']), b: toy([], ['x'])})
     seen(refusals(SetOwnsInside(a, ()), G({a: driven(['y'], ['u'])})))  # a driven node derives it: not a choice
     attached = dataclasses.replace(states(['y'], ['u']), driver=ported())
@@ -466,7 +467,8 @@ def test_every_case_a_rule_can_name_has_wording():
     seen(refusals(Undrive(a), g))                                            # no driver to take off
     seen(refusals(Rename(b, ((Word('nope'), Word('q')),)), g))          # a place it has not got
     seen(refusals(Cut(Word('free'), (b,), hat), g))                     # nothing produces it
-    seen(refusals(Cut(Word('x'), (a,), onto), g))                       # the minted name is taken
+    taken = G({a: toy(['x'], ['u']), b: toy([], ['x']), Word('c'): Toy((hat(Word('x')),), (Word('w'),))})
+    seen(refusals(Cut(Word('x'), (a,), hat), taken))                    # the minted name is taken
     seen(refusals(Cut(Word('x'), (b,), hat), g))                        # `b` produces it, reads nothing
     noted = G({a: dataclasses.replace(states(['y'], ['u']), attributes=OrderedMap({Note: 'n'})), b: states(['z'], ['v']),
                t: dataclasses.replace(toy(['p'], ['q']), attributes=OrderedMap({Shaped: 1}))})
@@ -502,6 +504,10 @@ def test_every_case_a_rule_can_name_has_wording():
     with pytest.raises(ValueError) as twice:                            # an edit naming one node twice
         Edit(remove=frozenset({a}), insert={a: toy([], ['x'])}).applied(G({a: toy([], ['x'])}))
     seen(twice.value.violations)
+    x, c = Word('x'), Word('c')
+    seen(misfits(Edit(set_places={c: {}}, fresh=frozenset({c})), G({})))              # set and fresh
+    seen(unaccounted(Edit(insert={a: toy([], ['x'])}), G({}), G({a: toy([], ['x'])})))  # x unaccounted
+    seen(unresolved(Graph({}, places={x: {Note: 1}, c: {Note: 2}}), {c: Wired(x)}))   # notes differ
     seen(violations(GraphWithValues, G({a: body(['k'], ['x'])}),
                     OrderedMap({Word('x'): 1.0, Word('z'): 2.0})))      # k missing, x owned, z none
 

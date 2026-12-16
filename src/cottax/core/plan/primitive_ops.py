@@ -12,6 +12,7 @@ from ..frozen import OrderedMap, Violation, converted, as_ordered_map
 from ..maths.graph import Graph, NotBound
 from ..maths.places import Label, Place
 from .op import PrimitiveOp
+from .places import Relation
 from .edit import Edit
 
 
@@ -32,6 +33,12 @@ class Insert[N: Label, V: Place](PrimitiveOp[N, V]):
     nodes : OrderedMap[N, NodeDefinition[V]] = converted(as_ordered_map)
     def _edit(self, graph: Graph[N, V]) -> Edit[N, V]:
         return Edit(insert=self.nodes)
+    def _places(self, graph: Graph[N, V]) -> dict[V, Relation[V]]:  return {}
+    def _fresh(self, graph: Graph[N, V]) -> frozenset[V]:
+        '''The places its nodes name that the graph neither names nor holds an entry for:
+        made from nothing.'''
+        known = {*graph.variables, *graph.places}
+        return frozenset(v for d in self.nodes.values() for v in (*d.reads, *d.owns) if v not in known)
     def __repr__(self) -> str:  
         return f'insert({", ".join(str(n) for n in self.nodes)})'
     
@@ -49,6 +56,8 @@ class Delete[N: Label](PrimitiveOp[N, Place]):
         '''A pair losing both ends goes with them.'''
         gone = frozenset(self.nodes)
         return Edit(unnest=nested_among(graph, gone), remove=gone)
+    def _places(self, graph: Graph[N, Place]) -> dict[Place, Relation[Place]]:  return {}
+    def _fresh(self, graph: Graph[N, Place]) -> frozenset[Place]:             return frozenset()
     def __repr__(self) -> str:
         return f'delete({", ".join(str(n) for n in self.nodes)})'
 # ---------------------------------------------------------------- the nesting
@@ -68,6 +77,8 @@ class Nest[N: Label](PrimitiveOp[N, Place]):
     checks_graph = (check_ends_bound,)
     def _edit(self, graph: Graph[N, Place]) -> Edit[N, Place]:
         return Edit(nest={self.inner: self.outer})
+    def _places(self, graph: Graph[N, Place]) -> dict[Place, Relation[Place]]:  return {}
+    def _fresh(self, graph: Graph[N, Place]) -> frozenset[Place]:             return frozenset()
     def __repr__(self) -> str:
         return f'nest({self.inner} in {self.outer})'
 
@@ -76,6 +87,8 @@ class Unnest[N: Label](PrimitiveOp[N, Place]):
     inner : N
     def _edit(self, graph: Graph[N, Place]) -> Edit[N, Place]:
         return Edit(unnest=frozenset({self.inner}))
+    def _places(self, graph: Graph[N, Place]) -> dict[Place, Relation[Place]]:  return {}
+    def _fresh(self, graph: Graph[N, Place]) -> frozenset[Place]:             return frozenset()
     def __repr__(self) -> str:
         return f'unnest({self.inner})'
 
@@ -85,6 +98,8 @@ class Replace[N: Label, V: Place](PrimitiveOp[N, V]):
     nodes : OrderedMap[N, NodeDefinition[V]] = converted(as_ordered_map)
     def _edit(self, graph: Graph[N, V]) -> Edit[N, V]:
         return Edit(redefine=self.nodes)
+    def _places(self, graph: Graph[N, V]) -> dict[V, Relation[V]]:  return {}
+    def _fresh(self, graph: Graph[N, V]) -> frozenset[V]:             return frozenset()
     def __repr__(self) -> str:
         return f'replace({", ".join(str(n) for n in self.nodes)})'
 

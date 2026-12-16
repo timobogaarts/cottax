@@ -2,7 +2,7 @@
 is no implicit model; offers its closing, `FixedPointClosing`, each group of cuts closed by a
 `FixedPointCut`.'''
 
-from ...core import Cut, FunctionalNode, Label, Place, PlaceToPlace, Violation, Dependencies
+from ...core import Cut, FunctionalNode, Label, Mint, Place, Violation, Dependencies
 from ...consumers.architectures.interface_types import ToCut
 from ...core.frozen import answers, choice
 from ...consumers.architectures.interface import Closing, ModelReading
@@ -47,7 +47,7 @@ class FixedPointClosing[N: Label, V: Place](Closing[N, V]):
     '''One group closed as one problem: a copy per variable, named by `copies`, and
     the closure bound where `at` says.'''
 
-    copies : PlaceToPlace[V]
+    copies : Mint
     at     : At[N, V]
 
     def __call__(self, cycle: tuple[N, ...], group: ToCut[N, V]) -> FixedPointCut[N, V]:

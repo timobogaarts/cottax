@@ -11,17 +11,33 @@ These are built by GraphOps (which may make a Edit depend on the graph given) an
 They should use the existing GraphOps, which check what they mean before building one.
 '''
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import replace
 
 from ..frozen import Frozen, OrderedMap, Violation, first, converted, as_ordered_map
-from ..maths.definition import NodeDefinition
+from ..maths.definition import Attribute, Attributes, NodeDefinition
 from ..maths.graph import Graph, NameTaken, NotBound
 from ..maths.places import Label, Place
 
+ACCOUNT_FOR_PLACES = False
+'''Whether `applied` refuses a new place its Edit says nothing of (`FactsUnaccounted`). Off
+until every op making places states them (handoff section 6, phase 1 steps 3 to 5).'''
+
+
+def as_entries[V: Place](entries: Mapping[V, Mapping[Attribute, object]]
+                                  | Iterable[tuple[V, Mapping[Attribute, object]]]
+                         ) -> OrderedMap[V, Attributes]:
+    '''Each place's whole entry as an `OrderedMap`, an empty one kept: in an Edit it removes.'''
+    entries = as_ordered_map(entries)
+    if all(isinstance(a, OrderedMap) for a in entries.values()):
+        return entries
+    return OrderedMap((p, as_ordered_map(a)) for p, a in entries.items())
+
+
 class Edit[N: Label, V: Place](Frozen):
     '''
-    Edit to a graph in the ordering: unnest->(remove, redefine, insert)->nest
+    Edit to a graph in the ordering: unnest->(remove, redefine, insert)->nest, with places'
+    entries set alongside.
 
     This ordering ensures a minimal set of Edits for an operation to remain a Valid graph (e.g. a removal Edit would be Unnest only, then remove/redefine/insert Edit instead of a single Edit).    
     '''
@@ -34,14 +50,32 @@ class Edit[N: Label, V: Place](Frozen):
 
     nest     : OrderedMap[N, N]                   = converted(as_ordered_map, default={})
 
+    # ------- what places carry
+    set_places : OrderedMap[V, Attributes]        = converted(as_entries, default={})
+    '''Attributes per place that are set. Not added.'''
+    fresh      : frozenset[V]                     = frozenset()
+    '''New places (used for checking intent wrt set_places)'''
+
     def applied[G: Graph[N, V]](self, graph: G) -> G:
         '''Applied to graph; refused where it does not fit it.'''
         first(_misfits(self, graph))
         definitions = OrderedMap({n: self.redefine.get(n, d) for n, d in graph.definitions.items()
                                   if n not in self.remove} | dict(self.insert))
         within = OrderedMap((i, o) for i, o in graph.within.items() if i not in self.unnest)
+        places = OrderedMap({p: a for p, a in graph.places.items() if p not in self.set_places}
+                            | dict(self.set_places))
+        result = replace(graph, definitions=definitions, within=within | self.nest, places=places)
+        if ACCOUNT_FOR_PLACES and (self.insert or self.redefine):
+            first(unaccounted(self, graph, result))
+        return result
 
-        return replace(graph, definitions=definitions, within=within | self.nest)
+
+def unaccounted(edit: Edit, graph: Graph, result: Graph) -> Iterator[Violation]:
+    '''The places `result` names that `graph` neither named nor held an entry for, and `edit`
+    neither sets nor states fresh.'''
+    known = {*graph.variables, *graph.places, *edit.set_places, *edit.fresh}
+    if new := tuple(v for v in result.variables if v not in known):
+        yield FactsUnaccounted(new)
 
 
 def _misfits(edit: Edit, graph: Graph) -> Iterator[Violation]:
@@ -68,6 +102,8 @@ def _misfits(edit: Edit, graph: Graph) -> Iterator[Violation]:
     for n in edit.nest:
         if n in graph.within and n not in edit.unnest:
             yield AlreadyNested(n, graph.within[n])
+    if both := tuple(p for p in edit.set_places if p in edit.fresh):
+        yield SetAndFresh(both)
 
 
 # ----------------------------------------------------------------- violation finals
@@ -89,3 +125,13 @@ class NamedTwice(Violation):
     error    = ValueError
     template = 'an edit names {names!r} in two of remove / redefine / insert: each says one thing of a name'
 
+class SetAndFresh(Violation):
+    places : tuple[Place, ...]
+    error    = ValueError
+    template = 'an edit both sets and states fresh {places!r}: a place it makes is one or the other'
+
+class FactsUnaccounted(Violation):
+    places : tuple[Place, ...]
+    error    = ValueError
+    template = ('an edit makes the places {places!r} and says nothing of what they carry: '
+                'its op states each as derived, wired or fresh')

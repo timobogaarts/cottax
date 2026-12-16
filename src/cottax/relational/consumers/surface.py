@@ -5,7 +5,7 @@ closed by a fixed point.
 
 from collections.abc import Mapping
 
-from ...core import Closure, Cut, Label, Place, PlaceToPlace
+from ...core import Closure, Cut, Label, Mint, Place
 from .. import Determine, FixedPointCut
 from ...consumers.surface.interface import Editing
 
@@ -20,7 +20,7 @@ class RelationalEditing(Editing):
 
     def fixed_point_cut(self, cuts: Place | Mapping[Place, tuple[Label, ...]],
                         readers: tuple[Label, ...] | None = None, *, at: Label | None = None,
-                        copy_of: PlaceToPlace | None = None) -> FixedPointCut:
+                        copy_of: Mint | None = None) -> FixedPointCut:
         '''
         Cuts closed by one problem holding each copy equal to what it copies (`^copy.y = y`):
         one variable and its readers, `fixed_point_cut('y_1', D2)`, or several closed

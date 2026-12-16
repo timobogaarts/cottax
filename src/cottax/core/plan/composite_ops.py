@@ -1,6 +1,7 @@
 '''
 The plan's generic ops, each decided off the graph as it is when applied: renaming, cutting and
-(node) attributes, composites over primitives (`primitive_ops.py`); and contraction, one `Edit`.
+contraction, each one `Edit` stating the places it makes; and (node) attributes, composites over
+primitives (`primitive_ops.py`).
 '''
 
 import dataclasses
@@ -10,9 +11,11 @@ from ..maths.definition import Attribute, NodeDefinition
 from ..frozen import AbstractClassVar, OrderedMap, Violation, name_of, converted, as_ordered_map
 from ..maths.dependencies import Dependencies
 from ..maths.graph import Box, Graph, NotBound
-from ..maths.places import Label, Place, PlaceToPlace
+from ..maths.mints import Copy, Mint
+from ..maths.places import Label, Place
 from ..maths.valid import Valid
 from .edit import Edit
+from .places import Derived, Relation, Wired
 from .op import Composite, GraphOp, PrimitiveOp
 from .primitive_ops import Replace
 
@@ -30,19 +33,34 @@ def check_renames_places_the_node_has(op: 'Rename', graph: Graph) -> Iterator[Vi
         yield NotRenamed(op.node, missing)
 
 
-class Rename[N: Label, V: Place](Composite[N, V]):
-    """One node's places renamed by a mapping."""
+class Rename[N: Label, V: Place](PrimitiveOp[N, V]):
+    """One node's places renamed by a mapping. A new place is a copy of the old one (what it
+    carries, each kind's `Copy` answer says); one that exists has the old one wired onto it
+    (it keeps its own, refusing a kind both carry differently)."""
     node : N
     onto : tuple[tuple[V, V], ...]
     """Old place -> the place to use instead. Pairs, since an op is a record and hashes."""
     checks_graph = (check_renames_places_the_node_has,)
 
-    def _ops(self, graph: Graph[N, V]) -> tuple[GraphOp[N, V], ...]:
-        return (Replace({self.node: graph[self.node].relabel(dict(self.onto))}),)
+    def _edit(self, graph: Graph[N, V]) -> Edit[N, V]:
+        return Edit(redefine={self.node: graph[self.node].relabel(dict(self.onto))})
+
+    def _places(self, graph: Graph[N, V]) -> dict[V, Relation[V]]:
+        known = {*graph.variables, *graph.places}
+        return {new: Wired(old) if new in known else Derived(old, Copy()) for old, new in self.onto}
+
+    def _fresh(self, graph: Graph[N, V]) -> frozenset[V]:
+        return frozenset()
     def __repr__(self) -> str:
         return (f'rename({self.node}: '
                 + ', '.join(f'{o}->{n}' for o, n in self.onto) + ')')
 # ---------------------------------------------------------------- Cutting
+def check_copy_minted(op: 'Cut') -> Iterator[Violation]:
+    '''The copy is named by a purpose: what it carries is that purpose's to say, and its
+    name decodes back to what it copies.'''
+    if not isinstance(op.copy_of, Mint):
+        yield CopyNotMinted(op.var, name_of(op.copy_of))
+
 def check_readers(op: 'Cut') -> Iterator[Violation]:
     '''A cut has readers; with none, nothing would read the copy.'''
     if not op.readers:
@@ -65,15 +83,15 @@ def check_readers_read_var(op: 'Cut', graph: Graph) -> Iterator[Violation]:
     if off := tuple(r for r in op.readers if r in graph and op.var not in graph[r].reads):
         yield DoesNotRead(op.var, off)
 
-class Cut[N: Label, V: Place](Composite[N, V]):
-    '''Make `readers` read a copy of `var`. The producer and every other reader are
-    untouched.'''
+class Cut[N: Label, V: Place](PrimitiveOp[N, V]):
+    '''Make `readers` read a copy of `var`, made for the purpose `copy_of`. The producer and
+    every other reader are untouched.'''
 
     var     : V
     readers : tuple[N, ...]
-    copy_of : PlaceToPlace[V]
+    copy_of : Mint
     needs        = Valid            # its checks read who produces `var`
-    checks       = (check_readers,)
+    checks       = (check_copy_minted, check_readers)
     checks_graph = (check_cuts_a_produced_place, check_readers_read_var)
 
     @property
@@ -81,8 +99,14 @@ class Cut[N: Label, V: Place](Composite[N, V]):
         '''The boundary variable `readers` end up reading.'''
         return self.copy_of(self.var)
     
-    def _ops(self, graph: Graph[N, V]) -> tuple[GraphOp[N, V], ...]:
-        return (Replace({r: graph[r].relabel({self.var: self.copy}) for r in self.readers}),)
+    def _edit(self, graph: Graph[N, V]) -> Edit[N, V]:
+        return Edit(redefine={r: graph[r].relabel({self.var: self.copy}) for r in self.readers})
+
+    def _places(self, graph: Graph[N, V]) -> dict[V, Relation[V]]:
+        return {self.copy: Derived(self.var, self.copy_of)}
+
+    def _fresh(self, graph: Graph[N, V]) -> frozenset[V]:
+        return frozenset()
 
     def __repr__(self) -> str:
         return f'cut({self.var}->{self.copy})'
@@ -169,6 +193,8 @@ class Contract[N: Label, V: Place](PrimitiveOp[N, V]):
                     remove=frozenset(m for m in graph.nodes if m in members and m not in boxes),
                     redefine=OrderedMap((n, b) for n, (_, b) in boxes.items() if n in graph),
                     insert=OrderedMap((n, b) for n, (_, b) in boxes.items() if n not in graph))
+    def _places(self, graph: Graph[N, V]) -> dict[V, Relation[V]]:  return {}
+    def _fresh(self, graph: Graph[N, V]) -> frozenset[V]:             return frozenset()
 
     def __repr__(self) -> str:
         return 'contract(' + '; '.join(f'{n} <- {", ".join(map(str, ms))}'
@@ -199,6 +225,13 @@ class NoReaders(Violation):
     copy : Place
     error    = ValueError
     template = 'cut({var}): no readers, so {copy!r} would be a name nothing reads'
+
+class CopyNotMinted(Violation):
+    var     : Place
+    copy_of : str
+    error    = TypeError
+    template = ('cut({var}): its copy is named by {copy_of}, not a `Mint`: a copy is made for a '
+                'purpose, which says what it carries and decodes back to {var!r}')
 
 class NotRenamed(Violation):
     node   : Label

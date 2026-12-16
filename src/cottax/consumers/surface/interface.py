@@ -15,7 +15,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from ...core import (
-    Cut, Delete, Label, Nest, Place, PlaceToPlace, Rename, Unnest,
+    Cut, Delete, Label, Mint, Nest, Place, Rename, Unnest,
 )
 from ...core.frozen import AbstractClassVar, AbstractVar, Answer, Choice, Frozen, OrderedMap
 from ...core.realisation import Implement
@@ -113,15 +113,15 @@ class Editing(Part):
     '''Core's own edits, written by name: the ops a study writes by hand, each named after the op it builds; a copy goes
     where `copies` says.'''
 
-    copies : AbstractVar[PlaceToPlace]
-    '''Where a cut's copy of a place goes: `^copy.var`.'''
+    copies : AbstractVar[Mint]
+    '''The purpose a cut's copy is made for, naming it: `^copy.var`.'''
 
     def copy(self, var: Place) -> Place:
         '''Where a cut of `var` puts its copy, as this surface's cuts and closings mint it.'''
         return self.copies(var)
 
     def cut(self, var: Place, readers: tuple[Label, ...], *,
-            copy_of: PlaceToPlace | None = None) -> Cut:
+            copy_of: Mint | None = None) -> Cut:
         '''`readers` (one, or several) read a copy of `var`; its producer stays.'''
         return Cut(var, readers, copy_of or self.copies)
 

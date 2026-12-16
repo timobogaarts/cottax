@@ -1,7 +1,8 @@
 '''
 How a feature's class gets into a consumer:
 1. An `Answer`: one per class per interface, registered with `@answers` and found along the
-   class's ancestry.
+   class's ancestry. An interface `about` a `Pair` is answered per two classes instead, found
+   along the first's ancestry, then the second's (`answer_for_pair`).
 2. A `Choice`: several fit, so a study names one; each final is marked `@choice(interface)`,
    which lists it among the interface's `choices`.
 '''
@@ -44,6 +45,13 @@ class Answer(Frozen):
     registered for its interface. Example: a JSON codec needs words to be unique to be invertible, so we have to check that they are.'''
 
 
+class Pair(Frozen):
+    '''What an interface answered per two classes is `about`: each registered for a pair,
+    `@answers((Location, Start))`, the first of `first`, the second of `second`.'''
+    first  : Any
+    second : Any
+
+
 class Choice(ABC):
     '''
     Several fit. Marked choice and registered as options.
@@ -80,18 +88,31 @@ def interface_of(cls: type[Answer]) -> type[Answer]:
 
 
 # ----------------- answer registering
-_ANSWERS : dict[tuple[type, type], Answer] = {}
-'''The answer registered per interface and class, in registration order.'''
-_FOUND   : dict[tuple[type, type], Answer | None] = {}
-'''The answer found per interface and class along its ancestry; emptied on registration.'''
+_ANSWERS : dict[tuple[type, type | tuple[type, type]], Answer] = {}
+'''The answer registered per interface and class (or pair of classes), in registration order.'''
+_FOUND   : dict[tuple[type, type | tuple[type, type]], Answer | None] = {}
+'''The answer found per interface and class (or pair) along the ancestry; emptied on registration.'''
 
 
-def answers[A: type[Answer]](*classes: type) -> Callable[[A], A]:
-    '''Register an `Answer` final for each of `classes`. A class is answered once per
-    interface: a second answer is refused, so nothing depends on import order, unless it
-    has the first's module and qualified name (a module reloaded), when it replaces it.'''
-    if not classes or not all(isinstance(c, type) for c in classes):
-        raise TypeError(f'`@answers` takes the classes answered for, got {classes!r}')
+def _is_class_or_pair(c: Any) -> bool:
+    return isinstance(c, type) or (isinstance(c, tuple) and len(c) == 2
+                                   and all(isinstance(k, type) for k in c))
+
+
+def _fits(c: type | tuple[type, type], about: Any) -> bool:
+    '''Whether `c` is what `about` says: a pair for a `Pair`, a class for anything else.'''
+    if isinstance(about, Pair):
+        return isinstance(c, tuple) and is_about(c[0], about.first) and is_about(c[1], about.second)
+    return isinstance(c, type) and is_about(c, about)
+
+
+def answers[A: type[Answer]](*classes: type | tuple[type, type]) -> Callable[[A], A]:
+    '''Register an `Answer` final for each of `classes`: a class, or a pair of classes for an
+    interface `about` a `Pair`. Each is answered once per interface: a second answer is
+    refused, so nothing depends on import order, unless it has the first's module and
+    qualified name (a module reloaded), when it replaces it.'''
+    if not classes or not all(_is_class_or_pair(c) for c in classes):
+        raise TypeError(f'`@answers` takes the classes (or pairs of classes) answered for, got {classes!r}')
 
     def register(cls: A) -> A:
         if not (isinstance(cls, type) and issubclass(cls, Answer)):
@@ -101,7 +122,7 @@ def answers[A: type[Answer]](*classes: type) -> Callable[[A], A]:
         if 'about' not in vars(interface) or isinstance(vars(interface)['about'], _Unbound):
             raise TypeError(f'{interface.__qualname__} does not say what it is answered per: '
                             f'bind `about` on it, a class, a type alias, a protocol or a tuple of those')
-        if strays := tuple(dotted(c) for c in classes if not is_about(c, interface.about)):
+        if strays := tuple(_dotted(c) for c in classes if not _fits(c, interface.about)):
             raise TypeError(f'{interface.__qualname__} is answered per {_spelled(interface.about)}, '
                             f'and {strays!r} is not: an answer is registered for what its '
                             f'interface is about')
@@ -112,7 +133,7 @@ def answers[A: type[Answer]](*classes: type) -> Callable[[A], A]:
         for c in classes:
             earlier = _ANSWERS.get((interface, c))
             if earlier is not None and dotted(type(earlier)) != dotted(cls):
-                raise TypeError(f'{dotted(c)} has the {interface.__qualname__} answer '
+                raise TypeError(f'{_dotted(c)} has the {interface.__qualname__} answer '
                                 f'{dotted(type(earlier))} already, so {dotted(cls)} is refused: '
                                 f'which one answers would be chosen by import order')
         registered = tuple(dict.fromkeys(a for (i, _), a in _ANSWERS.items()
@@ -141,6 +162,8 @@ def is_about(cls: type, about: Any) -> bool:
 def _spelled(about: Any) -> str:
     if isinstance(about, tuple):
         return ' or '.join(map(_spelled, about))
+    if isinstance(about, Pair):
+        return f'a pair of {_spelled(about.first)} and {_spelled(about.second)}'
     return getattr(about, '__qualname__', None) or getattr(about, '__name__', repr(about))
 
 # ----------------- choice registering
@@ -191,6 +214,24 @@ def answer_for_class[A: Answer](interface: type[A], cls: type, default: Any = _R
     return default
 
 
+def answer_for_pair[A: Answer](interface: type[A], first: type, second: type, default: Any = _REFUSE) -> A:
+    '''The `interface` answer registered for a pair, looked up along `first`'s ancestry, then
+    `second`'s, most specific first. With none: `default`, or else refused.'''
+    key = (interface, (first, second))
+    if key not in _FOUND:
+        _FOUND[key] = next((_ANSWERS[interface, (a, b)] for a in first.__mro__ for b in second.__mro__
+                            if (interface, (a, b)) in _ANSWERS), None)
+    if (found := _FOUND[key]) is not None:
+        return found
+    if default is _REFUSE:
+        raise Unanswered(interface.__qualname__, _dotted((first, second))).raised
+    return default
+
+
+def _dotted(c: type | tuple[type, type]) -> str:
+    return f'({dotted(c[0])}, {dotted(c[1])})' if isinstance(c, tuple) else dotted(c)
+
+
 def answer[A: Answer](interface: type[A], obj: object, default: Any = _REFUSE) -> A:
     '''The `interface` answer registered for the class of `obj` (`answer_for_class`).'''
     return answer_for_class(interface, type(obj), default)
@@ -212,5 +253,5 @@ class Unanswered(Violation):
                 '(`@answers`)')
 
 
-__all__ = ['Answer', 'Choice', 'answers', 'answer', 'answer_for_class', 'answered', 'choice', 'choices',
+__all__ = ['Answer', 'Choice', 'Pair', 'answers', 'answer', 'answer_for_class', 'answer_for_pair', 'answered', 'choice', 'choices',
            'is_about', 'Unanswered']

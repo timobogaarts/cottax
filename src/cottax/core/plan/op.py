@@ -5,7 +5,8 @@ In many cases, the Edit is not independent of the Graph and might not even be po
 (e.g. composites that conditionally apply Edits). 
 '''
 from abc import abstractmethod
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from dataclasses import replace
 from typing import ClassVar, Self
 
 from ..frozen import Frozen, PerLevel, Violation, first
@@ -13,6 +14,7 @@ from ..maths.graph import Graph
 from ..maths.places import Label, Place
 from ..maths.rules import AnyGraph, Rules
 from .edit import Edit
+from .places import Relation, resolved, unresolved
 
 class GraphOp[N: Label, V: Place](Frozen):
     '''Graph Operation taking Graphs and creating Edits conditionally.
@@ -65,15 +67,33 @@ class GraphOp[N: Label, V: Place](Frozen):
 
 
 class PrimitiveOp[N: Label, V: Place](GraphOp[N, V]):
-    '''An op that is one edit: an `Edit` with intent (which can use intent-based checks)'''
+    '''An op that is one edit: an `Edit` with intent (which can use intent-based checks).
+
+    An op making places says how each came about, and nothing else: `_places` (made from a
+    place, or wired onto one) and `_fresh` (made from nothing). The base refuses relations
+    that do not resolve and fills the Edit's `set_places` and `fresh` from them, so its
+    `_edit` does no place bookkeeping.'''
 
     @abstractmethod
     def _edit(self, graph: Graph[N, V]) -> Edit[N, V]:
         '''Edit it makes (assuming its needs/checks_graph hold)'''
         ...
 
+    @abstractmethod
+    def _places(self, graph: Graph[N, V]) -> Mapping[V, Relation[V]]:
+        '''Per place it makes or wires onto, how it came about (assuming its checks hold).
+        Every primitive states it, empty for one making no place, so none is forgotten.'''
+
+    @abstractmethod
+    def _fresh(self, graph: Graph[N, V]) -> frozenset[V]:
+        '''The places it makes from nothing (assuming its checks hold).'''
+
     def _changed[G: Graph[N, V]](self, graph: G) -> tuple[G, tuple[Edit[N, V], ...]]:
+        places, fresh = self._places(graph), self._fresh(graph)
+        first(unresolved(graph, places))
         edit = self._edit(graph)
+        if places or fresh:
+            edit = replace(edit, set_places=resolved(graph, places), fresh=fresh)
         return edit.applied(graph), (edit,)
 
 class Composite[N: Label, V: Place](GraphOp[N, V]):

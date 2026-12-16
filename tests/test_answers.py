@@ -405,8 +405,10 @@ PLACE_INTERFACES = {'PlaceDrawing', 'PlaceCodec', 'LabelCodec', 'DataStructure',
                     'Minting'}
 WRITTEN_INTERFACES = {'Written'}
 PURPOSE_INTERFACES = {'MintDrawing'}
+ATTRIBUTE_INTERFACES = {'Derivation', 'Wiring'}
 '''Every interface a consumer registers answers under, by what it says it is about (`about`):
-a node, a place or a node name, anything a study writes, or a purpose.'''
+a node, a place or a node name, anything a study writes, a purpose, or a kind of attribute
+(per kind, or per kind and purpose: plan's, `core/plan/places.py`).'''
 
 SHIPPED = {
     'NodeDrawing':      {'RelationalCondition': 'RelationalDrawing', 'OdeCondition': 'OdeDrawing'},
@@ -445,7 +447,11 @@ table = {i.__qualname__: {c.__qualname__: type(a).__qualname__ for c, a in t.ite
                                                             'cottax.pytree'))}
          for i, t in answered().items()}
 from cottax.core import Condition, Label, Mint, NodeDefinition, Place
-def category(about):
+from cottax.core.frozen import Pair
+def category(cls):
+    about = cls.about
+    if isinstance(about, Pair) or cls.__module__ == 'cottax.core.plan.places':
+        return 'attribute'
     kinds = about if isinstance(about, tuple) else (about,)
     if all(isinstance(k, type) and issubclass(k, (NodeDefinition, Condition)) for k in kinds):
         return 'node'
@@ -455,7 +461,7 @@ def category(about):
         return 'purpose'
     return 'written' if kinds == (object,) else repr(about)
 interfaces = sorted(c.__qualname__ for c in Answer.__subclasses__())
-categories = {c.__qualname__: category(c.about) for c in Answer.__subclasses__()}
+categories = {c.__qualname__: category(c) for c in Answer.__subclasses__()}
 def found(i, cls):
     return any(k in t for k in cls.__mro__ for j, t in answered().items() if j.__qualname__ == i)
 cells = {i: {c.__qualname__: found(i, c)
@@ -474,12 +480,12 @@ def test_the_table_of_what_the_shipped_features_answer():
     got = json.loads(out.stdout)
     assert got['table'] == SHIPPED
     assert set(got['interfaces']) == (NODE_INTERFACES | PLACE_INTERFACES | WRITTEN_INTERFACES
-                                      | PURPOSE_INTERFACES)
+                                      | PURPOSE_INTERFACES | ATTRIBUTE_INTERFACES)
     by = lambda c: {i for i, k in got['categories'].items() if k == c}
-    assert (by('node'), by('place'), by('written'), by('purpose')) == (
-        NODE_INTERFACES, PLACE_INTERFACES, WRITTEN_INTERFACES, PURPOSE_INTERFACES)
+    assert (by('node'), by('place'), by('written'), by('purpose'), by('attribute')) == (
+        NODE_INTERFACES, PLACE_INTERFACES, WRITTEN_INTERFACES, PURPOSE_INTERFACES, ATTRIBUTE_INTERFACES)
     empty = {(i, c) for i, row in got['cells'].items() for c, ok in row.items() if not ok
-             and i not in WRITTEN_INTERFACES | PURPOSE_INTERFACES
+             and i not in WRITTEN_INTERFACES | PURPOSE_INTERFACES | ATTRIBUTE_INTERFACES
              and (c in ('RelationalCondition', 'OdeCondition')) == (i in NODE_INTERFACES)}
     assert empty == set(UNANSWERED)
 
@@ -505,10 +511,12 @@ def test_an_answer_lives_with_the_class_it_answers():
             continue                                        # a test's own interface
         asking = _owner(interface.__module__)
         for cls, found in table.items():
-            if not cls.__module__.startswith('cottax.'):
+            classes = cls if isinstance(cls, tuple) else (cls,)    # a pair: either one's owner
+            if not all(c.__module__.startswith('cottax.') or c is object for c in classes):
                 continue                                    # a test's own toy
-            owner = _owner(cls.__module__)
-            expected = asking if owner == 'cottax.core' else owner
-            if _owner(type(found).__module__) != expected:
-                stray[f'{interface.__qualname__}[{cls.__qualname__}]'] = type(found).__module__
+            expected = {asking if o == 'cottax.core' else o
+                        for o in (_owner(c.__module__) for c in classes if c is not object)}
+            if _owner(type(found).__module__) not in expected:
+                name = ', '.join(c.__qualname__ for c in classes)
+                stray[f'{interface.__qualname__}[{name}]'] = type(found).__module__
     assert len(answered()) >= 9 and stray == {}

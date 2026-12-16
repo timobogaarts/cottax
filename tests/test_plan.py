@@ -6,6 +6,7 @@ key entries, as in `test_algebra.py` and `test_xdsm.py`.
 '''
 
 import pytest
+import purposes
 from jax.tree_util import GetAttrKey
 
 from cottax.core.frozen import OrderedMap
@@ -145,7 +146,7 @@ def test_a_definition_that_cannot_rename_itself_cannot_exist():
 def test_an_op_gives_its_change_as_edits_and_the_graph_they_leave(looped):
     add, drop = Insert({N('d0'): source(R)}), Delete((N('obj'),))
     graph, edits = add.apply(looped), add.edits(looped)
-    assert edits == (Edit(insert=add.nodes),) and graph == add.apply(looped)
+    assert edits == (Edit(insert=add.nodes, fresh=frozenset({R})),) and graph == add.apply(looped)   # R is new
 
     class Both(Composite):
         def _ops(self, graph): return (add, drop)
@@ -165,7 +166,7 @@ def test_an_edit_refuses_a_graph_it_does_not_fit(looped):
 
 def test_a_name_an_op_looks_up_is_refused_by_the_lookup_noted_with_the_op(looped):
     class Both(Composite):
-        def _ops(self, graph): return (Delete((N('obj'),)), Cut(Y1, (N('nope'),), lambda v: V('y1h')))
+        def _ops(self, graph): return (Delete((N('obj'),)), Cut(Y1, (N('nope'),), purposes.Copy()))
     with pytest.raises(KeyError, match='not a node of this graph') as caught:
         Both().apply(looped)
     assert [type(v) for v in caught.value.violations] == [NotBound]
@@ -177,7 +178,7 @@ def test_an_op_needs_of_its_input_what_its_checks_assume(looped):
     twice = Graph(looped.definitions | {N('d3'): source(Y1)}, {})   # Y1 owned twice
     assert Delete((N('d3'),)).apply(twice) == looped             # needs nothing: it repairs
     with pytest.raises(ValueError, match='owned by both'):
-        Cut(Y1, (N('d2'),), lambda v: v).apply(twice)            # needs `Valid`: refused first
+        Cut(Y1, (N('d2'),), purposes.Copy()).apply(twice)         # needs `Valid`: refused first
 
 
 def test_a_graph_need_not_be_valid_between_ops_and_a_plan_keeps_what_it_asks(looped):

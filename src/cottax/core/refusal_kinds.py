@@ -17,7 +17,7 @@ from .maths.kinds import OwnsNothing, ReadOnBothSides, StatesNothing
 from .maths.valid import EndOwnsNothingInside, NestingLoop, SelfNested, Unbound
 from .plan.primitive_ops import Stranded
 from .plan.composite_ops import (
-    AlreadyCut, AttributeAlreadySet, AttributeNotSet,
+    AlreadyCut, AttributeAlreadySet, AttributeNotSet, CopyNotMinted,
     DoesNotRead, NoAttributeNamed, NoReaders, NotProduced, NotRenamed,
 )
 from .conditional.ops import OwnsInsideDriven, OwnsInsideNotAChoice
@@ -29,7 +29,8 @@ from .conditional.node import IndexRepeats, NotAccepted, RoleMisplaced, RoleNotH
 from .conditional.ops import DrivenTwice, NotAConditionalNode, NotDriven
 from .conditional.proof import Undriven
 from .maths.graph import BlockTooSmall, NameTaken, NodeInTwoBlocks, NotBound
-from .plan.edit import AlreadyNested, NamedTwice, NotNested
+from .plan.edit import AlreadyNested, FactsUnaccounted, NamedTwice, NotNested, SetAndFresh
+from .plan.places import WiredDiffer
 
 __all__ = [
     'OwnInsideRead', 'OwnsNested', 'OwnsTwice', 'ReadInsideOwn', 'ReadsOwn',
@@ -40,11 +41,12 @@ __all__ = [
     'OwnsNothing', 'ReadOnBothSides', 'StatesNothing',
     'BlockTooSmall', 'NestingLoop', 'NodeInTwoBlocks', 'EndOwnsNothingInside',
     'SelfNested', 'Unbound', 'Unreachable',
-    'AlreadyCut', 'Stranded', 'DoesNotRead', 'NoReaders', 'NotProduced', 'NotRenamed',
+    'AlreadyCut', 'CopyNotMinted', 'Stranded', 'DoesNotRead', 'NoReaders', 'NotProduced', 'NotRenamed',
     'OwnsInsideDriven', 'OwnsInsideNotAChoice',
     'DataNeeds', 'IndexRepeats', 'NeedsNotData', 'NotAccepted', 'NotNamed',
     'NeedNotListed', 'RoleListedTwice', 'RoleMisplaced', 'RoleMissing', 'RoleNotHeld', 'RoleUnfinished', 'RequiresAReport',
     'DrivenTwice', 'NotAConditionalNode', 'NotDriven', 'Undriven',
     'AttributeAlreadySet', 'AttributeNotSet', 'NoAttributeNamed',
     'AlreadyNested', 'NameTaken', 'NamedTwice', 'NotBound', 'NotNested',
+    'FactsUnaccounted', 'SetAndFresh', 'WiredDiffer',
 ]

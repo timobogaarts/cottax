@@ -13,6 +13,7 @@ from ...core import (
 from ...core.frozen import OrderedMap, answer_for_class
 from ...core.maths.graph import NameTaken
 from ...core.plan.primitive_ops import nested_among, stranded
+from ...core.plan.places import Relation
 from .interface import ModelReading
 from .refusals import (
     CarriesAttributes, FoldsDriven, NodeTwice, NotAddable, NotOfKind, NothingToCombine,
@@ -106,6 +107,9 @@ class Combine[N: Label, V: Place](PrimitiveOp[N, V]):
         fold    = OrderedMap({self.at: self.definition(graph)})
         return Edit(unnest=nested_among(graph, removed), remove=removed,
                     **{'redefine' if self.at in graph else 'insert': fold})
+
+    def _places(self, graph: Graph[N, V]) -> dict[V, Relation[V]]:  return {}
+    def _fresh(self, graph: Graph[N, V]) -> frozenset[V]:             return frozenset()
 
     def __repr__(self) -> str:
         return f'combine({self.at} <- {", ".join(str(n) for n in self.nodes)})'

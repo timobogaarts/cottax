@@ -499,6 +499,9 @@ EXTRAS = ('diffrax',)
 
 
 def _dotted(obj) -> str:
+    '''A class's, or a pair's (answered per two classes), module and qualified name.'''
+    if isinstance(obj, tuple):
+        return '(' + ', '.join(map(_dotted, obj)) + ')'
     return f'{obj.__module__}.{obj.__qualname__}'
 
 

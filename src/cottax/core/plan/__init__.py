@@ -7,6 +7,7 @@ Edits over a Graph.
 '''
 
 from .edit import Edit
+from .places import Derivation, Derived, Wired, Wiring, resolved, unresolved
 from .op import Composite, GraphOp, PrimitiveOp, in_turn
 from .plan import Plan
 from .primitive_ops import Delete, Insert, Nest, Replace, Unnest
