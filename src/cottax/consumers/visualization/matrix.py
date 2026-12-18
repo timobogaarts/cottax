@@ -19,7 +19,7 @@ from .page import TIP_VARS, Pictures, changed
 from .interface import Formatter
 from .interface_types import Kind
 from .kinds import (answered, block_type, by_name, category_of, key_entry, problem_type_of,
-                    ring_stroke)
+                    part_records, part_stroke, ring_stroke)
 from .naming import PlainFormat, marked, markup_html, shown
 from .svg import (BASE_FONT_SIZE, SvgDoc, attr, cut_hexagon, cut_rect, hexagon, label, tw,
                   xesc)
@@ -144,14 +144,15 @@ def matrix_struct(graph, *, order: str | Sequence[Label] = 'structure',
 
     depth = {n: 0 for n in names}
     boxes = []
-    for b in blocks:
-        if not b.solved:
+    for b, part in zip(blocks, part_records(blocks), strict=True):
+        if not b.solved and not part:
             continue
-        for m in b.nodes:
+        for m in b.nodes if not part else ():
             depth[m] = max(depth[m], b.depth + 1)
         rows = sorted(index[m] for m in b.nodes)
         if rows[-1] - rows[0] + 1 == len(rows):             # boxed where contiguous
-            boxes.append({'lo': rows[0], 'hi': rows[-1], 'depth': b.depth, 'type': block_type(b)})
+            boxes.append({'lo': rows[0], 'hi': rows[-1], 'depth': b.depth, 'type': block_type(b),
+                          **part})
 
     def ports(vars_) -> tuple[list[str], int]:
         seen = list(dict.fromkeys(vars_))
@@ -205,7 +206,7 @@ def matrix_struct(graph, *, order: str | Sequence[Label] = 'structure',
             'legend': legend, 'kinds': kinds, 'nodes': names,
             'summary': {'nodes': len(rows), 'marks': len(cells),
                         'backward': sum(1 for c in cells if c['r'] > c['c']),
-                        'solves': len(boxes)}}
+                        'solves': sum(1 for b in boxes if b.get('ring') != 'part')}}
 
 
 def grouped_struct(struct: dict) -> dict:
@@ -386,7 +387,8 @@ def _svg(struct: dict, sty: Style, *, names: bool, colour: bool, cell: float,
     # the solves' edges, over the marks: the driver's hue, cut open where none answers
     for b in struct['boxes']:
         x, y, w = box(b)
-        stroke = ring_stroke(b['type'], struct['kinds'], sty)
+        stroke = (part_stroke(b['nth'], sty) if b.get('ring') == 'part' else
+                  ring_stroke(b['type'], struct['kinds'], sty))
         sw = f'{bsw:.2f}'
         if answered(b['type']) or not sty.cuts:
             parts.append(f'<rect class="solve" x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" '

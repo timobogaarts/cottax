@@ -12,8 +12,8 @@ import pytest
 
 import cottax.assemblies.jax as cx
 from cottax.core import (
-    ConditionalNode, Cut, Delete, Executable, FunctionalNode, Graph, Nest, Nesting, Plan, Rename,
-    Valid,
+    ConditionalNode, Cut, Delete, Executable, FunctionalNode, Graph, Nest, Nesting, Plan, Prune,
+    Rename, Valid,
 )
 from cottax.core.conditional import Start
 from cottax.core.frozen import answers, violations
@@ -195,6 +195,14 @@ def test_a_solve_is_nested_for_an_output_collected_unnamed():
     Executable.prove(after)
 
 
+def test_an_output_not_wanted_is_pruned_first():
+    '''So it need not be collected, though the sweep moves it.'''
+    g  = Graph({**line().definitions, W('cost'): call(lambda x: x, ['x'], ['c'])})
+    op = AddDoE(DOE, (X,), (Y,))
+    assert [type(v).__name__ for v in Executable.check(op.apply(g))] == ['InsideReadOutside']
+    Executable.prove((Plan(g) + Prune((Y,)) + op).graph)
+
+
 # ================================================================ a run
 
 @BOTH
@@ -257,3 +265,10 @@ def test_a_result_inside_is_refused_saying_where():
         with pytest.raises(InsideOnly.error, match='only inside'):
             out[inside]
     assert at('x') not in out and out.get('x') is None
+
+
+# ================================================================ a drawing
+
+def test_it_is_drawn_as_its_own_kind():
+    svg = cx.render_xdsm_svg(AddDoE(DOE, (X,), (Y,)).apply(line()), blocks=True)
+    assert 'DoE (run per sample)' in svg and 'requirement' not in svg

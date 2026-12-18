@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from .kinds import STATED_TITLE, answered, ring_stroke
+from .kinds import STATED_TITLE, answered, part_stroke, ring_stroke
 from .naming import Shown, marked, markup_html
 from .style import Style
 from .svg import (Measure, _baseline, _ink, _plain, _span, _text, attr, cut_hexagon,
@@ -127,7 +127,7 @@ def paint_rings(struct: dict, lay: Layout, sty: Style, cut: float) -> list[str]:
         if not ds or (kind == 'run' and sty.run_ring is None):    # a style drawing none
             continue
         lo, hi = min(ds), max(ds)
-        if kind == 'solve':                     # in its lanes (`Layout.ring_at`)
+        if kind != 'run':                       # in its lanes (`Layout.ring_at`)
             lane = lay.ring_at
             gx = lane['x', head_col[lo], 'L', depth]
             gy = lane['y', n_in + lo, 'L', depth]
@@ -141,9 +141,11 @@ def paint_rings(struct: dict, lay: Layout, sty: Style, cut: float) -> list[str]:
             gy = rowY[n_in + lo] + pady
             gw = colX[head_col[hi] + span[hi]] - padx - gx
             gh = rowY[n_in + hi + 1] - pady - gy
-        # a solve's contour in the hue of the problem answering it, grey where none does
+        # a solve's contour in the hue of the problem answering it, grey where none does; a
+        # part's in its own
         ring_cls = ring_class(kind, depth)
-        contour  = '' if kind != 'solve' else ring_stroke(btype, struct['kinds'], sty)
+        contour  = ('' if kind == 'run' else part_stroke(b['nth'], sty) if kind == 'part' else
+                    ring_stroke(btype, struct['kinds'], sty))
         drawn_as = f' stroke="{contour}"' if contour else ''
         rx   = min(sty.ring_radius_em * size, gw / 2, gh / 2)
         rect = (f'<rect class="{ring_cls}" x="{gx:.1f}" y="{gy:.1f}" '

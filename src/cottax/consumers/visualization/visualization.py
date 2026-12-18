@@ -15,7 +15,8 @@ from .sequencing import Block, graph_drawn, walk
 from .style import TERRACOTTA, Style, style_of
 from .interface import Formatter
 from .interface_types import Kind
-from .kinds import answered, block_type, by_name, category_of, problem_type_of, ring_stroke
+from .kinds import (answered, block_type, by_name, category_of, part_records, part_stroke,
+                    problem_type_of, ring_stroke)
 from .naming import MARKUP, PlainFormat, marked, shown
 from .svg import xesc
 
@@ -430,7 +431,7 @@ def _clusters(graph: Graph, g: nx.DiGraph, vertex, placed: set,
               kinds: dict[str, Kind], sty: Style) -> list[str]:
     '''
     Every solve of `graph` as a `cluster`, nested as the solves nest: filled in its band,
-    edged in its ring colour (`ring_stroke`), dashed where no single problem solves it. Its
+    edged in its ring colour (`ring_stroke`), a part of one named and in its own, dashed where no single problem solves it. Its
     members are declared in it and added to `placed`.
     '''
     out : list[str] = []
@@ -447,19 +448,20 @@ def _clusters(graph: Graph, g: nx.DiGraph, vertex, placed: set,
                     placed.add(name)
             out.append(f'{pad}}}')
 
-    count = 0
-    for b in walk(graph):
+    count, blocks = 0, walk(graph)
+    for b, part in zip(blocks, part_records(blocks), strict=True):
         close(b.depth)
-        if not b.solved:                               # a `Run`: nothing solved together
+        if not b.solved and not part:                  # a `Run`: nothing solved together
             continue
         btype = block_type(b)
         fill = sty.band(b.depth) or sty.surface
-        edge = ring_stroke(btype, kinds, sty)
+        edge = part_stroke(part['nth'], sty) if part else ring_stroke(btype, kinds, sty)
+        name = _dot_label(part['part']) if part else '""'
         count += 1
         pad = '  ' * (b.depth + 1)
         out.append(f'{pad}subgraph cluster_{count} {{')
         out.append(f'{pad}  style="filled,rounded{"" if answered(btype) else ",dashed"}"; '
-                   f'fillcolor="{fill}"; color="{edge}"; penwidth=1.6; label="";')
+                   f'fillcolor="{fill}"; color="{edge}"; penwidth=1.6; label={name};')
         inner = set(b.held.nodes) if b.held is not None else set()
         for name in b.nodes:
             if name in g and name not in inner and name not in placed:

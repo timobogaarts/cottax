@@ -413,7 +413,7 @@ def test_the_toy_is_placed_by_an_architecture_closing_its_own_way():
 
 # ================================================================ the shipped features' table
 
-NODE_INTERFACES  = {'NodeDrawing', 'Spelling', 'ModelReading'}
+NODE_INTERFACES  = {'NodeDrawing', 'InsideDrawing', 'Spelling', 'ModelReading'}
 PLACE_INTERFACES = {'PlaceDrawing', 'PlaceCodec', 'LabelCodec', 'DataStructure', 'DerivedNames',
                     'Minting', 'PlaceOfNode'}
 WRITTEN_INTERFACES = {'Written'}
@@ -441,6 +441,8 @@ SHIPPED = {
 the answer.'''
 
 UNANSWERED = {
+    ('InsideDrawing', 'RelationalCondition'): 'a solve\'s inside is ringed whole',
+    ('InsideDrawing', 'OdeCondition'):        'as a solve\'s',
     ('DataStructure', 'NodePath'): 'a node name indexes nothing in a caller\'s data',
     ('PlaceCodec', 'NodePath'):    'a node name is written by a `LabelCodec`',
     ('LabelCodec', 'VarPath'):     'a place is written by a `PlaceCodec`',

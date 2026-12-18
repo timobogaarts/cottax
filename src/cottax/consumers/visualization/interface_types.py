@@ -6,7 +6,7 @@ the `Notation`s a `Formatter` writes a minted name in.
 from __future__ import annotations
 
 from ...core.frozen import Frozen
-from ...core import Place
+from ...core import Label, Place
 
 
 class Kind(Frozen):
@@ -53,6 +53,14 @@ class Drawn(Frozen):
     slots : tuple[Slot, ...]
 
 
+class Section(Frozen):
+    '''A part of what a condition node holds inside, ringed apart from the rest: `label` is
+    what a key says of it, after the node's name.'''
+
+    label : str
+    nodes : tuple[Label, ...]
+
+
 class Notation(Frozen):
     '''How a name minted in a namespace is written over the place it stands for.'''
 
@@ -78,4 +86,4 @@ class Accent(Notation):
     spelled : str
 
 
-__all__ = ['Kind', 'Text', 'Slot', 'Drawn', 'Notation', 'Around', 'Accent']
+__all__ = ['Kind', 'Text', 'Slot', 'Drawn', 'Section', 'Notation', 'Around', 'Accent']

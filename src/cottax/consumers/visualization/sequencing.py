@@ -10,6 +10,7 @@ from functools import cached_property
 
 from ...core.frozen import AbstractVar, Frozen, OrderedMap
 from ...core import AbstractConditionalNode, Plan, Label, Graph, body, Dependencies, Nesting
+from .lookup import sections
 
 
 def graph_drawn(handed: Graph | Plan) -> Graph:
@@ -65,6 +66,23 @@ class Solve(Entry):
     def held(self) -> Graph:
         return self.interior
 
+    @cached_property
+    def parts(self) -> tuple['Part', ...]:
+        '''What its problem's drawing says its interior falls into (`InsideDrawing`).'''
+        return tuple(Part(self.interior.subgraph(s.nodes), self.problem, s.label)
+                     for s in sections(self.subgraph[self.problem], self.interior))
+
+
+class Part(Entry):
+    '''A part of `problem`'s interior its drawing rings apart, no component: an arm of a
+    switch.'''
+    problem : Label
+    label   : str
+
+    @property
+    def held(self) -> Graph:
+        return self.subgraph
+
 
 class Unresolved(Entry):
     '''
@@ -114,6 +132,11 @@ def entries(g: Graph) -> tuple[Entry, ...]:
     return tuple(out)
 
 
+def _parts(entry: Entry) -> tuple[Part, ...]:
+    '''The parts a solve's interior falls into; none for any other entry.'''
+    return entry.parts if isinstance(entry, Solve) else ()
+
+
 class Block(Frozen):
     '''
     One entry as a drawing rings it, the number of rings around it (`depth`; a grey ring
@@ -132,10 +155,16 @@ class Block(Frozen):
 
     @property
     def held(self) -> Graph | None:
-        '''What is ringed inside it: the entry's `held` where that holds a problem, else
-        `None`, so a solve whose interior holds no problem rings nothing inside.'''
+        '''What is ringed inside it: the entry's `held` where that holds a problem or falls
+        into parts, else `None`, so a solve whose interior does neither rings nothing inside.'''
         held = self.entry.held
-        return held if held is not None and held.definitions_of(AbstractConditionalNode) else None
+        return held if held is not None and (
+            held.definitions_of(AbstractConditionalNode) or _parts(self.entry)) else None
+
+    @property
+    def part(self) -> Part | None:
+        '''The part it rings, `None` for a block that is a component.'''
+        return self.entry if isinstance(self.entry, Part) else None
 
     @property
     def problem(self) -> Label | None:
@@ -159,7 +188,11 @@ def walk(graph: Graph) -> tuple[Block, ...]:
             ringed = isinstance(entry, Solve) and not Dependencies.of(entry.subgraph).is_acyclic
             block  = Block(entry, depth, ringed and entry.problem in open_)
             yield block
-            if block.held is not None:
+            for part in _parts(entry):
+                yield (ring := Block(part, depth + 1, False))
+                if ring.held is not None:
+                    yield from blocks(ring.held, depth + 2, ())
+            if block.held is not None and not _parts(entry):
                 yield from blocks(block.held, depth + 1,
                                   entry.problems if isinstance(entry, Unresolved) else ())
     return tuple(blocks(graph, 0, ()))
@@ -184,7 +217,7 @@ def sequence(graph: Graph) -> tuple[Label, ...]:
     The graph's nodes in an order for one diagonal, entry by entry in dependency order. An
     entry holding something (`Entry.held`): the nodes drawn on its ring first (a `Solve`'s
     problem, an `Unresolved`'s removed problems), in binding order, then what it holds,
-    sequenced the same way. Any other: its problems in binding order, then its body as bound
+    sequenced the same way, part by part where it falls into parts. Any other: its problems in binding order, then its body as bound
     unless that draws feedback, else in `components_order` (defined on a cycle too). So each
     ring is one contiguous stretch, and the only edges left above the diagonal run through a
     problem, or are a cycle no problem closes.
@@ -193,7 +226,8 @@ def sequence(graph: Graph) -> tuple[Label, ...]:
     for entry in entries(graph):
         if entry.held is not None:
             out.extend(n for n in entry.nodes if n not in entry.held)
-            out.extend(sequence(entry.held))
+            for held in (p.held for p in _parts(entry)) if _parts(entry) else (entry.held,):
+                out.extend(sequence(held))
         else:
             sub          = entry.subgraph
             body_graph   = body(sub)

@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
+from itertools import count
 
 from ...core import AbstractConditionalNode, NodeDefinition
 from .interface_types import Drawn, Kind
-from .lookup import drawn
+from .lookup import drawn, spell_plain
 from .refusals import NamedAlike
 from .sequencing import Block, Cycle, Solve, Unresolved
 from .style import Style
@@ -76,6 +77,20 @@ def ring_stroke(btype: str | None, kinds: Mapping[str, Kind], style: Style) -> s
     if not answered(btype) or btype == 'unsettled':
         return style.unanswered
     return style.paint(kinds[btype].colour if btype in kinds else None)[1]
+
+
+def part_stroke(nth: int, style: Style) -> str:
+    '''The contour of the `nth` part ringed in a picture: the hues of an N2's groups, in turn.'''
+    return style.groups[nth % len(style.groups)]
+
+
+def part_records(blocks: Iterable[Block]) -> tuple[dict, ...]:
+    '''Per block what a struct's record says of it beside a solve's, empty but for one ringing
+    a part of a solve: `part` what a key calls it and `nth` its number in the picture.'''
+    nth = count()
+    return tuple({} if b.part is None else
+                 {'ring': 'part', 'nth': next(nth), 'part': f'{spell_plain(b.part.problem)}: {b.part.label}'}
+                 for b in blocks)
 
 
 def category_of(node: NodeDefinition) -> Kind | None:

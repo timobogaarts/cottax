@@ -36,9 +36,11 @@ from ..ode import Dt, OdeCondition
 from ..ode.contracts import Integration, Times, Trajectory
 from ..ode.consumers.declaration import OdeDeclaring, Rate
 # The answers the shipped place and language register.
+from ..doe import consumers as _doe_answers  # noqa: F401
 from ..ode import consumers as _ode_answers  # noqa: F401
 from ..pytree import consumers as _pytree_answers  # noqa: F401
 from ..relational import consumers as _relational_answers  # noqa: F401
+from ..switch import consumers as _switch_answers  # noqa: F401
 from ..relational.consumers.architectures import FixedPointClosing
 from ..relational.consumers.declaration import (
     EqualityConstraint, FixedPoint, Implicit, InequalityConstraint, Problem, RelationalDeclaring,

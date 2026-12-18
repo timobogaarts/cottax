@@ -14,8 +14,8 @@ from ...core.frozen import first
 from .lookup import namespace_of, spell_plain
 from .refusals import spelled_apart
 from .interface_types import Text
-from .kinds import (answered, block_type, by_name, drawn_of, key_entry, problem_type_of,
-                    stated_shape)
+from .kinds import (answered, block_type, by_name, drawn_of, key_entry, part_records,
+                    part_stroke, problem_type_of, stated_shape)
 from .naming import PlainFormat, marked, shown
 from .sequencing import Block, graph_drawn, ordered_graph, walk
 from .style import Style
@@ -65,8 +65,8 @@ def key_entries(struct: dict, sty: Style) -> list[dict]:
 
 def ring_entries(rings: Iterable[dict], sty: Style) -> list[dict]:
     '''
-    The key's entries for rings, each a record with `ring` (`'solve'` or `'run'`), `depth`
-    and `type`: each depth of solve ring, a block run in order where the style draws one, a
+    The key's entries for rings, each a record with `ring` (`'solve'`, `'part'` or `'run'`), `depth`
+    and `type`: each part of a solve by its name, each depth of solve ring, a block run in order where the style draws one, a
     ring no single problem solves (cut open) and a ring whose nesting is still open (grey, closed:
     `Block.unsettled`), each once, with the `class` an XDSM draws it in. The N2 keys its
     boxes with the same entries.
@@ -77,6 +77,11 @@ def ring_entries(rings: Iterable[dict], sty: Style) -> list[dict]:
         out.append({'shape': 'band', 'fill': sty.band(depth) or sty.surface,
                     'stroke': sty.band_stroke, 'text': ring_text('solve', depth),
                     'class': ring_class('solve', depth)})
+    for b in rings:
+        if b['ring'] == 'part':
+            out.append({'shape': 'band', 'fill': sty.band(b['depth']) or sty.surface,
+                        'stroke': part_stroke(b['nth'], sty), 'text': b['part'],
+                        'class': ring_class('part', b['depth'])})
     if sty.run_ring is not None and any(b['ring'] == 'run' for b in rings):
         out.append({'shape': 'band', 'fill': sty.surface, 'stroke': sty.run_ring,
                     'text': ring_text('run', 0), 'class': ring_class('run', 0)})
@@ -135,7 +140,7 @@ def xdsm_struct(
     `driven` (the driven steps), `kinds` (each category present, its `Kind`); when present,
     `slots` (a condition node's slots, `(label, reads)` each), `step_groups` (step to
     its enclosing name, as the N2 groups it) and `blocks` (one record per ring, outermost
-    first: `steps`, `ring` `'solve'` or `'run'`, `depth`, `type`).
+    first: `steps`, `ring` `'solve'`, `'part'` or `'run'`, `depth`, `type`).
     '''
     graph = graph_drawn(graph)
     if not graph.nodes:
@@ -204,7 +209,8 @@ def xdsm_struct(
     if ringed is not None:
         struct['blocks'] = [{'steps': [step(n) for n in sorted(b.nodes, key=rank.__getitem__)],
                              'ring': 'solve' if b.solved else 'run', 'depth': b.depth,
-                             'type': block_type(b)} for b in ringed]
+                             'type': block_type(b), **part}
+                            for b, part in zip(ringed, part_records(ringed), strict=True)]
 
     return struct
 

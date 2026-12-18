@@ -6,9 +6,9 @@ nobody answered, the default: a grey problem with no slots, a place written as i
 from typing import Any
 
 from ...core.frozen import answer
-from ...core import ConditionalNode, Label, Mint, Place
-from .interface import NodeDrawing, PlaceDrawing
-from .interface_types import Drawn
+from ...core import ConditionalNode, Graph, Label, Mint, Place
+from .interface import InsideDrawing, NodeDrawing, PlaceDrawing
+from .interface_types import Drawn, Section
 
 
 class Undrawn(NodeDrawing):
@@ -37,10 +37,23 @@ class AsStr(PlaceDrawing):
 UNDRAWN, AS_STR = Undrawn(), AsStr()
 
 
+def _subject(node: Any) -> Any:
+    '''What answers for a condition node: its condition, where it has one.'''
+    return node.condition if isinstance(node, ConditionalNode) else node
+
+
 def drawn(node: Any) -> Drawn:
     '''How `node` is drawn: a condition node by its condition.'''
-    subject = node.condition if isinstance(node, ConditionalNode) else node
+    subject = _subject(node)
     return answer(NodeDrawing, subject, UNDRAWN).drawn(subject)
+
+
+def sections(node: Any, interior: Graph) -> tuple[Section, ...]:
+    '''The parts `interior`, what the condition node `node` holds inside, is ringed in: none
+    for one ringed whole.'''
+    subject = _subject(node)
+    found   = answer(InsideDrawing, subject, None)
+    return () if found is None else found.sections(subject, interior)
 
 
 def spell_plain(place: Label) -> str:
@@ -59,4 +72,4 @@ def namespace_of(place: Label, depth: int | None = None) -> tuple[str, ...]:
     return answer(PlaceDrawing, place, AS_STR).namespace_of(place, depth)
 
 
-__all__ = ['drawn', 'spell_plain', 'spelling', 'minted_from', 'namespace_of']
+__all__ = ['drawn', 'sections', 'spell_plain', 'spelling', 'minted_from', 'namespace_of']

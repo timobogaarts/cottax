@@ -1,5 +1,6 @@
 '''
-What drawing asks. Of a node class: how a condition node is drawn (`NodeDrawing`) [answer].
+What drawing asks. Of a node class: how a condition node is drawn (`NodeDrawing`) [answer], and
+the parts its inside falls into (`InsideDrawing`) [answer].
 Of a place class: how a place is written (`PlaceDrawing`) [answer]. Of a purpose: how a name
 derived for it is written (`MintDrawing`) [answer]. Of a study: how a name is written
 (`Formatter`) [choice].
@@ -9,8 +10,8 @@ from abc import abstractmethod
 from typing import Any
 
 from ...core.frozen import AbstractVar, Answer, Choice
-from ...core import AbstractConditionalNode, Condition, Label, Mint, Place
-from .interface_types import Drawn, Notation, Text
+from ...core import AbstractConditionalNode, Condition, Graph, Label, Mint, Place
+from .interface_types import Drawn, Notation, Section, Text
 
 
 # ============================================================================ registered
@@ -25,6 +26,17 @@ class NodeDrawing(Answer):
     @abstractmethod
     def drawn(self, node: Any) -> Drawn:
         '''Its category and slots.'''
+
+
+class InsideDrawing(Answer):
+    '''The parts what a condition node holds inside falls into, each ringed apart. One nobody
+    answers for is ringed whole.'''
+
+    about = (Condition, AbstractConditionalNode)
+
+    @abstractmethod
+    def sections(self, node: Any, interior: Graph) -> tuple[Section, ...]:
+        '''The parts of `interior`: every node in one, a part reading only those before it.'''
 
 
 class PlaceDrawing(Answer):
@@ -105,4 +117,4 @@ class Formatter(Choice):
         ...
 
 
-__all__ = ['NodeDrawing', 'PlaceDrawing', 'MintDrawing', 'Formatter']
+__all__ = ['NodeDrawing', 'InsideDrawing', 'PlaceDrawing', 'MintDrawing', 'Formatter']
