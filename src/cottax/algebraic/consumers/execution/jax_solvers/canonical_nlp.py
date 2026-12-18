@@ -12,8 +12,8 @@ import jax
 import jax.numpy as jnp
 
 from .....core import Place, Violation
-from .....relational import Max, RelationalCondition, Scaling, programme
-from .....relational.programme import scales_by_group
+from .....algebraic import Max, AlgebraicCondition, Scaling, programme
+from .....algebraic.programme import scales_by_group
 
 
 class Canonical(NamedTuple):
@@ -32,7 +32,7 @@ class Box(NamedTuple):
     upper : tuple[Any, ...]
 
 
-def canonical[V: Place](condition: RelationalCondition[V], unknowns: tuple[Any, ...],
+def canonical[V: Place](condition: AlgebraicCondition[V], unknowns: tuple[Any, ...],
                         values: tuple[Any, ...]) -> Canonical:
     '''The objectives, and every relation but a bound as a residual in its group.'''
     value = _values(condition, unknowns, values)
@@ -47,7 +47,7 @@ def _minimised(value: Any, sense: type) -> Any:
     return jax.tree.map(operator.neg, value) if sense is Max else value
 
 
-def box[V: Place](condition: RelationalCondition[V], unknowns: tuple[Any, ...],
+def box[V: Place](condition: AlgebraicCondition[V], unknowns: tuple[Any, ...],
                   values: tuple[Any, ...]) -> Box:
     '''Each unknown's bounds: the tightest of its lower bounds, and of its upper ones, over the
     unknown's shape. A scalar spreads over it, as it does in a relation's residual.'''
@@ -67,21 +67,21 @@ def _tightest(fold, bounds, shape: tuple[int, ...]) -> Any:
     return None if tightest is None else jnp.broadcast_to(tightest, shape)
 
 
-def scaled_unknowns[V: Place](condition: RelationalCondition[V], unknowns: tuple[Any, ...],
+def scaled_unknowns[V: Place](condition: AlgebraicCondition[V], unknowns: tuple[Any, ...],
                               scaling: Scaling[V]) -> tuple[Any, ...]:
     '''`unknowns` in the units a driver solves in: each over its scale.'''
     columns, _, _ = scales_by_group(condition, scaling)
     return tuple(map(functools.partial(_over, operator.truediv), unknowns, columns))
 
 
-def unscaled_unknowns[V: Place](condition: RelationalCondition[V], solved: tuple[Any, ...],
+def unscaled_unknowns[V: Place](condition: AlgebraicCondition[V], solved: tuple[Any, ...],
                                 scaling: Scaling[V]) -> tuple[Any, ...]:
     '''What a driver solves in back into the unknowns: each times its scale.'''
     columns, _, _ = scales_by_group(condition, scaling)
     return tuple(map(functools.partial(_over, operator.mul), solved, columns))
 
 
-def scaled[V: Place](condition: RelationalCondition[V], unknowns: tuple[Any, ...],
+def scaled[V: Place](condition: AlgebraicCondition[V], unknowns: tuple[Any, ...],
                      values: tuple[Any, ...], scaling: Scaling[V]) -> tuple[Canonical, Box]:
     '''`canonical` and `box` as a driver solving in `scaled_unknowns` sees them: the objectives
     and residuals over their scales, and the box over the unknowns'. `unknowns` and `values`
@@ -119,7 +119,7 @@ def _magnitude(scale: Any, dtype: Any) -> jax.Array:
                                 'a scale must be finite and non-zero'))
 
 
-def next_values[V: Place](condition: RelationalCondition[V], unknowns: tuple[Any, ...],
+def next_values[V: Place](condition: AlgebraicCondition[V], unknowns: tuple[Any, ...],
                           values: tuple[Any, ...]) -> tuple[Any, ...]:
     '''For `u = g(u)`: `g` per unknown, in `condition.unknowns` order -- the update an
     iteration applies. One relation per unknown is `FixedPointIteration.accepts`'s.'''
@@ -128,7 +128,7 @@ def next_values[V: Place](condition: RelationalCondition[V], unknowns: tuple[Any
     return tuple(value(update[u]) for u in condition.unknowns)
 
 
-def _values[V: Place](condition: RelationalCondition[V], unknowns: tuple[Any, ...],
+def _values[V: Place](condition: AlgebraicCondition[V], unknowns: tuple[Any, ...],
                       values: tuple[Any, ...]):
     '''The value at a place: an unknown's, or a read's (a condition or a parameter).'''
     at = dict(zip(condition.unknowns, unknowns)) | dict(zip(condition.reads, values))

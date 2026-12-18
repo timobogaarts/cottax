@@ -1,5 +1,5 @@
 '''
-`relational/contracts.py` and the driver vocabulary: a family accepts by shape and names the
+`algebraic/contracts.py` and the driver vocabulary: a family accepts by shape and names the
 roles it requires and lists as optional; a role says its side, what its places stand for and what it needs;
 a driver holds exactly one choice; a backend serves one family -- in a toy place of plain
 strings, so the families are shown generic in the place.
@@ -13,21 +13,21 @@ from cottax.core.conditional import DriverChoice
 
 from cottax.core import ConditionalNode, Graph
 from cottax.core.frozen import OrderedMap
-from cottax.relational import Min, Objective
+from cottax.algebraic import Min, Objective
 from cottax.core.conditional import (
     ConditionItself, Driver, DriverFamily, PerCondition, PerUnknown, Side, Start, Steps,
 )
 from cottax.core.conditional.driver import NotNamed, RoleMissing
 from cottax.core.conditional.node import NotAccepted
-from cottax.relational.contracts import (
+from cottax.algebraic.contracts import (
     ConstrainedMinimisation, FixedPointIteration, Minimisation, RootFinding, Scales,
 )
 from cottax.ode.contracts import Integration, Times, Trajectory
 from cottax.consumers.execution.interface import DriverImplementation
 from cottax.consumers.execution.refusals import ImplementsAnother, NotSupported
 from cottax.consumers.execution.walk import check_implements_its_driver
-from cottax.core.realisation import implemented
-from cottax.relational import Eq, Le, Relation, RelationalCondition, is_fixed_point
+from cottax.core.implementation import implemented
+from cottax.algebraic import Eq, Le, Relation, AlgebraicCondition, is_fixed_point
 from graphs import driven, raised, refusals as op_refusals
 
 
@@ -47,10 +47,10 @@ def W(s: str) -> Word:
 
 U, V, G, R, F, C = map(W, ('u', 'v', 'g', 'r', 'f', 'c'))
 
-ROOT_FIND   = RelationalCondition((Relation(R, None, Eq),), (), (U,), ())
-FIXED_POINT = RelationalCondition((Relation(U, G, Eq), Relation(V, G, Eq)), (), (U, V), ())
-MINIMISE    = RelationalCondition((), (Objective(F, Min),), (U,), ())
-CONSTRAINED = RelationalCondition((Relation(C, None, Le),), (Objective(F, Min),), (U, V), ())
+ROOT_FIND   = AlgebraicCondition((Relation(R, None, Eq),), (), (U,), ())
+FIXED_POINT = AlgebraicCondition((Relation(U, G, Eq), Relation(V, G, Eq)), (), (U, V), ())
+MINIMISE    = AlgebraicCondition((), (Objective(F, Min),), (U,), ())
+CONSTRAINED = AlgebraicCondition((Relation(C, None, Le),), (Objective(F, Min),), (U, V), ())
 
 SHAPES = {'root find': ROOT_FIND, 'fixed point': FIXED_POINT,
           'minimise': MINIMISE, 'constrained': CONSTRAINED}
@@ -63,7 +63,7 @@ ACCEPTED = {
 }
 
 
-def slots(family: type[DriverFamily], node: RelationalCondition, optional_chosen: tuple = ()) -> OrderedMap:
+def slots(family: type[DriverFamily], node: AlgebraicCondition, optional_chosen: tuple = ()) -> OrderedMap:
     '''The roles of a driver choosing `optional_chosen`, each at its namespace: a place per entry of its
     `index`, named after the unknown it stands for, or `p` for the problem as a whole.'''
     def at(role):
@@ -136,8 +136,8 @@ def test_a_family_accepts_its_shapes_and_refuses_the_rest(family, accepted):
 def test_an_iteration_refuses_a_fixed_point_without_one_update_per_unknown():
     '''`u = g`, `u = c` is a fixed point, but an iteration has two updates for `u` and
     none for `v`: root finding answers it, an iteration does not.'''
-    twice = RelationalCondition((Relation(U, G, Eq), Relation(U, C, Eq)), (), (U, V), ())
-    once  = RelationalCondition((Relation(U, G, Eq),), (), (U, V), ())
+    twice = AlgebraicCondition((Relation(U, G, Eq), Relation(U, C, Eq)), (), (U, V), ())
+    once  = AlgebraicCondition((Relation(U, G, Eq),), (), (U, V), ())
     for node in (twice, once):
         assert is_fixed_point(node) and RootFinding.accepts(node)
         assert not FixedPointIteration.accepts(node)

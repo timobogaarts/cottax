@@ -13,18 +13,18 @@ import pytest
 from jax.tree_util import DictKey, GetAttrKey, SequenceKey
 
 from cottax.core.maths.executable import Executable
-from cottax.relational import Min, Objective
+from cottax.algebraic import Min, Objective
 from cottax.core.plan import Plan
 from cottax.core.frozen import OrderedMap
 from cottax.core.plan import Nest
-from cottax.relational import Eq, Le, Relation, RelationalCondition
+from cottax.algebraic import Eq, Le, Relation, AlgebraicCondition
 from cottax.core.plan import Cut
-from cottax.relational.rewrites import FixedPointCut
+from cottax.algebraic.rewrites import FixedPointCut
 from cottax.pytree.path import NodePath, VarPath
 from cottax.core import FunctionalNode
-from cottax.core.realisation import implemented
+from cottax.core.implementation import implemented
 import purposes
-from cottax.relational.consumers.visualization import FIXED_POINT, OPTIMISE
+from cottax.algebraic.consumers.visualization import FIXED_POINT, OPTIMISE
 from cottax.consumers.visualization.style import DARK, PYXDSM, TERRACOTTA
 from cottax.pytree.consumers.visualization import NoFormat
 from cottax.consumers.visualization.naming import MARKUP, PlainFormat, marked, markup_html, shown
@@ -45,20 +45,20 @@ UNSOLVED = 'no/too many drivers'
 '''The key's entry for a grey ring cut open.'''
 
 
-def optimise(objective, unknowns, inequalities=()) -> RelationalCondition:
+def optimise(objective, unknowns, inequalities=()) -> AlgebraicCondition:
     '''Minimise one variable over `unknowns`, subject to `g <= 0`.'''
-    return RelationalCondition(tuple(Relation(g, None, Le) for g in inequalities),
+    return AlgebraicCondition(tuple(Relation(g, None, Le) for g in inequalities),
                                (Objective(objective, Min),), unknowns, ())
 
 
-def root_find(conditions, unknowns) -> RelationalCondition:
+def root_find(conditions, unknowns) -> AlgebraicCondition:
     '''Every condition vanishes, over as many unknowns.'''
-    return RelationalCondition(tuple(Relation(c, None, Eq) for c in conditions), (), unknowns, ())
+    return AlgebraicCondition(tuple(Relation(c, None, Eq) for c in conditions), (), unknowns, ())
 
 
-def fixed_point(conditions, unknowns) -> RelationalCondition:
+def fixed_point(conditions, unknowns) -> AlgebraicCondition:
     '''`u = g(u)` per pair: the condition *is* the next iterate.'''
-    return RelationalCondition(tuple(Relation(u, c, Eq) for u, c in zip(unknowns, conditions)),
+    return AlgebraicCondition(tuple(Relation(u, c, Eq) for u, c in zip(unknowns, conditions)),
                                (), unknowns, ())
 
 
@@ -200,7 +200,7 @@ def test_a_problems_conditions_are_slotted_by_what_each_one_says():
     the problem owns."""
     hat_y2 = HAT(V('y2'))
     g = graph_of(OrderedMap({
-        N('opt'): RelationalCondition(
+        N('opt'): AlgebraicCondition(
             (Relation(V('h'), None, Eq), Relation(V('g'), None, Le),
              Relation(hat_y2, V('y2'), Eq)),
             (Objective(V('f'), Min),), (V('z'), hat_y2), ()),
@@ -217,7 +217,7 @@ def test_an_inequality_between_two_places_is_slotted_as_one():
     """A bound is named for the unknown it bounds, and a limit held fixed is written as it
     stands: neither is a read at most zero."""
     g = graph_of(OrderedMap({
-        N('opt'): RelationalCondition(
+        N('opt'): AlgebraicCondition(
             (Relation(V('lo'), V('u'), Le), Relation(V('u'), V('hi'), Le),
              Relation(V('g'), V('g_max'), Le)),
             (Objective(V('f'), Min),), (V('u'),), (V('lo'), V('hi'), V('g_max'))),
@@ -234,7 +234,7 @@ def test_a_requirement_says_what_it_requires():
     category it will take: they are all it says of what it holds."""
     g = graph_of(OrderedMap({
         N('a')  : call([], ['x']),
-        N('req'): RelationalCondition((Relation(V('x'), None, Eq),), (), (), ()),
+        N('req'): AlgebraicCondition((Relation(V('x'), None, Eq),), (), (), ()),
     }))
     assert xdsm_struct(g)['slots'] == {'.req': [('= 0', ['.x'])]}
     assert 'class="slot"' in render_xdsm_svg(g, condition_slots=True)
@@ -246,7 +246,7 @@ def test_a_statement_with_no_unknowns_draws_as_stated():
     nothing has none yet -- the fallthrough, and what `Determine` gives it a shape.'''
     g = graph_of(OrderedMap({
         N('a')   : call([], ['x']),
-        N('prob'): RelationalCondition((Relation(V('x'), None, Eq),), (), (), ()),
+        N('prob'): AlgebraicCondition((Relation(V('x'), None, Eq),), (), (), ()),
         N('b')   : call(['u'], ['x2']),
     }))
     assert xdsm_struct(g)['problem_types'] == {'.prob': 'stated'}

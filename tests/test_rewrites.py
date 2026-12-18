@@ -1,5 +1,5 @@
 '''
-`relational/rewrites.py`: the rewrites that write or join a relation or name its unknowns,
+`algebraic/rewrites.py`: the rewrites that write or join a relation or name its unknowns,
 and what each one does to the graph it is applied to. `Cut` itself is `core`'s, and
 `test_core_ops.py`'s.
 
@@ -12,7 +12,7 @@ import pytest
 from jax.tree_util import GetAttrKey
 
 from cottax.core.frozen import OrderedMap
-from cottax.relational import Min, Objective
+from cottax.algebraic import Min, Objective
 from cottax.core.plan import Cut, Insert, Plan
 from graphs import refusals, driven as with_driver
 from cottax.core import Condition, ConditionalNode, FunctionalNode, body, AbstractConditionalNode, Dependencies
@@ -22,13 +22,13 @@ from cottax.core.conditional import Start
 from cottax.assemblies.jax import absolute
 
 assign = absolute.assign
-from cottax.core.realisation import implemented
-from cottax.relational import (
-    Eq, Le, Relation, RelationalCondition, is_fixed_point, is_optimise, is_root_find,
+from cottax.core.implementation import implemented
+from cottax.algebraic import (
+    Eq, Le, Relation, AlgebraicCondition, is_fixed_point, is_optimise, is_root_find,
 )
 from cottax.consumers.architectures import Combine
-from cottax.relational.rewrites import Determine, FixedPointCut, Undetermine
-from cottax.relational.contracts import RootFinding
+from cottax.algebraic.rewrites import Determine, FixedPointCut, Undetermine
+from cottax.algebraic.contracts import RootFinding
 from cottax.core.conditional import UnassignDriver
 from cottax.core.maths.graph import Graph
 from cottax.consumers.visualization.kinds import problem_type_of
@@ -59,18 +59,18 @@ def source(var):
     return call([], [var])
 
 
-def root_find(conditions, unknowns) -> RelationalCondition:
-    return RelationalCondition(tuple(Relation(c, None, Eq) for c in conditions),
+def root_find(conditions, unknowns) -> AlgebraicCondition:
+    return AlgebraicCondition(tuple(Relation(c, None, Eq) for c in conditions),
                                (), tuple(unknowns), ())
 
 
-def fixed_point(conditions, unknowns) -> RelationalCondition:
-    return RelationalCondition(
+def fixed_point(conditions, unknowns) -> AlgebraicCondition:
+    return AlgebraicCondition(
         tuple(Relation(u, c, Eq) for u, c in zip(unknowns, conditions)), (), tuple(unknowns), ())
 
 
-def optimise(objective, unknowns, equalities=(), inequalities=()) -> RelationalCondition:
-    return RelationalCondition(
+def optimise(objective, unknowns, equalities=(), inequalities=()) -> AlgebraicCondition:
+    return AlgebraicCondition(
         tuple(Relation(h, None, Eq) for h in equalities)
         + tuple(Relation(g, None, Le) for g in inequalities),
         (Objective(objective, Min),), tuple(unknowns), ())
@@ -199,7 +199,7 @@ def test_that_is_the_graph_two_cuts_and_a_combine_reach(two_cycles):
 
     a = FixedPointCut((cuts[0],), PROBLEM(NodePath(cuts[0].var.segments)))
     b = FixedPointCut((cuts[1],), PROBLEM(NodePath(cuts[1].var.segments)))
-    comb  = Combine(PROBLEM(N('mda')), (a.at, b.at), RelationalCondition)
+    comb  = Combine(PROBLEM(N('mda')), (a.at, b.at), AlgebraicCondition)
     long_ = (two_cycles + a + b + comb).graph
 
     assert comb.at == FixedPointCut(cuts, PROBLEM(N('mda'))).at
@@ -235,7 +235,7 @@ def two_problems():
 
 
 def test_combine_is_one_problem_over_every_unknown(two_problems):
-    op = Combine(PROBLEM(N('mda')), (N('ha'), N('hb'),), RelationalCondition)
+    op = Combine(PROBLEM(N('mda')), (N('ha'), N('hb'),), AlgebraicCondition)
     g  = op.apply(two_problems)
 
     assert names(g) == ['.fa', '.fb', '^solve.mda']
@@ -245,7 +245,7 @@ def test_combine_is_one_problem_over_every_unknown(two_problems):
 
 
 def test_combine_is_the_join_written_by_hand(two_problems):
-    op = Combine(PROBLEM(N('mda')), (N('ha'), N('hb'),), RelationalCondition)
+    op = Combine(PROBLEM(N('mda')), (N('ha'), N('hb'),), AlgebraicCondition)
     joined = ConditionalNode(two_problems[N('ha')].condition.join(two_problems[N('hb')].condition))
     assert op.definition(two_problems) == joined
     assert op.apply(two_problems)[op.at] == joined
@@ -254,7 +254,7 @@ def test_combine_is_the_join_written_by_hand(two_problems):
 def test_combining_makes_one_component(two_problems):
     '''The whole point: the blocking follows, so nothing has to state it.'''
     assert len(Dependencies.of(two_problems).cycles) == 2
-    g = Combine(PROBLEM(N('mda')), (N('ha'), N('hb'),), RelationalCondition).apply(two_problems)
+    g = Combine(PROBLEM(N('mda')), (N('ha'), N('hb'),), AlgebraicCondition).apply(two_problems)
     assert [[n.spelling for n in c] for c in Dependencies.of(g).cycles] == [['.fa', '.fb', '^solve.mda']]
 
 
@@ -267,7 +267,7 @@ def test_combining_pulls_in_what_lies_between():
         N('fb')  : call([C, Z], [Y2]),
         N('hb')  : root_find((Y2,), (Z,)),
     }))
-    h = Combine(PROBLEM(N('mda')), (N('ha'), N('hb'),), RelationalCondition).apply(g)
+    h = Combine(PROBLEM(N('mda')), (N('ha'), N('hb'),), AlgebraicCondition).apply(g)
     assert sorted(n.spelling for n in Dependencies.of(h).cycles[0]) == ['.fa', '.fb', '.glue', '^solve.mda']
 
 
@@ -283,7 +283,7 @@ def mdf():
 
 def test_an_optimise_absorbs_a_root_find(mdf):
     '''SAND: the unknowns join the design, the vanishing relations join the constraints.'''
-    op = Combine(PROBLEM(N('sand')), (N('opt'), N('h'),), RelationalCondition)
+    op = Combine(PROBLEM(N('sand')), (N('opt'), N('h'),), AlgebraicCondition)
     g  = op.apply(mdf)
     joined = g[op.at].condition
 
@@ -302,7 +302,7 @@ def test_two_fixed_points_stay_a_fixed_point():
         N('fb'): call([Z],  [Y2]),
         N('hb'): fixed_point((Y2,), (Z,)),
     }))
-    op = Combine(PROBLEM(N('mda')), (N('ha'), N('hb'),), RelationalCondition)
+    op = Combine(PROBLEM(N('mda')), (N('ha'), N('hb'),), AlgebraicCondition)
     assert is_fixed_point(op.apply(g)[op.at].condition)
 
 
@@ -310,17 +310,17 @@ def test_a_fold_refuses_a_node_that_is_not_the_kind_it_declared(two_problems):
     '''The kind is asked where the graph is read, so the refusal names which node and
     what it found -- against the join's own error, which names only two types.'''
     with pytest.raises(TypeError, match='well-defined over one kind only') as e:
-        Combine(PROBLEM(N('mda')), (N('ha'), N('fb'),), RelationalCondition).apply(two_problems)
+        Combine(PROBLEM(N('mda')), (N('ha'), N('fb'),), AlgebraicCondition).apply(two_problems)
     assert '.fb' in str(e.value) and 'FunctionalNode' in str(e.value)
     with pytest.raises(KeyError, match='not a node of this graph'):
-        Combine(PROBLEM(N('mda')), (N('ha'), N('nope'),), RelationalCondition).apply(two_problems)
+        Combine(PROBLEM(N('mda')), (N('ha'), N('nope'),), AlgebraicCondition).apply(two_problems)
 
 
 def test_a_fold_refuses_a_driven_problem(two_problems):
     '''Which algorithm should answer the join cannot be read off the two: the driver of the
     one would be discarded or imposed on the other. A fold is of conditions, driven after.'''
     driven = (Plan(two_problems) + assign(N('ha'), Newton)).graph
-    fold = Combine(PROBLEM(N('mda')), (N('ha'), N('hb'),), RelationalCondition)
+    fold = Combine(PROBLEM(N('mda')), (N('ha'), N('hb'),), AlgebraicCondition)
     assert [type(v).__name__ for v in refusals(fold, driven)] == ['FoldsDriven']   # as data
     with pytest.raises(TypeError, match='carry a driver'):
         fold.apply(driven)
@@ -336,9 +336,9 @@ def test_a_fold_declares_what_it_folds(two_problems):
 
 
 def test_combine_reads_written():
-    assert (repr(Combine(PROBLEM(N('mda')), (N('ha'), N('hb'),), RelationalCondition))
+    assert (repr(Combine(PROBLEM(N('mda')), (N('ha'), N('hb'),), AlgebraicCondition))
             == 'combine(^solve.mda <- .ha, .hb)')
-    assert repr(Combine(N('ha'), (N('ha'), N('hb'),), RelationalCondition)) == 'combine(.ha <- .ha, .hb)'
+    assert repr(Combine(N('ha'), (N('ha'), N('hb'),), AlgebraicCondition)) == 'combine(.ha <- .ha, .hb)'
 
 
 # ------------------------------------------------- Combine, bound at one it folds
@@ -346,7 +346,7 @@ def test_combine_reads_written():
 def test_a_fold_at_a_name_it_folds_keeps_that_binding(two_problems):
     '''The one decision the op records beside the join: naming one of the problems it
     folds lands on `Replace`, so the binding -- name and place in the order -- survives.'''
-    op = Combine(N('ha'), (N('ha'), N('hb'),), RelationalCondition)
+    op = Combine(N('ha'), (N('ha'), N('hb'),), AlgebraicCondition)
     g  = op.apply(two_problems)
 
     assert [n.spelling for n in g.nodes] == ['.fa', '.ha', '.fb']   # `.ha` where it was
@@ -358,24 +358,24 @@ def test_a_fold_at_a_name_it_does_not_fold_is_refused(two_problems):
     '''A binding of its own is an insertion, so it may not land on a node that stays --
     the join would replace something it never read.'''
     with pytest.raises(ValueError, match='already bound'):
-        Combine(N('fa'), (N('ha'), N('hb'),), RelationalCondition).apply(two_problems)
+        Combine(N('fa'), (N('ha'), N('hb'),), AlgebraicCondition).apply(two_problems)
 
 
 def test_a_fold_needs_two_nodes_counting_the_one_it_binds_at(two_problems):
     with pytest.raises(ValueError, match='fewer than two nodes'):
-        Combine(N('ha'), (N('ha'),), RelationalCondition)
+        Combine(N('ha'), (N('ha'),), AlgebraicCondition)
     with pytest.raises(ValueError, match='fewer than two nodes'):
-        Combine(PROBLEM(N('mda')), (N('ha'),), RelationalCondition)
+        Combine(PROBLEM(N('mda')), (N('ha'),), AlgebraicCondition)
     with pytest.raises(ValueError, match='names a node twice'):
-        Combine(N('ha'), (N('hb'), N('hb'),), RelationalCondition)
+        Combine(N('ha'), (N('hb'), N('hb'),), AlgebraicCondition)
     with pytest.raises(ValueError, match='names a node twice'):
-        Combine(N('ha'), (N('ha'), N('ha'),), RelationalCondition)
+        Combine(N('ha'), (N('ha'), N('ha'),), AlgebraicCondition)
 
 
 # ---------------------------------------------------------------- rewiring any node shape
 
 def test_a_rewire_works_on_a_statement_that_groups_its_places():
-    '''A relational condition derives `reads` / `owns` from its relations, objectives and unknowns,
+    '''An algebraic condition derives `reads` / `owns` from its relations, objectives and unknowns,
     so `Rewire` renames the place-holding fields and works on any definition -- which is
     what an MDF or SAND plan needs, since every one of them has an optimiser in it.'''
     g = graph_of(OrderedMap({
@@ -499,9 +499,9 @@ def test_a_rewire_reaches_the_statement_a_driver_wraps():
 U, GU = V('u'), V('gu')
 
 
-def stated(*relations) -> RelationalCondition:
+def stated(*relations) -> AlgebraicCondition:
     '''A requirement: relations alone.'''
-    return RelationalCondition(relations, (), (), ())
+    return AlgebraicCondition(relations, (), (), ())
 
 
 def plain(reads, owns) -> FunctionalNode:
@@ -509,7 +509,7 @@ def plain(reads, owns) -> FunctionalNode:
     return FunctionalNode(tuple(reads), tuple(owns))
 
 
-def graph_with(statement: RelationalCondition) -> Graph:
+def graph_with(statement: AlgebraicCondition) -> Graph:
     '''One model owning everything a condition node below relates, and the condition node.'''
     return graph_of(OrderedMap({N('m'): plain([U], [GU, R, C]), N('c'): statement}))
 
@@ -558,7 +558,7 @@ def driven() -> Plan:
     '''A root find with a driver on it; nothing runs, what is under test is the
     refusal.'''
     g = graph_of(OrderedMap({N('m'): plain([U], [R]),
-                          N('c'): RelationalCondition((Relation(R, None, Eq),), (), (U,), ())}))
+                          N('c'): AlgebraicCondition((Relation(R, None, Eq),), (), (U,), ())}))
     return Plan(g) + assign(N('c'), RootFinding)
 
 
@@ -583,7 +583,7 @@ def test_every_rewrite_case_has_wording():
     from cottax.core import violations
     from graphs import refusals
     from cottax.core.refusal_kinds import OwnsInsideNotAChoice
-    from cottax.relational.rewrites import (
+    from cottax.algebraic.rewrites import (
         AlreadyDetermined, AlreadyUndetermined, CutTwice, NoUnknowns, NothingCut,
     )
     cut = Cut(Y1, (N('d2'),))

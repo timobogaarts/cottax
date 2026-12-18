@@ -18,13 +18,13 @@ from cottax.core import (
 from cottax.core.conditional import Start
 from cottax.core.frozen import answers, violations
 from cottax.core.plan.places import Derivation
-from cottax.core.realisation import implemented
+from cottax.core.implementation import implemented
 from cottax.consumers.execution import Drive, Inputs, run
 from cottax.core.valued import with_values
 from cottax.consumers.execution.refusals import InsideOnly
 from cottax.doe import AddDoE, Collected, DoeCondition, Sampled, Samples, Swept
 from cottax.doe.consumers.execution import LaxMap, Vmap
-from cottax.relational import Eq, Relation, RelationalCondition
+from cottax.algebraic import Eq, Relation, AlgebraicCondition
 from graphs import refusals
 from test_core import Word as W
 
@@ -38,7 +38,7 @@ def call(fn, reads, owns):
 
 
 def root(residual, unknown):
-    return ConditionalNode(RelationalCondition(
+    return ConditionalNode(AlgebraicCondition(
         (Relation(W(residual), None, Eq),), (), (W(unknown),), ()))
 
 

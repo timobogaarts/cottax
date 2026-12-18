@@ -20,8 +20,8 @@ from .....core import Place
 from .....core.conditional import Start
 from .....core.conditional import Role
 from .....core.frozen import AbstractClassVar
-from .....relational import Scaling
-from .....relational.contracts import Scales
+from .....algebraic import Scaling
+from .....algebraic.contracts import Scales
 from .....consumers.execution.interface import DriverImplementation
 from .....consumers.execution.interface_types import ByRole, Context, Posed, Unknowns
 from .canonical_nlp import Canonical, scaled, scaled_unknowns, unscaled_unknowns

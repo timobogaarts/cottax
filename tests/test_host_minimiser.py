@@ -27,14 +27,14 @@ from cottax.core import ConditionalNode
 from cottax.core.conditional import Start, Steps, role_placements
 from cottax.core.conditional import DriverFamily, PerCondition, Role, Side
 from cottax.core.frozen import OrderedMap
-from cottax.core.realisation import implemented
+from cottax.core.implementation import implemented
 from cottax.pytree.path import NodePath, VarPath
-from cottax.relational import Eq, Le, Min, Objective, Relation, RelationalCondition, programme
-from cottax.relational.consumers.execution.jax_solvers import (
+from cottax.algebraic import Eq, Le, Min, Objective, Relation, AlgebraicCondition, programme
+from cottax.algebraic.consumers.execution.jax_solvers import (
     HostMinimiser, ScipyMinimize, host,
 )
-from cottax.relational.consumers.execution.jax_solvers.scipy_minimize import METHODS
-from cottax.relational.contracts import ConstrainedMinimisation, Scales
+from cottax.algebraic.consumers.execution.jax_solvers.scipy_minimize import METHODS
+from cottax.algebraic.contracts import ConstrainedMinimisation, Scales
 from graphs import graph_of, interior, driven
 from cottax.consumers.execution import run
 
@@ -66,7 +66,7 @@ def optimise(objective, design, relations, implementation, bounded=False, steps=
     parameters = tuple(b(u) for u in unknowns for b in (LOWER, UPPER)) if bounded else ()
     bounds     = tuple(r for u in unknowns for r in (Relation(LOWER(u), u, Le),
                                                      Relation(u, UPPER(u), Le))) if bounded else ()
-    condition  = RelationalCondition(tuple(relations) + bounds, (Objective(V(objective), Min),),
+    condition  = AlgebraicCondition(tuple(relations) + bounds, (Objective(V(objective), Min),),
                                      unknowns, parameters)
     return implemented(
         driven(ConditionalNode(condition), family or ConstrainedMinimisation,
@@ -210,7 +210,7 @@ def test_each_role_asked_comes_back_in_its_dtype_eager_and_traced():
 
 
 def test_a_role_declared_and_not_asked_does_not_come_back():
-    condition = RelationalCondition((), (Objective(V('f'), Min),), (V('x'),), ())
+    condition = AlgebraicCondition((), (Objective(V('f'), Min),), (V('x'),), ())
     posed = lambda reports: Posed(condition, reports, interior([V('x')], [V('f')], lambda x: x ** 2))
     data = {Start: (jnp.asarray(0.0),)}
     assert Judging()(posed(()), (), data)[1] == {}
@@ -383,7 +383,7 @@ def asked_unknowns(start, scaling, points):
     '''`problem.unknowns` at each of `points`, by an implementation handed `scaling`, and what
     `unscaled_unknowns` says of them.'''
     design = tuple(V(n) for n in start)
-    condition = RelationalCondition((), (Objective(V('f'), Min),), design, ())
+    condition = AlgebraicCondition((), (Objective(V('f'), Min),), design, ())
     seen = []
 
     def ask(p):
@@ -425,7 +425,7 @@ def test_unknowns_under_a_jit_is_in_the_models_units_and_retraces_for_no_scale()
         traces.append(1)
         return (x - 3.0) ** 2
 
-    condition = RelationalCondition((), (Objective(V('f'), Min),), (V('x'),), ())
+    condition = AlgebraicCondition((), (Objective(V('f'), Min),), (V('x'),), ())
     implementation = implemented(driven(ConditionalNode(condition), ConstrainedMinimisation,
                                               {Start: (STARTS(V('x')),), cx.Scales: (V('s'),)}),
                                  Asks(ask=ask))

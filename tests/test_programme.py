@@ -1,5 +1,5 @@
 '''
-`relational.programme`: a condition sorted into objectives, equalities, inequalities and
+`algebraic.programme`: a condition sorted into objectives, equalities, inequalities and
 a box, as written and without a value -- in a toy place of plain strings. A `Rel` it has
 no group for is refused, and so by `canonical` and `box`, which compute over it.
 '''
@@ -11,11 +11,11 @@ from dataclasses import dataclass
 import pytest
 
 from cottax.core.frozen import OrderedMap
-from cottax.relational.consumers.execution.jax_solvers.canonical_nlp import box, canonical
-from cottax.relational import (
-    Eq, Le, Max, Min, Objective, Programme, Rel, Relation, RelationalCondition, programme,
+from cottax.algebraic.consumers.execution.jax_solvers.canonical_nlp import box, canonical
+from cottax.algebraic import (
+    Eq, Le, Max, Min, Objective, Programme, Rel, Relation, AlgebraicCondition, programme,
 )
-from cottax.relational.programme import NotProgrammable, check_programmable
+from cottax.algebraic.programme import NotProgrammable, check_programmable
 
 
 @dataclass(frozen=True)
@@ -44,7 +44,7 @@ def test_each_relation_in_its_group_as_written():
             Relation(y, f, Eq),             # equality, two sides
             Relation(x, hi, Le),            # upper, x
             Relation(lo2, x, Le))           # lower, x, second
-    node = RelationalCondition(rels, (Objective(f, Min), Objective(g, Max)), (x, y),
+    node = AlgebraicCondition(rels, (Objective(f, Min), Objective(g, Max)), (x, y),
                                (lo, lo2, hi))
     assert programme(node) == Programme(
         (Objective(f, Min), Objective(g, Max)),
@@ -57,7 +57,7 @@ def test_each_relation_in_its_group_as_written():
 def test_a_le_between_two_unknowns_is_an_inequality():
     '''A bound is against a parameter or zero, never against another unknown.'''
     rel  = Relation(x, y, Le)
-    node = RelationalCondition((rel,), (Objective(f, Min),), (x, y), ())
+    node = AlgebraicCondition((rel,), (Objective(f, Min),), (x, y), ())
     assert programme(node).inequalities == (rel,)
     assert programme(node).lower == OrderedMap({x: (), y: ()})
 
@@ -65,7 +65,7 @@ def test_a_le_between_two_unknowns_is_an_inequality():
 def test_a_requirement_has_no_box():
     '''No unknowns: every `Le` is an inequality, and the box keys nothing.'''
     rels = (Relation(g, None, Le), Relation(None, h, Le), Relation(f, k, Eq))
-    form = programme(RelationalCondition(rels, (), (), ()))
+    form = programme(AlgebraicCondition(rels, (), (), ()))
     assert (form.objectives, form.equalities, form.inequalities) == ((), (rels[2],),
                                                                       rels[:2])
     assert form.lower == form.upper == OrderedMap()
@@ -80,7 +80,7 @@ def test_an_unknown_rel_is_refused():
     '''One kind, whichever reading meets it first: `programme`, and `canonical` and `box`
     through it.'''
     rel  = Relation(x, g, Ne)
-    node = RelationalCondition((Relation(g, None, Eq), rel), (), (x,), ())
+    node = AlgebraicCondition((Relation(g, None, Eq), rel), (), (x,), ())
     assert list(check_programmable(node)) == [NotProgrammable(rel)]
     for read in (programme,
                  lambda n: canonical(n, (1.0,), (2.0,)),

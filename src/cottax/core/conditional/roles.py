@@ -1,5 +1,5 @@
 '''
-Example two roles (that are used by both ODE/relational)
+Example two roles (that are used by both ODE/algebraic)
 '''
 from .driver import PerCondition, PerUnknown, Side
 

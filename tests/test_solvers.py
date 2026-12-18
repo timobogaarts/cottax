@@ -1,5 +1,5 @@
 '''
-`relational/consumers/execution/jax_solvers/`: the canonical form and the next values over given values, and each
+`algebraic/consumers/execution/jax_solvers/`: the canonical form and the next values over given values, and each
 optimistix implementation answering its family, called directly and run through
 `execution`. Float64, as a solve to a tight tolerance needs.
 '''
@@ -13,21 +13,21 @@ import pytest
 from jax.tree_util import DictKey
 
 from cottax.core import FunctionalNode
-from cottax.relational import Min, Objective
+from cottax.algebraic import Min, Objective
 from cottax.core.frozen import OrderedMap
 from cottax.core import ConditionalNode
 from cottax.core.conditional import Start, Steps
-from cottax.relational.contracts import FixedPointIteration, Minimisation, RootFinding
+from cottax.algebraic.contracts import FixedPointIteration, Minimisation, RootFinding
 from cottax.consumers.execution import Runnable
 from cottax.core.valued import with_values
 from cottax.consumers.execution.interface_types import Posed
 import purposes
 from cottax.pytree.path import NodePath, VarPath
-from cottax.core.realisation import implemented
-from cottax.relational import Eq, Le, Relation, RelationalCondition
-from cottax.relational.consumers.execution.jax_solvers.canonical_nlp import Canonical, canonical
-from cottax.relational.consumers.execution.jax_solvers import BFGS, Newton, Picard
-from cottax.relational.consumers.execution.jax_solvers.canonical_nlp import next_values
+from cottax.core.implementation import implemented
+from cottax.algebraic import Eq, Le, Relation, AlgebraicCondition
+from cottax.algebraic.consumers.execution.jax_solvers.canonical_nlp import Canonical, canonical
+from cottax.algebraic.consumers.execution.jax_solvers import BFGS, Newton, Picard
+from cottax.algebraic.consumers.execution.jax_solvers.canonical_nlp import next_values
 from graphs import graph_of, interior, driven as with_driver
 from cottax.consumers.execution import run
 
@@ -67,7 +67,7 @@ def two_of_one(u):
 
 # ---------------------------------------------------------------- the forms
 
-MIXED = RelationalCondition((Relation(V('u'), V('a'), Eq),
+MIXED = AlgebraicCondition((Relation(V('u'), V('a'), Eq),
                              Relation(None, V('c'), Le),
                              Relation(V('b'), None, Eq)), (Objective(V('f'), Min),), (V('u'),), ())
 
@@ -81,7 +81,7 @@ def test_the_canonical_form_reads_each_side_from_the_unknowns_the_values_or_zero
 
 
 def test_a_residual_is_formed_leaf_wise_over_pytree_sides():
-    condition = RelationalCondition((Relation(V('a'), V('b'), Eq),
+    condition = AlgebraicCondition((Relation(V('a'), V('b'), Eq),
                                      Relation(None, V('b'), Eq)), (), (V('u'),), ())
     d, neg = canonical(condition, (0.0,), ({'x': 5.0, 'y': (1.0,)},
                                             {'x': 2.0, 'y': (4.0,)})).equalities
@@ -90,7 +90,7 @@ def test_a_residual_is_formed_leaf_wise_over_pytree_sides():
 
 
 def test_next_values_are_the_right_sides_in_the_order_of_the_unknowns():
-    condition = RelationalCondition((Relation(V('v'), V('gv'), Eq),
+    condition = AlgebraicCondition((Relation(V('v'), V('gv'), Eq),
                                      Relation(V('u'), V('gu'), Eq)), (), (V('u'), V('v')), ())
     assert next_values(condition, (0.0, 0.0), (1.0, 2.0)) == (2.0, 1.0)
 
@@ -109,7 +109,7 @@ def posed(node, fn, *context) -> Posed:
                  interior((*node.condition.unknowns, *context), node.condition.reads_inside, fn))
 
 
-SQUARE_ROOT = RelationalCondition((Relation(V('r'), None, Eq),), (), (V('u'),), ())
+SQUARE_ROOT = AlgebraicCondition((Relation(V('r'), None, Eq),), (), (V('u'),), ())
 
 
 @pytest.mark.slow
@@ -151,7 +151,7 @@ def test_an_eager_newton_compiles_once_per_node_not_once_per_call():
 
 @pytest.mark.slow
 def test_a_newton_counts_squareness_in_leaves_not_relations():
-    node = driven_node(RelationalCondition((Relation(V('r1'), None, Eq),
+    node = driven_node(AlgebraicCondition((Relation(V('r1'), None, Eq),
                                             Relation(V('r2'), None, Eq)), (), (V('u'),), ()),
                        RootFinding)
     (u,), _ = Newton(**TIGHT)(posed(node, two_of_one), (), {Start: (jnp.asarray([1.0, 0.0]),)})
@@ -175,7 +175,7 @@ def cosine(driver, implementation, reports=()) -> Runnable:
     '''`u = a * cos(u)`, a contraction for `a < 1`.'''
     graph = graph_of(OrderedMap({
         N('g')  : call([V('u'), V('a')], [V('gu')], lambda u, a: a * jnp.cos(u)),
-        N('fix'): driven(RelationalCondition((Relation(V('u'), V('gu'), Eq),), (), (V('u'),), ()),
+        N('fix'): driven(AlgebraicCondition((Relation(V('u'), V('gu'), Eq),), (), (V('u'),), ()),
                          driver, implementation, reports),
     }))
     Runnable.prove(graph)
@@ -185,7 +185,7 @@ def cosine(driver, implementation, reports=()) -> Runnable:
 # `(u - a)^2 + 1`, least at `u = a`.
 BOWL = graph_of(OrderedMap({
     N('f')  : call([V('u'), V('a')], [V('f')], lambda u, a: (u - a) ** 2 + 1.0),
-    N('opt'): driven(RelationalCondition((), (Objective(V('f'), Min),), (V('u'),), ()),
+    N('opt'): driven(AlgebraicCondition((), (Objective(V('f'), Min),), (V('u'),), ()),
                      Minimisation, BFGS(**TIGHT), [V('n')]),
 }))
 Runnable.prove(BOWL)
@@ -234,7 +234,7 @@ def test_the_proof_refuses_a_solver_of_another_family():
     with pytest.raises(TypeError, match='serves RootFinding'):
         Runnable.prove(graph_of(OrderedMap({
             N('f')  : call([V('u'), V('a')], [V('f')], lambda u, a: (u - a) ** 2),
-            N('opt'): driven(RelationalCondition((), (Objective(V('f'), Min),), (V('u'),), ()),
+            N('opt'): driven(AlgebraicCondition((), (Objective(V('f'), Min),), (V('u'),), ()),
                              Minimisation, Newton()),
         })))
     with pytest.raises(TypeError, match='serves FixedPointIteration'):

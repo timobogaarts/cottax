@@ -1,4 +1,4 @@
-'''Registers the JSON `Spelling` of a relational condition.'''
+'''Registers the JSON `Spelling` of an algebraic condition.'''
 
 from typing import Any
 
@@ -6,7 +6,7 @@ from ...core import Place, Violation
 from ...core.frozen import answers
 from ...consumers.json.interface import Spelling
 from ...consumers.json.interface_types import Reader, Writer
-from ..relational_condition import Eq, Le, Max, Min, Objective, Relation, RelationalCondition
+from ..algebraic_condition import Eq, Le, Max, Min, Objective, Relation, AlgebraicCondition
 
 
 RELS = {'eq': Eq, 'le': Le}
@@ -22,14 +22,14 @@ def word_of(table: dict[str, type], marker: type) -> str | None:
     return next((k for k, m in table.items() if m is marker), None)
 
 
-@answers(RelationalCondition)
-class RelationalSpelling(Spelling[RelationalCondition]):
+@answers(AlgebraicCondition)
+class AlgebraicSpelling(Spelling[AlgebraicCondition]):
     '''The relations, each `op` by its word in `RELS`; the objectives, each `sense` by its
     word in `SENSES`; the unknowns and parameters.'''
 
-    kind = 'relational'
+    kind = 'algebraic'
 
-    def write[V: Place](self, node: RelationalCondition[V], w: Writer[Any, V]) -> dict:
+    def write[V: Place](self, node: AlgebraicCondition[V], w: Writer[Any, V]) -> dict:
         def relation(x: Relation[V]) -> dict:
             if (op := word_of(RELS, x.op)) is None:
                 raise w.refuse(x.op.__name__, 'a relation with no spelling in `RELS`')
@@ -44,13 +44,13 @@ class RelationalSpelling(Spelling[RelationalCondition]):
                 'unknowns': w.places(node.unknowns),
                 'parameters': w.places(node.parameters)}
 
-    def read[V: Place](self, data: dict, r: Reader[Any, V]) -> RelationalCondition[V]:
+    def read[V: Place](self, data: dict, r: Reader[Any, V]) -> AlgebraicCondition[V]:
         def marker(table: str, word: str) -> type:
             if (found := TABLES[table].get(word)) is None:
                 raise UnknownWord(r.name, table, word).raised
             return found
         side = lambda p: None if p is None else r.place(p)
-        return RelationalCondition(
+        return AlgebraicCondition(
             tuple(Relation(side(x['lhs']), side(x['rhs']), marker('RELS', x['op']))
                   for x in data['relations']),
             tuple(Objective(r.place(o['place']), marker('SENSES', o['sense']))

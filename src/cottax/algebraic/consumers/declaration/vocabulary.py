@@ -1,5 +1,5 @@
 '''
-The relational declaring part of a `Surface`: `RelationalDeclaring`, the implicit models,
+The algebraic declaring part of a `Surface`: `AlgebraicDeclaring`, the implicit models,
 the constraints and the condition nodes; and the readings of its arguments (`within_of` and `against_of` for the constraints, `bounds_of`, `design_of`,
 `targets_of`), written over the declaring part's `term` and `per_place`.
 '''
@@ -9,7 +9,7 @@ from typing import Any
 
 from ....core import Condition, NodeDefinition, Place, PlaceToPlace
 from ....core.frozen import OrderedMap, choice
-from ... import Eq, Max, Min, Objective, Rel, Relation, RelationalCondition, Scaling
+from ... import Eq, Max, Min, Objective, Rel, Relation, AlgebraicCondition, Scaling
 from ....consumers.declaration.interface import Declaring
 from ....consumers.declaration.interface_types import (
     Declaration, Keyword, PlaceWithValue, Side, declares,
@@ -32,7 +32,7 @@ type Within[P]  = Pair[P] | Mapping[Named[P], Pair[P]] | None
 type Against[P] = Side[P] | Mapping[Named[P], Side[P]] | None
 # An equality's target, either one side for the one output there is, or a mapping of each output to its side, or None for no target.
 
-type SubjectTo  = Constraint | RelationalCondition | Iterable[Constraint | RelationalCondition]
+type SubjectTo  = Constraint | AlgebraicCondition | Iterable[Constraint | AlgebraicCondition]
 # What a problem is subject to: one constraint wrapper or bare requirement, or a collection.
 
 type Design[P]  = tuple[Named[P], ...] | list[Named[P]] | Mapping[Named[P], Pair[P]]
@@ -53,10 +53,10 @@ def against_of[V](surface: Declaring, fn: Any, outputs: tuple[V, ...], against: 
 
 
 @choice(Part)
-class RelationalDeclaring(Declaring):
+class AlgebraicDeclaring(Declaring):
     '''
-    The relational declarations: implicit models and constraints as functions, and the
-    relational conditions over them.
+    The algebraic declarations: implicit models and constraints as functions, and the
+    algebraic conditions over them.
     '''
 
     # ------------------------------------------------------------ wrappers
@@ -87,10 +87,10 @@ class RelationalDeclaring(Declaring):
 
     # ------------------------------------------------------------ condition nodes
 
-    def requirement(self, condition: Place, op: type[Rel] = Eq) -> RelationalCondition:
+    def requirement(self, condition: Place, op: type[Rel] = Eq) -> AlgebraicCondition:
         '''`c op 0`, determining nothing: held by a problem subject to it, or where an
         architecture puts it.'''
-        return RelationalCondition((Relation(condition, None, op),), (), (), ())
+        return AlgebraicCondition((Relation(condition, None, op),), (), (), ())
 
     def satisfy(self, *, design: Design, subject_to: SubjectTo = ()) -> Problem:
         '''Any point of `design` (names, or a mapping to `(lo, hi)`) meeting the constraints
@@ -130,7 +130,7 @@ def _problem(surface: Declaring, objectives: tuple[Objective, ...], design: Desi
     return Problem(unknowns, bounds, objectives, (subject_to,) if one else tuple(subject_to))
 
 
-# ---------------------------------------------------------------- the relational readings
+# ---------------------------------------------------------------- the algebraic readings
 
 def bounds_of[V](surface: Declaring, among: tuple[V, ...], within: Within) -> Bounds[V]:
     '''The `(lo, hi)` written on `among`, one pair for the one place there is or a mapping of

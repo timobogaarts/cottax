@@ -1,8 +1,8 @@
 '''
 The declaration surface over the toy place `test_answers` declares in, with no pytree and no
-jax: every relational kind, a constraint, a bounded optimisation subject to it, and a
-declaration, all through a `Surface` of cottax's and relational's parts; a part of its own, stating two
-kinds with `declares` and a driver family cottax does not ship, joined to the relational one; and
+jax: every algebraic kind, a constraint, a bounded optimisation subject to it, and a
+declaration, all through a `Surface` of cottax's and algebraic's parts; a part of its own, stating two
+kinds with `declares` and a driver family cottax does not ship, joined to the algebraic one; and
 conventions reading a term their way.
 '''
 
@@ -20,7 +20,7 @@ from cottax.core.plan import Plan
 from cottax.core.conditional import AssignDriver
 from cottax.core.conditional import DriverFamily, PerUnknown, Side
 from cottax.core.conditional import Start
-from cottax.relational.contracts import FixedPointIteration
+from cottax.algebraic.contracts import FixedPointIteration
 from cottax.consumers.execution import Runnable, Drive
 from cottax.core.valued import Value, WithValues, WithoutValues, values_of, with_values
 from cottax.consumers.execution.interface import DriverImplementation
@@ -40,10 +40,10 @@ from cottax.pytree.consumers.surface import Under
 place_of = absolute.place
 from cottax.pytree.consumers.surface import node_of
 from cottax.pytree.path import GetAttrKey
-from cottax.relational.consumers.declaration.vocabulary import RelationalDeclaring
-from cottax.relational.consumers.declaration.declarations import Residual
-from cottax.relational import (
-    Eq, Le, Max, Objective, Relation, RelationalCondition, is_root_find,
+from cottax.algebraic.consumers.declaration.vocabulary import AlgebraicDeclaring
+from cottax.algebraic.consumers.declaration.declarations import Residual
+from cottax.algebraic import (
+    Eq, Le, Max, Objective, Relation, AlgebraicCondition, is_root_find,
 )
 from cottax.consumers.visualization.kinds import problem_type_of
 from test_answers import T, Tok, Toks
@@ -51,9 +51,9 @@ from cottax.consumers.execution import run
 
 
 def toy(*parts, conventions=Shipped()):
-    '''The surface over the toy place, joining cottax's and relational's declarations and
+    '''The surface over the toy place, joining cottax's and algebraic's declarations and
     `parts`.'''
-    return type('Toy', (RelationalDeclaring, *parts), {})(Toks(), conventions)
+    return type('Toy', (AlgebraicDeclaring, *parts), {})(Toks(), conventions)
 
 
 def test_the_surface_declares_over_a_place_of_its_own():
@@ -229,7 +229,7 @@ class Bracketed(Paired):
 
     @property
     def condition(self):
-        return RelationalCondition(tuple(Relation(r, None, Eq) for r in self.function_outputs),
+        return AlgebraicCondition(tuple(Relation(r, None, Eq) for r in self.function_outputs),
                                    (), self.outputs, ())
 
 
@@ -339,8 +339,8 @@ def test_two_parts_offering_one_word_are_refused_where_they_are_joined():
 
     with pytest.raises(TypeError, match='both implement `residual`'):
         toy(Rival)
-    with pytest.raises(TypeError, match='overrides the one RelationalDeclaring implements'):
-        class Again(RelationalDeclaring):
+    with pytest.raises(TypeError, match='overrides the one AlgebraicDeclaring implements'):
+        class Again(AlgebraicDeclaring):
             residual = declares(Residual, '''Again.''')
 
 

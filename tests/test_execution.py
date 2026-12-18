@@ -1,9 +1,9 @@
 '''
-`consumers/execution/`: a realised graph proved callable and run in plain Python, in a toy
+`consumers/execution/`: an implemented graph proved callable and run in plain Python, in a toy
 place of plain strings -- no jax, no path, no pytree -- so both are shown generic in the
 place.
 
-The model is `test_realisation_run`'s, one implicit discipline exact to
+The model is `test_implementation_run`'s, one implicit discipline exact to
 `u = (k + sqrt(k^2 + 4k)) / 2` with `k = 1 + x`, and nested under an outer problem
 finding the `x` that makes `f - t` vanish: one iteration of it a whole inner solve.
 '''
@@ -33,9 +33,9 @@ from cottax.consumers.execution.refusals import (
     AnsweredUnlike, ImplementsAnother, NotADriverImplementation, NotCallable, NotSupported, ReturnedUnlike,
 )
 from cottax.consumers.execution.interface import DriverImplementation
-from cottax.core.realisation import implemented, Realised, RealisedNodes, Unimplement
+from cottax.core.implementation import implemented, Implemented, ImplementedNodes, Unimplement
 from cottax.consumers.execution import Drive
-from cottax.relational import Eq, Relation, RelationalCondition, is_root_find
+from cottax.algebraic import Eq, Relation, AlgebraicCondition, is_root_find
 from graphs import driven as with_driver, interior, refusals
 from cottax.core.refusal_kinds import PlaceUnknown
 
@@ -166,7 +166,7 @@ def definitions(close=newton) -> OrderedMap:
     return OrderedMap({
         W('Mesh')     : call([X],       [K],   lambda x: 1.0 + x),
         W('DiscA')    : call([U, K, Y], [R_U], lambda u, k, y: u * u - k * y),
-        CLOSE         : driven(CLOSE, RelationalCondition((Relation(R_U, None, Eq),), (), (U,), ()),
+        CLOSE         : driven(CLOSE, AlgebraicCondition((Relation(R_U, None, Eq),), (), (U,), ()),
                                close),
         W('DiscB')    : call([U],       [Y],   lambda u: 1.0 + u),
         W('Objective'): call([U, Y],    [F],   lambda u, y: u + y),
@@ -180,7 +180,7 @@ def flat(changes=OrderedMap()) -> Runnable:
 
 
 def nested() -> Runnable:
-    outer = driven(TARGET, RelationalCondition((Relation(G, None, Eq),), (), (X,), ()))
+    outer = driven(TARGET, AlgebraicCondition((Relation(G, None, Eq),), (), (X,), ()))
     aim   = call([F, T], [G], lambda f, t: f - t)
     graph = Graph(definitions() | {W('Aim'): aim,
                                                                      TARGET: outer},
@@ -274,7 +274,7 @@ def test_a_run_proves_the_graph_callable_itself():
     it is callable, the proof remembered on it, and one that is not is refused by name,
     before anything runs.'''
     graph = with_values(Graph(definitions(), {}), {X: 1.0, **INNER})
-    Realised.prove(graph)
+    Implemented.prove(graph)
     assert not recalled(graph, Runnable)
     run(graph)
     assert recalled(graph, Runnable)
@@ -388,7 +388,7 @@ def test_a_nested_solve_holds_the_same_proof_at_every_depth():
     outer, = [s for s in Schedule.of(graph).steps if isinstance(s, Enclosed)]
     inner, = [s for s in outer.interior.steps if isinstance(s, Enclosed)]
     assert (outer.encloser, inner.encloser) == (TARGET, CLOSE)
-    for level in (DrivenNodes, RealisedNodes, RunnableNodes):
+    for level in (DrivenNodes, ImplementedNodes, RunnableNodes):
         level.prove(outer.interior)
         level.prove(inner.interior)
 
@@ -556,14 +556,14 @@ def test_a_backend_wanting_some_of_the_conditions_runs_only_what_they_need():
     def counted(name, reads, owns, fn):
         return implemented(FunctionalNode(tuple(map(W, reads)), tuple(map(W, owns))),
                            lambda *a: (ran.append(name), fn(*a))[1])
-    solve = with_driver(ConditionalNode(RelationalCondition((Relation(W('r'), None, Eq),), (), (W('v'),), ())),
+    solve = with_driver(ConditionalNode(AlgebraicCondition((Relation(W('r'), None, Eq),), (), (W('v'),), ())),
                         Newton, OrderedMap({Start: (W('v0'),), Budget: (W('n'),)}))
     inside = Graph({W('A'): counted('A', ['x'], ['a'], lambda x: 2.0 * x),
                     W('R'): counted('R', ['v', 'x'], ['r'], lambda v, x: v * v - x),
                     W('S'): implemented(solve, newton),
                     W('B'): counted('B', ['v', 'k'], ['b'], lambda v, k: v + k),
                     W('C'): counted('C', ['b'], ['c'], lambda b: b)})
-    asked = RelationalCondition((Relation(W('a'), None, Eq), Relation(W('b'), None, Eq),
+    asked = AlgebraicCondition((Relation(W('a'), None, Eq), Relation(W('b'), None, Eq),
                                  Relation(W('k'), None, Eq)), (), (X,), ())
     posed   = Posed(asked, (), inside)
     values  = {W('k'): 1.0, W('v0'): 1.0, W('n'): 50}

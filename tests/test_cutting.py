@@ -9,46 +9,46 @@ import pytest
 from jax.tree_util import GetAttrKey
 
 from cottax.core import FunctionalNode, owns_inside, Nesting
-from cottax.relational import Min, Objective
+from cottax.algebraic import Min, Objective
 from cottax.core.maths.executable import Executable
 from cottax.core.plan import Cut, Nest, Plan
 from cottax.core.frozen import violations
-from cottax.core.realisation import implemented
+from cottax.core.implementation import implemented
 from cottax.consumers.architectures import IDF, MDF, SAND
 from cottax.consumers.architectures.cut_rules import (
     ByName, CutRule, GaussSeidel, GaussSeidelMinimal, GaussSeidelOrdered, Jacobi, NoCuts,
     coupling_reads, cuts_per_cycle, gauss_seidel, minimal_feedback_order, per_functional_cycle,
 )
 from cottax.consumers.architectures import AtFirstMember, CloseFunctionalCycles, closed
-from cottax.relational.consumers.architectures import FixedPointClosing
+from cottax.algebraic.consumers.architectures import FixedPointClosing
 import purposes
 from cottax.core.frozen import OrderedMap
 from cottax.pytree.path import NodePath, VarPath
-from cottax.relational import Eq, Le, Relation, RelationalCondition, is_optimise
+from cottax.algebraic import Eq, Le, Relation, AlgebraicCondition, is_optimise
 from cottax.consumers.architectures import Combine
-from cottax.relational.rewrites import FixedPointCut
+from cottax.algebraic.rewrites import FixedPointCut
 from cottax.consumers.visualization.sequencing import Run, Solve, entries
 from graphs import functional, graph_of
 
 HAT, MINT_MDA = purposes.Copy(), purposes.Closure()
 
 
-def optimise(objective, unknowns, inequalities=()) -> RelationalCondition:
-    return RelationalCondition(tuple(Relation(g, None, Le) for g in inequalities),
+def optimise(objective, unknowns, inequalities=()) -> AlgebraicCondition:
+    return AlgebraicCondition(tuple(Relation(g, None, Le) for g in inequalities),
                                (Objective(objective, Min),), unknowns, ())
 
 
-def root_find(conditions, unknowns) -> RelationalCondition:
-    return RelationalCondition(tuple(Relation(c, None, Eq) for c in conditions), (), unknowns, ())
+def root_find(conditions, unknowns) -> AlgebraicCondition:
+    return AlgebraicCondition(tuple(Relation(c, None, Eq) for c in conditions), (), unknowns, ())
 
 
-def fixed_point(conditions, unknowns) -> RelationalCondition:
-    return RelationalCondition(tuple(Relation(u, c, Eq) for u, c in zip(unknowns, conditions)),
+def fixed_point(conditions, unknowns) -> AlgebraicCondition:
+    return AlgebraicCondition(tuple(Relation(u, c, Eq) for u, c in zip(unknowns, conditions)),
                                (), unknowns, ())
 
 
-def requirement(condition, op=Le) -> RelationalCondition:
-    return RelationalCondition((Relation(condition, None, op),), (), (), ())
+def requirement(condition, op=Le) -> AlgebraicCondition:
+    return AlgebraicCondition((Relation(condition, None, op),), (), (), ())
 
 
 def V(*keys) -> VarPath:
@@ -250,7 +250,7 @@ def test_bodies_is_the_rule_over_the_function_nodes(sellar, implicit):
     assert per_functional_cycle(sellar, Jacobi()) == ({V('y1'): (D2,), V('y2'): (D1,)},)
     assert per_functional_cycle(implicit, Jacobi()) == ()          # all of it is state coupling
     g = graph_of(OrderedMap({**dict(sellar.definitions),
-                          N('req'): RelationalCondition((Relation(V('y1'), None, Le),), (), (), ())}))
+                          N('req'): AlgebraicCondition((Relation(V('y1'), None, Le),), (), (), ())}))
     assert per_functional_cycle(g, GaussSeidel()) == per_functional_cycle(sellar, GaussSeidel())
 
 

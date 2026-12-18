@@ -1,5 +1,5 @@
 '''
-The relational declarations: a function paired with a condition node over what it outputs
+The algebraic declarations: a function paired with a condition node over what it outputs
 (an implicit model, a constraint), and a problem holding the constraints it is subject to.
 '''
 from collections.abc import Iterator
@@ -12,7 +12,7 @@ from ...mints import Cond, Require
 from ....consumers.declaration.interface_types import (
     Declaration, Facts, Paired, PlaceWithValue, Solve, given_in, merged_facts,
 )
-from ... import Eq, Le, Objective, Relation, RelationalCondition
+from ... import Eq, Le, Objective, Relation, AlgebraicCondition
 
 
 # ----------------------------------- Implicit Models
@@ -40,8 +40,8 @@ class Residual[N: Label, V: Place](Implicit[N, V]):
     '''The function returns a residual per unknown, each held at zero: `^cond.u = 0`.'''
 
     @property
-    def condition(self) -> RelationalCondition[V]:
-        return RelationalCondition(tuple(Relation(r, None, Eq) for r in self.function_outputs),
+    def condition(self) -> AlgebraicCondition[V]:
+        return AlgebraicCondition(tuple(Relation(r, None, Eq) for r in self.function_outputs),
                                    (), self.outputs, ())
 
 
@@ -50,8 +50,8 @@ class FixedPoint[N: Label, V: Place](Implicit[N, V]):
     point, `u = ^cond.u`.'''
 
     @property
-    def condition(self) -> RelationalCondition[V]:
-        return RelationalCondition(
+    def condition(self) -> AlgebraicCondition[V]:
+        return AlgebraicCondition(
             tuple(Relation(u, g, Eq) for u, g in zip(self.outputs, self.function_outputs)),
             (), self.outputs, ())
 # -------------------------------------- constraints
@@ -144,8 +144,8 @@ class InequalityConstraint[N: Label, V: Place](Constraint[N, V]):
         return self.bounds.terms
 
     @property
-    def condition(self) -> RelationalCondition[V]:
-        return RelationalCondition(self.bounds.relations(self.function_outputs), (), (),
+    def condition(self) -> AlgebraicCondition[V]:
+        return AlgebraicCondition(self.bounds.relations(self.function_outputs), (), (),
                                    self.bounds.parameters)
 
 
@@ -165,10 +165,10 @@ class EqualityConstraint[N: Label, V: Place](Constraint[N, V]):
         return tuple(self.targets.values())
 
     @property
-    def condition(self) -> RelationalCondition[V]:
+    def condition(self) -> AlgebraicCondition[V]:
         relations = tuple(Relation(o, None if (t := self.targets[o]) is None else t.place, Eq)
                           for o in self.function_outputs)
-        return RelationalCondition(relations, (), (), tuple(dict.fromkeys(
+        return AlgebraicCondition(relations, (), (), tuple(dict.fromkeys(
             t.place for t in self.targets.values() if t is not None)))
 
 # ---------------------------------------------------------------- a problem
@@ -176,7 +176,7 @@ class EqualityConstraint[N: Label, V: Place](Constraint[N, V]):
 def check_subject_to(problem: 'Problem') -> Iterator[Violation]:
     '''A problem is subject to constraint wrappers and requirements, nothing else.'''
     for c in problem.subject_to:
-        if not (isinstance(c, Constraint) or (isinstance(c, RelationalCondition)
+        if not (isinstance(c, Constraint) or (isinstance(c, AlgebraicCondition)
                                               and not c.unknowns)):
             yield NotHeldAs(repr(c))
 
@@ -191,12 +191,12 @@ def check_condition(problem: 'Problem') -> Iterator[Violation]:
     '''Its condition is a condition node: refused here, where it is written, not when declared.'''
     refused = (*check_subject_to(problem), *check_bounds_on_unknowns(problem))
     if not refused:                                      # its own refusals come first
-        yield from violations(RelationalCondition, *problem._condition_fields)
+        yield from violations(AlgebraicCondition, *problem._condition_fields)
 
 
 class Problem[N: Label, V: Place](Declaration[N, V]):
     '''
-    A relational condition node declared alone, with no body: the unknowns it determines,
+    An algebraic condition node declared alone, with no body: the unknowns it determines,
     their bounds, its objectives, and the constraints and requirements it is subject to.
     '''
 
@@ -205,13 +205,13 @@ class Problem[N: Label, V: Place](Declaration[N, V]):
     '''On the unknowns: `(lo, hi)` as written.'''
     objectives : tuple[Objective[V], ...]
     '''One for `optimise`, none for `satisfy`.'''
-    subject_to : tuple[Constraint[N, V] | RelationalCondition[V], ...]
+    subject_to : tuple[Constraint[N, V] | AlgebraicCondition[V], ...]
     '''Constraints and requirements held in this problem's one condition node.'''
 
     checks = (check_subject_to, check_bounds_on_unknowns, check_condition)
 
     @property
-    def holds(self) -> tuple[Constraint[N, V] | RelationalCondition[V], ...]:
+    def holds(self) -> tuple[Constraint[N, V] | AlgebraicCondition[V], ...]:
         return self.subject_to
 
     @property
@@ -223,7 +223,7 @@ class Problem[N: Label, V: Place](Declaration[N, V]):
         return ()
 
     @property
-    def held(self) -> tuple[RelationalCondition[V], ...]:
+    def held(self) -> tuple[AlgebraicCondition[V], ...]:
         '''The requirement of each constraint it is subject to.'''
         return tuple(c.condition if isinstance(c, Constraint) else c for c in self.subject_to)
 
@@ -235,8 +235,8 @@ class Problem[N: Label, V: Place](Declaration[N, V]):
                                      *(p for h in self.held for p in h.parameters)))))
 
     @property
-    def condition(self) -> RelationalCondition[V]:
-        return RelationalCondition(*self._condition_fields)
+    def condition(self) -> AlgebraicCondition[V]:
+        return AlgebraicCondition(*self._condition_fields)
 
     @property
     def given(self) -> OrderedMap[V, Any]:

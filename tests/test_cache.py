@@ -17,7 +17,7 @@ from jax.tree_util import GetAttrKey, tree_flatten, tree_structure
 from cottax.core.frozen import OrderedMap
 from cottax.pytree.path import NodePath, VarPath
 from cottax.core import FunctionalNode, Dependencies
-from cottax.core.realisation import implemented
+from cottax.core.implementation import implemented
 import purposes
 from graphs import graph_of
 from cottax.core.maths.graph import Graph
@@ -137,7 +137,7 @@ def every_cached_answer_is_the_real_one(*values) -> int:
 def rewritten_plan():
     '''A plan that primes at every op: each `FixedPointCut` is a `Cut` and an `Insert`.'''
     from cottax.core.plan import Cut, Plan
-    from cottax.relational.rewrites import FixedPointCut
+    from cottax.algebraic.rewrites import FixedPointCut
 
     n = 5
     g = graph_of(OrderedMap([

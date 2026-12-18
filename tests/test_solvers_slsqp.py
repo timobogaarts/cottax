@@ -12,20 +12,20 @@ from jax.tree_util import DictKey
 
 import equinox as eqx
 from cottax.core import FunctionalNode
-from cottax.relational import Min, Objective
+from cottax.algebraic import Min, Objective
 from cottax.core.frozen import OrderedMap
 from cottax.core import ConditionalNode
 from cottax.core.conditional import Start, Steps
-from cottax.relational.contracts import ConstrainedMinimisation
+from cottax.algebraic.contracts import ConstrainedMinimisation
 from cottax.consumers.execution import Runnable
 from cottax.core.valued import with_values
 import purposes
 from cottax.pytree.path import NodePath, VarPath
-from cottax.core.realisation import implemented
-from cottax.relational import Eq, Le, Relation, RelationalCondition
-from cottax.relational.consumers.execution.jax_solvers.canonical_nlp import Canonical, box, canonical
-from cottax.relational.consumers.execution.jax_solvers import ScipyMinimize
-from cottax.relational.consumers.execution.jax_solvers.host import HostProblem
+from cottax.core.implementation import implemented
+from cottax.algebraic import Eq, Le, Relation, AlgebraicCondition
+from cottax.algebraic.consumers.execution.jax_solvers.canonical_nlp import Canonical, box, canonical
+from cottax.algebraic.consumers.execution.jax_solvers import ScipyMinimize
+from cottax.algebraic.consumers.execution.jax_solvers.host import HostProblem
 from graphs import graph_of, driven
 from cottax.consumers.execution import run
 
@@ -67,7 +67,7 @@ def optimise(objective, design, relations, implementation, bounded=False, steps=
     parameters = tuple(b(u) for u in unknowns for b in (LOWER, UPPER)) if bounded else ()
     bounds     = tuple(r for u in unknowns for r in (Relation(LOWER(u), u, Le),
                                                      Relation(u, UPPER(u), Le))) if bounded else ()
-    condition  = RelationalCondition(tuple(relations) + bounds, (Objective(V(objective), Min),), unknowns,
+    condition  = AlgebraicCondition(tuple(relations) + bounds, (Objective(V(objective), Min),), unknowns,
                                      parameters)
     return implemented(
         driven(ConditionalNode(condition), ConstrainedMinimisation, OrderedMap({Start: tuple(STARTS(u) for u in unknowns)})
@@ -181,7 +181,7 @@ def test_the_jacobian_is_whichever_transform_the_implementation_holds():
 
 def test_a_limit_held_fixed_is_read_as_a_parameter():
     '''`(x - 5)^2` under `x <= g_max`, the limit a place the run is given: `x = g_max`.'''
-    condition = RelationalCondition((Relation(V('g'), V('g_max'), Le),), (Objective(V('f'), Min),), (V('x'),),
+    condition = AlgebraicCondition((Relation(V('g'), V('g_max'), Le),), (Objective(V('f'), Min),), (V('x'),),
                                     (V('g_max'),))
     out = solve({
         N('m')  : call(['x'], ['f', 'g'], lambda x: ((x - 5.0) ** 2, x)),
@@ -195,7 +195,7 @@ def test_a_bound_is_the_boxs_and_every_other_relation_the_forms():
     '''`lo <= x`, `x <= 0`, `0 <= y`, and a tighter `lo2 <= x`: the box holds the tightest
     of each side; the limit `g <= g_max` and the equality stay in the form.'''
     x, y = V('x'), V('y')
-    condition = RelationalCondition(
+    condition = AlgebraicCondition(
         (Relation(V('lo'), x, Le), Relation(x, None, Le), Relation(None, y, Le),
          Relation(V('lo2'), x, Le), Relation(V('g'), V('g_max'), Le), Relation(V('h'), None, Eq)),
         (Objective(V('f'), Min),), (x, y), (V('lo'), V('lo2'), V('g_max')))

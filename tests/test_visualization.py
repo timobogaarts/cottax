@@ -20,7 +20,7 @@ from jax.tree_util import DictKey, GetAttrKey
 from cottax.pytree.path import NodePath, VarPath
 from cottax.core import Executable, FunctionalNode, Executable
 from cottax.core.plan import Cut, Plan
-from cottax.core.realisation import implemented
+from cottax.core.implementation import implemented
 from cottax.core.frozen import OrderedMap
 from cottax.consumers.visualization.style import DARK, PYXDSM, TERRACOTTA
 from cottax.pytree.consumers.visualization import NoFormat
@@ -30,7 +30,7 @@ from cottax.consumers.visualization.lookup import spell_plain
 from cottax.consumers.visualization import render_html, render_matrix_svg, render_xdsm_svg
 from cottax.consumers.visualization.naming import PlainFormat
 import purposes
-from cottax.relational.rewrites import FixedPointCut
+from cottax.algebraic.rewrites import FixedPointCut
 from cottax.consumers.visualization.visualization import (
     _dot_pos,
     _dot_source,

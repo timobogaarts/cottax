@@ -1,4 +1,4 @@
-'''The rewrites on a relational condition: `Determine` and `Undetermine`, which name and drop
+'''The rewrites on an algebraic condition: `Determine` and `Undetermine`, which name and drop
 its unknowns, and `FixedPointCut`, cuts closed by a problem on their copies.'''
 
 from collections.abc import Iterator, Sequence
@@ -8,7 +8,7 @@ from ..core import (
     Violation,
 )
 from ..core.conditional.ops import chooses_unknowns
-from .relational_condition import Eq, Relation, RelationalCondition
+from .algebraic_condition import Eq, Relation, AlgebraicCondition
 
 
 # ---------------------------------------------------------------- the unknowns
@@ -92,7 +92,7 @@ class FixedPointCut[N: Label, V: Place](Composite[N, V]):
     @property
     def definition(self) -> ConditionalNode[V]:
         '''One relation per cut, paired by the order the cuts were given.'''
-        return ConditionalNode(RelationalCondition(
+        return ConditionalNode(AlgebraicCondition(
             relations  = tuple(Relation(m, v, Eq) for m, v in zip(self.copies, self.vars)),
             objectives = (),
             owns_inside = self.copies, reads_outside=(),

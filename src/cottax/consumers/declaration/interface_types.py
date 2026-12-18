@@ -16,7 +16,7 @@ from ...core import Attributes, ConditionalNode, FunctionalNode, Label, Mint, No
 from ...core.frozen import (
     AbstractClassVar, AbstractVar, Frozen, OrderedMap, answer, as_ordered_map, converted, name_of,
 )
-from ...core.realisation import implemented
+from ...core.implementation import implemented
 from ..surface.interface_types import Given, Key, Named, Surface
 from .refusals import FactsDiffer, HeldByValue, NoOutputs, NotPositional, ReadsUnlike, Unnamed
 

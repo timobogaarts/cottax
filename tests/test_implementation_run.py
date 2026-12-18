@@ -1,5 +1,5 @@
 '''
-A graph driven through `conditional/`, realised through `realisation/` and run by
+A graph driven through `conditional/`, implemented through `implementation/` and run by
 `execution`, with the default places the surface's `assign` fills in.
 
 The model is one implicit discipline, exact to
@@ -29,8 +29,8 @@ import purposes
 from cottax.core.frozen import OrderedMap
 from cottax.pytree.path import NodePath, VarPath
 from cottax.core.conditional import DriverFamily, PerCondition, PerUnknown, Side
-from cottax.core.realisation import implemented
-from cottax.relational import Eq, Relation, RelationalCondition, is_root_find
+from cottax.core.implementation import implemented
+from cottax.algebraic import Eq, Relation, AlgebraicCondition, is_root_find
 
 
 def v(name: str) -> VarPath:
@@ -50,7 +50,7 @@ def model():
     return graph_from_pytree({
         'Mesh'       : call([X],       [K],   lambda x: 1.0 + x),
         'DiscA'      : call([U, K, Y], [R_U], lambda u, k, y: u * u - k * y),
-        'DiscA.close': RelationalCondition((Relation(R_U, None, Eq),), (), (U,), ()),
+        'DiscA.close': AlgebraicCondition((Relation(R_U, None, Eq),), (), (U,), ()),
         'DiscB'      : call([U],       [Y],   lambda u: 1.0 + u),
         'Objective'  : call([U, Y],    [F],   lambda u, y: u + y),
     })

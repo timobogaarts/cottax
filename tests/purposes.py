@@ -5,7 +5,7 @@ from cottax.core import Closure, Copy, Mint
 from cottax.consumers.surface.interface_types import Given
 from cottax.core.conditional import Start, Steps
 from cottax.consumers.declaration.interface_types import Solve
-from cottax.relational.mints import Cond, Lower, Require, Target, Upper
+from cottax.algebraic.mints import Cond, Lower, Require, Target, Upper
 from cottax.ode.mints import Initial, Rate, Span
 from cottax.ode.contracts import Times, Trajectory
 

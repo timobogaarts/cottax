@@ -1,8 +1,8 @@
 '''
-The ODE condition, a second language beside `relational`, through every consumer with
+The ODE condition, a second language beside `algebraic`, through every consumer with
 nothing edited for it but its own answers. Declared through a surface joining three
 vocabularies, as a study with its own join writes it; driven by both features' driver
-families; run, differentiated and jitted with `diffrax`; nested under a relational
+families; run, differentiated and jitted with `diffrax`; nested under an algebraic
 optimiser; written to JSON and read back; drawn; and generic in the place, run on plain
 floats over a toy `Word` place.
 '''
@@ -31,13 +31,13 @@ from cottax.consumers.architectures import Combine
 from cottax.core.maths.definition import OwnsTwice, ReadsOwn
 from cottax.core.maths.executable import SeveralOutermost
 from cottax.core.refusal_kinds import OwnsInsideNotAChoice
-from cottax.relational.rewrites import Determine, Undetermine
+from cottax.algebraic.rewrites import Determine, Undetermine
 from cottax.core.frozen import OrderedMap, choice, violations
 from cottax.core.valued import Value, without_values
 from cottax.core.plan import Nest, Plan
 from graphs import refusals
 from cottax.core.conditional import AssignDriver, Driven, Start, Driver, DriverChoice
-from cottax.core.realisation import Implement, implemented
+from cottax.core.implementation import Implement, implemented
 from cottax.consumers.declaration import declare
 from cottax.consumers.execution import Runnable
 from cottax.core.valued import with_values
@@ -47,7 +47,7 @@ from cottax.consumers.visualization import render_html, render_matrix_svg, rende
 from cottax.consumers.visualization.xdsm import xdsm_struct
 from cottax.pytree.consumers.surface import node_of as node
 from cottax.pytree.path import VarPath
-from cottax.relational import Eq, FixedPointCut, Relation, RelationalCondition
+from cottax.algebraic import Eq, FixedPointCut, Relation, AlgebraicCondition
 from cottax.consumers.architectures import IDF, MDA, MDF, SAND
 from cottax.consumers.architectures.refusals import NotCombinable
 from cottax.ode import Dt, OdeCondition, is_ode
@@ -75,7 +75,7 @@ def diffrax_run(**settings):
 # ================================================================ the shipped surface
 
 s = cx.flat
-'''The shipped surface over a plain dict, relational's and the ODE's parts among its own.'''
+'''The shipped surface over a plain dict, algebraic's and the ODE's parts among its own.'''
 
 
 drive = s.drive
@@ -372,7 +372,7 @@ def algebraic(z, x, c):
 def index_one(c):
     '''`x' = -z`, `0 = z - c x`: the residual's problem nested in the ODE's, so every rate
     is read with `z` solved first.'''
-    from cottax.relational.consumers.execution.jax_solvers import Newton
+    from cottax.algebraic.consumers.execution.jax_solvers import Newton
     ode, inner = solve_at('relaxing'), solve_at('algebraic')
     plan = Plan(declare(relaxing, algebraic).graph) + Nest(inner, ode)
     graph = (plan + drive(Newton(rtol=1e-12, atol=1e-12), diffrax_run())).graph
@@ -408,7 +408,7 @@ def fitted():
 
 @pytest.mark.slow
 def test_an_ode_nested_under_an_optimiser_fits_its_rate():
-    from cottax.relational.consumers.execution.jax_solvers import BFGS
+    from cottax.algebraic.consumers.execution.jax_solvers import BFGS
     plan = (Plan(fitted().graph) + Nest(solve_at('decay'), node('opt'))
             + drive(BFGS(rtol=1e-10, atol=1e-10), diffrax_run()))
     tree = s.run(plan.graph, {cx.Inputs: ivp((0.0, 1.0), x=1.0)},
@@ -420,7 +420,7 @@ def test_an_ode_nested_under_an_optimiser_fits_its_rate():
 @pytest.mark.parametrize('final', [MDF, IDF])
 def test_mdf_and_idf_nest_the_ode_as_any_implicit_model_and_fit_its_rate(final):
     '''Each nests what the model declares, so the ODE is placed as the hand did it.'''
-    from cottax.relational.consumers.execution.jax_solvers import BFGS
+    from cottax.algebraic.consumers.execution.jax_solvers import BFGS
     plan = Plan(fitted().graph) + architecture(final)
     assert dict(plan.graph.within) == {solve_at('decay'): node('opt')}
     Executable.prove(plan.graph)
@@ -444,7 +444,7 @@ def fitted_index_one():
 
 def fit_index_one(plan) -> float:
     '''`c` fitted so that `x(0.8) = 1.5 e^(-1.6)`, from `c = 0.5`: `2`.'''
-    from cottax.relational.consumers.execution.jax_solvers import BFGS, Newton
+    from cottax.algebraic.consumers.execution.jax_solvers import BFGS, Newton
     plan += drive(BFGS(rtol=1e-10, atol=1e-10), Newton(rtol=1e-12, atol=1e-12), diffrax_run())
     return s.run(plan.graph, {cx.Inputs: ivp((0.0, 0.8), x=1.5)},
                  read_from=from_state({'z': 0.0, 'c': 0.5, 'target': 1.5 * math.exp(-1.6)}))['c']
@@ -470,7 +470,7 @@ def test_sand_refuses_the_index_one_ode_as_any():
 
 
 def test_an_mda_nests_the_algebraic_constraint_in_the_ode():
-    from cottax.relational.consumers.execution.jax_solvers import Newton
+    from cottax.algebraic.consumers.execution.jax_solvers import Newton
     plan = Plan(declare(relaxing, algebraic).graph) + MDA(GaussSeidel(), CLOSING)
     assert dict(plan.graph.within) == {solve_at('algebraic'): solve_at('relaxing')}
     graph = (plan + drive(Newton(rtol=1e-12, atol=1e-12), diffrax_run())).graph
@@ -503,7 +503,7 @@ def test_an_mda_cuts_nothing_inside_the_odes_loop_and_integrates_the_logistic():
 def test_mdf_cuts_nothing_inside_the_odes_loop_and_fits_the_logistic_rate():
     '''Under an optimiser the ODE's cycle is a box too: nested in the top, uncut, so the
     rate fitted to the logistic's end value is the logistic's.'''
-    from cottax.relational.consumers.execution.jax_solvers import BFGS
+    from cottax.algebraic.consumers.execution.jax_solvers import BFGS
     g = declare(squared, logistic, doubled, miss,
                 {'opt': s.optimise(design=('k',), minimise='f')}).graph
     plan = Plan(g) + architecture(MDF)
@@ -519,7 +519,7 @@ def test_a_closure_written_by_hand_through_the_loop_is_a_model_of_its_own():
     '''Shooting, written on purpose: cut by hand, `squared` reads the final state, so the
     closure solves `x = c + (x0 - c) e^(kT)` with `c = x^2`, not the logistic. Built, and
     never refused.'''
-    from cottax.relational.consumers.execution.jax_solvers import Picard
+    from cottax.algebraic.consumers.execution.jax_solvers import Picard
     closure = close('x', 'squared')
     plan = (Plan(declare(squared, logistic, doubled).graph) + closure
             + Nest(solve_at('logistic'), closure.at))

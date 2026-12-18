@@ -1,10 +1,10 @@
 '''
-`conditional/`'s driver and `realisation/` alone: the driver family, the driven node, the two
+`conditional/`'s driver and `implementation/` alone: the driver family, the driven node, the two
 implemented finals and the edits putting each on, over `core` and nothing else.
 
 Everything runs in a toy place of plain strings, with a condition node that holds no relation,
 so the two legs are shown generic in the place *and* in the condition node: what a driven node reads is
-`ConditionalNode`'s, and nothing here is jax, a path or a `RelationalCondition`. The toy
+`ConditionalNode`'s, and nothing here is jax, a path or a `AlgebraicCondition`. The toy
 place is `test_core`'s written again rather than imported, since that module takes jax.
 '''
 
@@ -26,8 +26,8 @@ from cottax.core import (
 )
 from cottax.core.maths.definition import relabelled
 from cottax.core.refusal_kinds import OwnsInsideDriven
-from cottax.core.realisation.implemented import ImplementationWithoutDriver
-from cottax.relational.rewrites import Undetermine
+from cottax.core.implementation.implemented import ImplementationWithoutDriver
+from cottax.algebraic.rewrites import Undetermine
 from cottax.core import Minting, PlaceOfNode
 from cottax.core.frozen import OrderedMap, answers
 from cottax.core.conditional import AssignDriver, Driven, UnassignDriver, Driver, DriverChoice
@@ -38,11 +38,11 @@ from cottax.core.conditional.driver import (
 from cottax.core.conditional.node import IndexRepeats, NotAccepted, RoleMisplaced, RoleNotHeld
 from cottax.core.conditional.ops import DrivenTwice, NotAConditionalNode, NotDriven
 from cottax.core.conditional.proof import Undriven
-from cottax.core.realisation import (
-    Implement, check_implementation_fits, implemented, Realised, Unimplement,
+from cottax.core.implementation import (
+    Implement, check_implementation_fits, implemented, Implemented, Unimplement,
     implementation_of, is_implemented,
 )
-from cottax.core.realisation.proof import NoImplementation
+from cottax.core.implementation.proof import NoImplementation
 from cottax.core.plan.composite_ops import (
     AttributeAlreadySet, AttributeNotSet, NoAttributeNamed,
 )
@@ -479,13 +479,13 @@ def test_a_driven_node_is_implemented_like_a_function():
 def test_the_outer_layer_comes_off_first():
     '''An implemented driven node is not driven again, implemented again or redetermined:
     each would change what the implementation was chosen for. Undriving it is the driven
-    layer's op, which cannot ask the realised layer's rule: the node it leaves is refused
-    where that rule is asked, by a realised graph.'''
+    layer's op, which cannot ask the implemented layer's rule: the node it leaves is refused
+    where that rule is asked, by an implemented graph.'''
     driven = AssignDriver(W('solve'), DriverChoice(Bare)).apply(graph())
     done   = Implement({W('solve'): print}).apply(driven)
     again  = Implement({W('solve'): print})
     undriven = UnassignDriver(W('solve')).apply(done)
-    assert ImplementationWithoutDriver in kinds(Realised.check(undriven))
+    assert ImplementationWithoutDriver in kinds(Implemented.check(undriven))
     assert kinds(refusals(AssignDriver(W('solve'), DriverChoice(Bare)), done)) == [DrivenTwice]
     assert kinds(refusals(again, done))                              == [AttributeAlreadySet]
     assert kinds(refusals(Undetermine(W('solve')), done)) == [OwnsInsideDriven]
@@ -493,8 +493,8 @@ def test_the_outer_layer_comes_off_first():
 
 def test_an_implementation_goes_on_a_function_or_a_driven_node():
     '''A bare condition node is refused one: nothing says what would run it until a driver
-    is on. The realised layer's rule, asked by `Implement` before the graph is touched and by
-    a realised graph; built by hand, the node exists until then.'''
+    is on. The implemented layer's rule, asked by `Implement` before the graph is touched and by
+    an implemented graph; built by hand, the node exists until then.'''
     bare = implemented(Holds((r,), (u,)), print)
     assert kinds(check_implementation_fits.node(W('solve'), bare)) == [ImplementationWithoutDriver]
     assert kinds(refusals(Implement({W('solve'): print}), graph())) == [ImplementationWithoutDriver]
@@ -535,15 +535,15 @@ def test_an_op_naming_nothing_is_refused():
 
 # ---------------------------------------------------------------- the proofs
 
-def test_driven_then_realised():
+def test_driven_then_implemented():
     '''A driver on every problem, then what runs every node -- each level refusing
     what it adds, by kind, and nothing a backend asks.'''
     g0     = graph()
     driven = AssignDriver(W('solve'), DriverChoice(Solo, (Steps,))).apply(g0)
     done   = Implement({W('body'): len, W('solve'): print}).apply(driven)
     assert kinds(Driven.check(g0)) == [Undriven]
-    assert kinds(Realised.check(driven)) == [NoImplementation, NoImplementation]
-    Realised.prove(done)
+    assert kinds(Implemented.check(driven)) == [NoImplementation, NoImplementation]
+    Implemented.prove(done)
     assert recalled(done, Driven)
 
 

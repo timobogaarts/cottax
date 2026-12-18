@@ -3,8 +3,8 @@ The language a condition node is written in: relations, objectives, and rewrites
 
 Dependency:
 
-relational_condition             (Rel / Eq / Le, Relation, Sense / Min / Max, Objective,
- ||                               RelationalCondition, its `+`)
+algebraic_condition             (Rel / Eq / Le, Relation, Sense / Min / Max, Objective,
+ ||                               AlgebraicCondition, its `+`)
  ||----------------------------
  \/            \/             \/
 rewrites      programme      classification   (rewrites: Determine / Undetermine, and
@@ -19,8 +19,8 @@ Imported by name, not here: `contracts`, and what the language tells each consum
 
 '''
 
-from .relational_condition import (
-    Eq, Le, Max, Min, Objective, Rel, Relation, RelationalCondition, Sense,
+from .algebraic_condition import (
+    Eq, Le, Max, Min, Objective, Rel, Relation, AlgebraicCondition, Sense,
 )
 from .classification import (
     is_constrained_optimise, is_equalities, is_feasibility, is_fixed_point,
@@ -31,7 +31,7 @@ from .rewrites import Determine, FixedPointCut, Undetermine
 from .programme import Programme, Scaling, programme
 
 __all__ = [
-    'Eq', 'Le', 'Rel', 'Relation', 'RelationalCondition', 'Sense', 'Min', 'Max', 'Objective',
+    'Eq', 'Le', 'Rel', 'Relation', 'AlgebraicCondition', 'Sense', 'Min', 'Max', 'Objective',
     'is_constrained_optimise', 'is_equalities', 'is_feasibility', 'is_fixed_point',
     'is_optimise', 'is_root_find',
     'is_unconstrained_optimise',

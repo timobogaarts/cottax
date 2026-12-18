@@ -424,9 +424,9 @@ a node, a place or a node name, anything a study writes, a purpose, or a kind of
 (per kind, or per kind and purpose: plan's, `core/plan/places.py`).'''
 
 SHIPPED = {
-    'NodeDrawing':      {'RelationalCondition': 'RelationalDrawing', 'OdeCondition': 'OdeDrawing'},
-    'Spelling':         {'RelationalCondition': 'RelationalSpelling', 'OdeCondition': 'OdeSpelling'},
-    'ModelReading':     {'RelationalCondition': 'RelationalModel', 'OdeCondition': 'OdeModel'},
+    'NodeDrawing':      {'AlgebraicCondition': 'AlgebraicDrawing', 'OdeCondition': 'OdeDrawing'},
+    'Spelling':         {'AlgebraicCondition': 'AlgebraicSpelling', 'OdeCondition': 'OdeSpelling'},
+    'ModelReading':     {'AlgebraicCondition': 'AlgebraicModel', 'OdeCondition': 'OdeModel'},
     'PlaceDrawing':     {'Path': 'PathDrawing'},
     'PlaceCodec':       {'VarPath': 'PytreeCodec'},
     'LabelCodec':       {'NodePath': 'PytreeLabelCodec'},
@@ -437,11 +437,11 @@ SHIPPED = {
     'Written':          {'Keys': 'WrittenKeys'},
     'MintDrawing':      {'Cond': 'CondDrawing', 'Rate': 'RateDrawing', 'Initial': 'InitialDrawing'},
 }
-'''What `relational`, `ode` and `pytree` answer, per interface: the class answered for and
+'''What `algebraic`, `ode` and `pytree` answer, per interface: the class answered for and
 the answer.'''
 
 UNANSWERED = {
-    ('InsideDrawing', 'RelationalCondition'): 'a solve\'s inside is ringed whole',
+    ('InsideDrawing', 'AlgebraicCondition'): 'a solve\'s inside is ringed whole',
     ('InsideDrawing', 'OdeCondition'):        'as a solve\'s',
     ('DataStructure', 'NodePath'): 'a node name indexes nothing in a caller\'s data',
     ('PlaceCodec', 'NodePath'):    'a node name is written by a `LabelCodec`',
@@ -453,14 +453,14 @@ UNANSWERED = {
 TABLE = '''
 import json
 import cottax.consumers.execution, cottax.consumers.json, cottax.consumers.visualization
-import cottax.pytree.consumers, cottax.relational.consumers, cottax.core
+import cottax.pytree.consumers, cottax.algebraic.consumers, cottax.core
 import cottax.ode.consumers
 from cottax.core.frozen import Answer, answered
 from cottax.ode import OdeCondition
-from cottax.relational import RelationalCondition
+from cottax.algebraic import AlgebraicCondition
 from cottax.pytree.path import NodePath, VarPath
 table = {i.__qualname__: {c.__qualname__: type(a).__qualname__ for c, a in t.items()
-                          if type(a).__module__.startswith(('cottax.relational', 'cottax.ode',
+                          if type(a).__module__.startswith(('cottax.algebraic', 'cottax.ode',
                                                             'cottax.pytree'))}
          for i, t in answered().items()}
 from cottax.core import Condition, Label, Mint, NodeDefinition, Place
@@ -482,7 +482,7 @@ categories = {c.__qualname__: category(c) for c in Answer.__subclasses__()}
 def found(i, cls):
     return any(k in t for k in cls.__mro__ for j, t in answered().items() if j.__qualname__ == i)
 cells = {i: {c.__qualname__: found(i, c)
-             for c in (RelationalCondition, OdeCondition, VarPath, NodePath)}
+             for c in (AlgebraicCondition, OdeCondition, VarPath, NodePath)}
          for i in interfaces}
 print(json.dumps({'table': {i: t for i, t in table.items() if t}, 'interfaces': interfaces,
                   'categories': categories, 'cells': cells}))
@@ -503,7 +503,7 @@ def test_the_table_of_what_the_shipped_features_answer():
         NODE_INTERFACES, PLACE_INTERFACES, WRITTEN_INTERFACES, PURPOSE_INTERFACES, ATTRIBUTE_INTERFACES)
     empty = {(i, c) for i, row in got['cells'].items() for c, ok in row.items() if not ok
              and i not in WRITTEN_INTERFACES | PURPOSE_INTERFACES | ATTRIBUTE_INTERFACES
-             and (c in ('RelationalCondition', 'OdeCondition')) == (i in NODE_INTERFACES)}
+             and (c in ('AlgebraicCondition', 'OdeCondition')) == (i in NODE_INTERFACES)}
     assert empty == set(UNANSWERED)
 
 

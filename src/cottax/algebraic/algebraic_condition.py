@@ -1,6 +1,6 @@
 '''
 The condition written as relations: a `Rel` marker, a `Relation` between two places,
-and `RelationalCondition`, relations and objectives over places with the unknowns they
+and `AlgebraicCondition`, relations and objectives over places with the unknowns they
 determine and the parameters they hold fixed, and `join`, two stated as one.
 '''
 
@@ -100,14 +100,14 @@ class Objective[V: Place](Frozen):
     def __repr__(self) -> str:
         return f'{self.sense.symbol} {self.place}'
 
-#---------------------- relational condition
+#---------------------- algebraic condition
 
-def check_relates_something(node: 'RelationalCondition') -> Iterator[Violation]:
+def check_relates_something(node: 'AlgebraicCondition') -> Iterator[Violation]:
     '''It relates something: a condition met by every value is not a condition.'''
     if not node.relations and not node.objectives:
         yield RelatesNothing(type(node).__name__)
 
-def check_parameters(node: 'RelationalCondition') -> Iterator[Violation]:
+def check_parameters(node: 'AlgebraicCondition') -> Iterator[Violation]:
     '''A parameter is held fixed: a term of some relation, and never the only kind of term
     in one. That it is never moved needs no rule here: a parameter is read outside, so one
     that is an unknown is refused as `ReadsOwn`, and one an objective is as
@@ -119,7 +119,7 @@ def check_parameters(node: 'RelationalCondition') -> Iterator[Violation]:
                       if r.terms and all(t in node.parameters for t in r.terms)):
         yield FixedRelation(fixed)
 
-class RelationalCondition[V: Place](ChoosesUnknowns[V]):
+class AlgebraicCondition[V: Place](ChoosesUnknowns[V]):
     '''A condition: relations and objectives over places, the unknowns it determines and
     the parameters it holds fixed. Every other term is read inside. Joins another (`join`).'''
 
@@ -146,20 +146,20 @@ class RelationalCondition[V: Place](ChoosesUnknowns[V]):
             t for r in self.relations for t in r.terms
             if t not in self.unknowns and t not in self.parameters)
 
-    def join(self, other: 'RelationalCondition[V]') -> 'RelationalCondition[V]':
-        '''The join with another relational condition: relations, objectives and unknowns
+    def join(self, other: 'AlgebraicCondition[V]') -> 'AlgebraicCondition[V]':
+        '''The join with another algebraic condition: relations, objectives and unknowns
         concatenated, this side first; the parameters too, a place both hold fixed once.
         What `Combine` folds by, through this kind's `ModelReading`.'''
-        return RelationalCondition(self.relations  + other.relations,
+        return AlgebraicCondition(self.relations  + other.relations,
                                    self.objectives + other.objectives,
                                    self.unknowns   + other.unknowns,
                                    self.parameters + tuple(p for p in other.parameters
                                                            if p not in self.parameters))
 
-    def with_owns_inside(self, owns_inside: tuple[V, ...]) -> 'RelationalCondition[V]':
+    def with_owns_inside(self, owns_inside: tuple[V, ...]) -> 'AlgebraicCondition[V]':
         return dataclasses.replace(self, owns_inside=owns_inside)
 
-    def relabel(self, renaming: Renaming[V]) -> 'RelationalCondition[V]':
+    def relabel(self, renaming: Renaming[V]) -> 'AlgebraicCondition[V]':
         '''
         Relabels the relations, objectives, unknowns and parameters.
         '''

@@ -14,14 +14,14 @@ import pytest
 from jax.tree_util import GetAttrKey
 
 from cottax.core.frozen import OrderedMap
-from cottax.relational import Min, Objective
+from cottax.algebraic import Min, Objective
 from cottax.core import Executable, Plan
 from cottax.consumers.visualization.sequencing import Cycle, Run, Solve, Unresolved, walk, entries
 from cottax.pytree.path import NodePath, VarPath
 from cottax.core import FunctionalNode
 from cottax.core.plan import Nest
-from cottax.core.realisation import implemented
-from cottax.relational import Eq, Relation, RelationalCondition
+from cottax.core.implementation import implemented
+from cottax.algebraic import Eq, Relation, AlgebraicCondition
 from cottax.consumers.visualization.sequencing import ordered_graph, sequence
 from cottax.consumers.visualization.xdsm import xdsm_struct
 from cottax.consumers.visualization.kinds import block_type
@@ -50,8 +50,8 @@ EVERY = tuple(N(k) for k in ('p', 'q', 'r', 'a', 'b', 'obj'))
 def two_problems():
     '''An optimiser and a root find on one cycle, nothing saying which is outer.'''
     return graph_of(OrderedMap({
-        N('opt'): RelationalCondition((), (Objective(V('f'), Min),), (V('z'),), ()),
-        N('h')  : RelationalCondition((Relation(V('r'), None, Eq),), (), (V('u'),), ()),
+        N('opt'): AlgebraicCondition((), (Objective(V('f'), Min),), (V('z'),), ()),
+        N('h')  : AlgebraicCondition((Relation(V('r'), None, Eq),), (), (V('u'),), ()),
         N('d')  : call(['z', 'u'], ['r']),
         N('obj'): call(['z', 'u'], ['f']),
     }))
@@ -211,9 +211,9 @@ def walked(g):
 def tree(t, into=(), out=()):
     '''A fixed point `q<t>`, the parent of a minimiser `r<t>`, on their own cycle, as `q` and
     `r` of `three_problems`: `a<t>` also reads `into`, `obj<t>` also owns `out`.'''
-    return {N(f'q{t}')  : RelationalCondition((Relation(V(f'yh{t}'), V(f'y1{t}'), Eq),), (),
+    return {N(f'q{t}')  : AlgebraicCondition((Relation(V(f'yh{t}'), V(f'y1{t}'), Eq),), (),
                                                (V(f'yh{t}'),), ()),
-            N(f'r{t}')  : RelationalCondition((), (Objective(V(f'f{t}'), Min),), (V(f'x{t}'),), ()),
+            N(f'r{t}')  : AlgebraicCondition((), (Objective(V(f'f{t}'), Min),), (V(f'x{t}'),), ()),
             N(f'a{t}')  : call([f'yh{t}', *into], [f'y2{t}']),
             N(f'b{t}')  : call([f'x{t}', f'y2{t}'], [f'y1{t}']),
             N(f'obj{t}'): call([f'x{t}', f'y1{t}', f'y2{t}'], [f'f{t}', *out])}
@@ -225,14 +225,14 @@ TREES = ((N('r1'), N('q1')), (N('r2'), N('q2')))
 
 def root_find(condition, unknown):
     '''A problem holding `condition = 0` over `unknown`.'''
-    return RelationalCondition((Relation(V(condition), None, Eq),), (), (V(unknown),), ())
+    return AlgebraicCondition((Relation(V(condition), None, Eq),), (), (V(unknown),), ())
 
 
 def four_problems():
     '''`three_problems` inside a fourth, `s`, which `a` reads too: `p` and `q` children of
     `s`, `r` of `q`.'''
     three = three_problems()
-    return graph_of({N('s'): RelationalCondition((), (Objective(V('f'), Min),), (V('w'),), ()),
+    return graph_of({N('s'): AlgebraicCondition((), (Objective(V('f'), Min),), (V('w'),), ()),
                      **three.definitions, N('a'): call(['z', 'yh', 'w'], ['y2'])},
                     ((N('p'), N('s')), (N('q'), N('s')), (N('r'), N('q'))))
 

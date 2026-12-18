@@ -431,7 +431,7 @@ def test_a_replace_states_only_the_places_it_introduces():
 def test_the_maths_asks_an_attribute_nothing():
     """Core cannot read an attribute, and asks nothing of one: any goes on any node, by hand
     or by an op, and is carried through a rename. Whether one fits its node is the rule of
-    the layer defining it (an implementation's: `test_realisation`)."""
+    the layer defining it (an implementation's: `test_implementation`)."""
     a, b = Word('a'), Word('b')
     g = G({a: toy(['p'], ['q']), b: toy(['p', 's'], ['t'])})
     assert dataclasses.replace(g[b], attributes={Shaped: 1}).attributes == OrderedMap({Shaped: 1})
@@ -550,8 +550,8 @@ def test_every_case_a_rule_can_name_has_wording():
     def finals(cls):
         return {s for c in cls.__subclasses__() for s in ({c} | finals(c))
                 if not s.__module__.startswith((              # those finals' cases are their own tests'
-                    'cottax.relational', 'cottax.ode', 'cottax.doe', 'cottax.switch', 'cottax.core.conditional.driver', 'cottax.core.conditional.node',
-                    'cottax.core.conditional.proof', 'cottax.core.realisation', 'cottax.consumers.execution',
+                    'cottax.algebraic', 'cottax.ode', 'cottax.doe', 'cottax.switch', 'cottax.core.conditional.driver', 'cottax.core.conditional.node',
+                    'cottax.core.conditional.proof', 'cottax.core.implementation', 'cottax.consumers.execution',
                     'cottax.consumers.json', 'cottax.consumers.pickle', 'cottax.consumers.visualization',
                     'cottax.consumers.declaration', 'cottax.consumers.surface', 'cottax.consumers.architectures',
                     'cottax.assemblies.jax',
@@ -570,7 +570,7 @@ def test_a_rewrite_can_mint_into_any_place():
     round-tripped fine and then raised `TypeError` the first time a condition node printed
     one, from `model/`'s own `__repr__`.
     '''
-    from cottax.relational import Eq, Relation, RelationalCondition
+    from cottax.algebraic import Eq, Relation, AlgebraicCondition
 
     from cottax.core import mint_of, unminted
 
@@ -579,7 +579,7 @@ def test_a_rewrite_can_mint_into_any_place():
     assert mint_of(hat) == purposes.Copy() and unminted(hat) == Word('s.u')
     assert mint_of(Word('s.u')) is None and unminted(Word('s.u')) == Word('s.u')
 
-    problem = RelationalCondition((Relation(Word('r'), None, Eq),), (), (hat,), ())
+    problem = AlgebraicCondition((Relation(Word('r'), None, Eq),), (), (hat,), ())
     assert problem.owns == (hat,)
     assert '^copy.s.u' in repr(problem), repr(problem)   # and it prints
 

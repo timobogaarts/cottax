@@ -1,5 +1,5 @@
 """
-The relational condition: a `Relation` between two places, the `RelationalCondition`
+The algebraic condition: a `Relation` between two places, the `AlgebraicCondition`
 over a tuple of them, and the shapes read back off it.
 
 The claim under test is that one final over relations says everything the four problem
@@ -13,23 +13,23 @@ import pytest
 from jax.tree_util import DictKey
 
 from cottax.core.maths.executable import Executable
-from cottax.relational import Min, Objective
+from cottax.algebraic import Min, Objective
 from cottax.consumers.execution import Runnable
 from cottax.core.plan import Delete, Plan
-from cottax.relational import (
-    Eq, Le, Rel, Relation, RelationalCondition, is_constrained_optimise, is_equalities,
+from cottax.algebraic import (
+    Eq, Le, Rel, Relation, AlgebraicCondition, is_constrained_optimise, is_equalities,
     is_feasibility, is_fixed_point, is_optimise, is_root_find, is_unconstrained_optimise,
 )
-from cottax.relational.relational_condition import (
+from cottax.algebraic.algebraic_condition import (
     FixedRelation, NotARel, ParameterUnrelated, RelatesNothing,
 )
 from cottax.pytree.path import NodePath, VarPath
 from cottax.core import ConditionalNode, FunctionalNode, owns_inside, violations
 from cottax.core.maths.definition import ReadsOwn
 from cottax.core.maths.kinds import ReadOnBothSides
-from cottax.core.realisation import implemented
+from cottax.core.implementation import implemented
 from cottax.core.conditional import Start
-from cottax.relational.contracts import RootFinding, is_iteration
+from cottax.algebraic.contracts import RootFinding, is_iteration
 from cottax.assemblies.jax import absolute
 
 assign = absolute.assign
@@ -37,7 +37,7 @@ import purposes
 from cottax.core.frozen import OrderedMap
 from cottax.consumers.visualization.sequencing import entries
 from cottax.consumers.visualization.kinds import problem_type_of
-from cottax.relational.consumers.visualization import kind_of
+from cottax.algebraic.consumers.visualization import kind_of
 from graphs import graph_of, driven as with_driver
 from cottax.core.maths.graph import Graph
 
@@ -50,26 +50,26 @@ def n(*names: str) -> NodePath:
     return NodePath(tuple(DictKey(x) for x in names))
 
 
-def root_find(conditions, unknowns) -> RelationalCondition:
-    return RelationalCondition(tuple(Relation(c, None, Eq) for c in conditions),
+def root_find(conditions, unknowns) -> AlgebraicCondition:
+    return AlgebraicCondition(tuple(Relation(c, None, Eq) for c in conditions),
                                (), tuple(unknowns), ())
 
 
-def fixed_point(conditions, unknowns) -> RelationalCondition:
-    return RelationalCondition(tuple(Relation(u, c, Eq) for u, c in zip(unknowns, conditions)),
+def fixed_point(conditions, unknowns) -> AlgebraicCondition:
+    return AlgebraicCondition(tuple(Relation(u, c, Eq) for u, c in zip(unknowns, conditions)),
                                (), tuple(unknowns), ())
 
 
-def optimise(objective, unknowns, equalities=(), inequalities=()) -> RelationalCondition:
-    return RelationalCondition(
+def optimise(objective, unknowns, equalities=(), inequalities=()) -> AlgebraicCondition:
+    return AlgebraicCondition(
         tuple(Relation(h, None, Eq) for h in equalities)
         + tuple(Relation(g, None, Le) for g in inequalities),
         (Objective(objective, Min),), tuple(unknowns), ())
 
 
-def stated(*relations) -> RelationalCondition:
+def stated(*relations) -> AlgebraicCondition:
     '''A requirement: relations alone.'''
-    return RelationalCondition(relations, (), (), ())
+    return AlgebraicCondition(relations, (), (), ())
 
 
 def model() -> dict:
@@ -79,7 +79,7 @@ def model() -> dict:
     )}
 
 
-def graph_with(statement: RelationalCondition) -> Graph:
+def graph_with(statement: AlgebraicCondition) -> Graph:
     return graph_of(OrderedMap([*model().items(), (n('c'), statement)]))
 
 
@@ -121,7 +121,7 @@ def test_zero_on_the_left_is_a_root_find_like_zero_on_the_right():
     # never `None`, so this is no fixed point, and `0 = r` is `c(x) = 0` like any other
     # equality. It was a `'feasibility'` while `is_root_find` asked for a `None` right
     # side -- an artefact of that test, and a word the paper keeps for an inequality.
-    c = RelationalCondition((Relation(None, v('r'), Eq),), (), (v('u'),), ())
+    c = AlgebraicCondition((Relation(None, v('r'), Eq),), (), (v('u'),), ())
     assert is_root_find(c) and not is_fixed_point(c) and not is_feasibility(c)
     assert problem_type_of(ConditionalNode(c)) == 'root-find'
 
@@ -136,34 +136,34 @@ def test_a_term_may_name_an_unknown():
     # `u = g(u)` says `u` on the left, and a node may not *read* what it owns -- so a
     # term is a place, and one that is among the unknowns is what this node fixes;
     # every other term is a read. Membership, not a class.
-    c = RelationalCondition((Relation(v('u'), v('gu'), Eq),), (), (v('u'),), ())
+    c = AlgebraicCondition((Relation(v('u'), v('gu'), Eq),), (), (v('u'),), ())
     assert c.reads == (v('gu'),) and c.owns == (v('u'),)
-    d = RelationalCondition((Relation(v('z'), v('gu'), Eq),), (), (v('u'),), ())
+    d = AlgebraicCondition((Relation(v('z'), v('gu'), Eq),), (), (v('u'),), ())
     assert d.reads == (v('z'), v('gu')) and d.owns == (v('u'),)
 
 
-# ------------------------------------------------------ the relational condition
+# ------------------------------------------------------ the algebraic condition
 
 def test_every_field_is_written():
-    # No defaults on the relational finals: a caller says which operator, says `None` for
+    # No defaults on the algebraic finals: a caller says which operator, says `None` for
     # zero, and writes `()` where there is nothing.
     with pytest.raises(TypeError):
         Relation(v('a'), v('b'))
     with pytest.raises(TypeError):
-        RelationalCondition((Relation(v('r'), None, Eq),))
+        AlgebraicCondition((Relation(v('r'), None, Eq),))
     with pytest.raises(TypeError):
-        RelationalCondition((Relation(v('r'), None, Eq),), ())
+        AlgebraicCondition((Relation(v('r'), None, Eq),), ())
 
 
 def test_a_statement_relates_something():
     with pytest.raises(ValueError, match='relates nothing'):
-        RelationalCondition((), (), (v('u'),), ())
-    found, = violations(RelationalCondition, (), (), (v('u'),), ())
+        AlgebraicCondition((), (), (v('u'),), ())
+    found, = violations(AlgebraicCondition, (), (), (v('u'),), ())
     assert isinstance(found, RelatesNothing) and found.message
 
 
 def test_conditions_are_the_objectives_then_the_terms_that_are_not_unknowns():
-    c = RelationalCondition(
+    c = AlgebraicCondition(
         (Relation(v('u'), v('gu'), Eq), Relation(v('g1'), None, Le)),
         (Objective(v('cost'), Min),), (v('u'),), ())
     assert c.reads_inside == (v('cost'), v('gu'), v('g1'))
@@ -186,8 +186,8 @@ def test_a_new_rel_writes_its_own_symbol():
 
 
 def test_a_statement_is_written_as_it_reads():
-    c = RelationalCondition((Relation(v('r'), None, Eq),), (Objective(v('cost'), Min),), (v('u'),), ())
-    assert repr(c) == f"RelationalCondition(min {v('cost')}; {v('r')} = 0 over {v('u')})"
+    c = AlgebraicCondition((Relation(v('r'), None, Eq),), (Objective(v('cost'), Min),), (v('u'),), ())
+    assert repr(c) == f"AlgebraicCondition(min {v('cost')}; {v('r')} = 0 over {v('u')})"
     assert '(requirement)' in repr(stated(Relation(v('r'), None, Eq)))
 
 
@@ -196,7 +196,7 @@ def test_a_statement_is_written_as_it_reads():
 def test_a_parameter_is_read_and_is_no_condition():
     '''`lo <= u`, `g <= g_max` with `lo`, `g_max` held fixed: they are read, after the
     conditions, and only `g` must be moved by the unknowns.'''
-    n = RelationalCondition((Relation(v('lo'), v('u'), Le), Relation(v('g'), v('g_max'), Le)),
+    n = AlgebraicCondition((Relation(v('lo'), v('u'), Le), Relation(v('g'), v('g_max'), Le)),
                             (), (v('u'),), (v('lo'), v('g_max')))
     assert n.reads_inside == (v('g'),)
     assert n.reads == (v('g'), v('lo'), v('g_max'))
@@ -206,7 +206,7 @@ def test_a_parameter_is_read_and_is_no_condition():
 def test_a_parameter_is_held_fixed_related_and_never_alone():
     u, g, lo, hi = v('u'), v('g'), v('lo'), v('hi')
     found = lambda relations, objectives, parameters: [type(x) for x in violations(
-        RelationalCondition, relations, objectives, (u,), parameters)]
+        AlgebraicCondition, relations, objectives, (u,), parameters)]
     assert found((Relation(lo, u, Le),), (), (u,)) == [ReadsOwn]
     assert found((Relation(g, u, Le),), (Objective(g, Min),), (g,)) == [ReadOnBothSides]
     assert found((Relation(g, None, Le),), (), (lo,)) == [ParameterUnrelated]
@@ -215,14 +215,14 @@ def test_a_parameter_is_held_fixed_related_and_never_alone():
 
 
 def test_the_join_holds_fixed_what_either_side_does_once():
-    a = RelationalCondition((Relation(v('lo'), v('u'), Le),), (), (v('u'),), (v('lo'),))
-    b = RelationalCondition((Relation(v('lo'), v('w'), Le),), (), (v('w'),), (v('lo'),))
+    a = AlgebraicCondition((Relation(v('lo'), v('u'), Le),), (), (v('u'),), (v('lo'),))
+    b = AlgebraicCondition((Relation(v('lo'), v('w'), Le),), (), (v('w'),), (v('lo'),))
     assert a.join(b).parameters == (v('lo'),)
     assert a.join(b).relabel({v('lo'): v('floor')}).parameters == (v('floor'),)
 
 
 def test_a_statement_relabels_relations_objectives_and_unknowns():
-    c = RelationalCondition((Relation(v('u'), v('gu'), Eq),), (Objective(v('cost'), Min),), (v('u'),), ())
+    c = AlgebraicCondition((Relation(v('u'), v('gu'), Eq),), (Objective(v('cost'), Min),), (v('u'),), ())
     back = c.relabel({v('u'): v('x'), v('cost'): v('f')})
     assert back.unknowns == (v('x'),) and back.objectives == (Objective(v('f'), Min),)
     assert back.relations == (Relation(v('x'), v('gu'), Eq),)
@@ -234,7 +234,7 @@ def test_a_statement_relabels_relations_objectives_and_unknowns():
     (root_find((v('r'),), (v('u'),)),                                    'root-find'),
     (fixed_point((v('gu'),), (v('u'),)),                                 'fixed-point'),
     (optimise(v('cost'), (v('u'),), inequalities=(v('g1'),)),            'optimise'),
-    (RelationalCondition((Relation(v('g1'), None, Le),), (), (v('u'),), ()), 'feasibility'),
+    (AlgebraicCondition((Relation(v('g1'), None, Le),), (), (v('u'),), ()), 'feasibility'),
 ])
 def test_a_shape_is_read_off_the_relations(statement, shape):
     assert problem_type_of(ConditionalNode(statement)) == shape
@@ -248,7 +248,7 @@ def test_each_predicate_says_what_it_says():
     # a feasibility is an *inequality* with no objective, never the whole no-objective
     # branch: a root find no longer answers to it
     assert not is_feasibility(root_find((v('r'),), (v('u'),)))
-    assert is_feasibility(RelationalCondition((Relation(v('g'), None, Le),), (), (v('u'),), ()))
+    assert is_feasibility(AlgebraicCondition((Relation(v('g'), None, Le),), (), (v('u'),), ()))
     assert is_fixed_point(fixed_point((v('gu'),), (v('u'),)))
     assert is_root_find(root_find((v('r'),), (v('u'),)))
     # a root find is every relation against zero, however many unknowns
@@ -256,7 +256,7 @@ def test_each_predicate_says_what_it_says():
     assert not is_root_find(fixed_point((v('gu'),), (v('u'),)))
     # a fixed point's left side is an unknown of its own; anything else root-finds
     assert is_root_find(
-        RelationalCondition((Relation(v('z'), v('gu'), Eq),), (), (v('u'),), ()))
+        AlgebraicCondition((Relation(v('z'), v('gu'), Eq),), (), (v('u'),), ()))
     # and an objective disqualifies every one of the no-objective finals
     assert not is_feasibility(constrained) and not is_equalities(constrained)
 
@@ -290,7 +290,7 @@ def test_a_requirement_draws_as_the_problem_its_left_sides_make_it():
     ]
     for rels in corpus:
         lefts = tuple(dict.fromkeys(x.lhs if x.lhs is not None else x.rhs for x in rels))
-        problem = RelationalCondition(rels, (), lefts, ())
+        problem = AlgebraicCondition(rels, (), lefts, ())
         assert kind_of(stated(*rels)) == kind_of(problem) is not None, rels
 
 
@@ -305,15 +305,15 @@ def test_the_five_finals_are_disjoint():
         'constrained optimise'  : optimise(v('f'), (v('x'),), equalities=(v('h'),)),
         'optimise with both'    : optimise(v('f'), (v('x'),), equalities=(v('h'),),
                                            inequalities=(v('g'),)),
-        'feasibility'           : RelationalCondition((Relation(v('g'), None, Le),),
+        'feasibility'           : AlgebraicCondition((Relation(v('g'), None, Le),),
                                                       (), (v('u'),), ()),
-        'feasibility + equality': RelationalCondition(
+        'feasibility + equality': AlgebraicCondition(
             (Relation(v('g'), None, Le), Relation(v('h'), None, Eq)), (), (v('u'),), ()),
         'root find'             : root_find((v('r'),), (v('u'),)),
         'fixed point'           : fixed_point((v('g'),), (v('u'),)),
         'the join of the two'   : root_find((v('r'),), (v('x'),))
                                   .join(fixed_point((v('g'),), (v('u'),))),
-        'zero on the left'      : RelationalCondition((Relation(None, v('r'), Eq),),
+        'zero on the left'      : AlgebraicCondition((Relation(None, v('r'), Eq),),
                                                       (), (v('u'),), ()),
     }
     for name, c in corpus.items():
@@ -346,7 +346,7 @@ def test_a_shape_reads_the_operators_and_the_sides_and_counts_nothing():
     assert is_root_find(two) and is_equalities(two) and problem_type_of(ConditionalNode(two)) == 'root-find'
 
 
-def test_a_shape_predicate_answers_false_off_a_relational_condition():
+def test_a_shape_predicate_answers_false_off_a_algebraic_condition():
     """
     A function has no relations to read: every predicate answers False, and a drawing
     gives it no category. (A driven node is its condition, so it answers as that does.)
@@ -372,8 +372,8 @@ def test_a_driven_nodes_shape_is_its_conditions():
 
 def test_the_join_concatenates_in_order_and_is_associative():
     a = root_find((v('r'),), (v('u'),))
-    b = RelationalCondition((Relation(v('g1'), None, Le),), (), (v('x'),), ())
-    c = RelationalCondition((), (Objective(v('cost'), Min),), (v('y'),), ())
+    b = AlgebraicCondition((Relation(v('g1'), None, Le),), (), (v('x'),), ())
+    c = AlgebraicCondition((), (Objective(v('cost'), Min),), (v('y'),), ())
     assert a.join(b).join(c) == a.join(b.join(c))
     joined = a.join(b)
     assert (joined.relations   == a.relations   + b.relations
@@ -382,7 +382,7 @@ def test_the_join_concatenates_in_order_and_is_associative():
     assert b.join(a).relations == b.relations + a.relations    # this side first
 
 
-def test_combine_folds_relational_conditions_by_their_join_and_no_driven_one():
+def test_combine_folds_algebraic_conditions_by_their_join_and_no_driven_one():
     """`Combine` folds by the join this kind's `ModelReading` answers, so a fold of two
     statements is their join. Which algorithm answers a join is not read off the two: a
     driven node is refused, to be driven after the fold."""
@@ -390,7 +390,7 @@ def test_combine_folds_relational_conditions_by_their_join_and_no_driven_one():
     from cottax.consumers.architectures.refusals import FoldsDriven
     from graphs import refusals
     a, b = root_find((v('r'),), (v('u'),)), fixed_point((v('g'),), (v('w'),))
-    fold = Combine(n('a'), (n('a'), n('b')), RelationalCondition)
+    fold = Combine(n('a'), (n('a'), n('b')), AlgebraicCondition)
     assert fold.apply(graph_of({n('a'): a, n('b'): b}))[n('a')] == ConditionalNode(a.join(b))
     driven = with_driver(ConditionalNode(a), RootFinding, {Start: (purposes.Start()(v('u')),)})
     assert list(refusals(fold, graph_of({n('a'): driven, n('b'): b}))) == [FoldsDriven((n('a'),))]
@@ -426,7 +426,7 @@ def test_a_problem_with_no_conditions_is_off_its_cycle():
     of the problem and not of its conditions: "every condition is constant" is
     vacuously true here, and once let it through.
     """
-    p = Plan(graph_with(RelationalCondition((Relation(v('u'), None, Eq),), (), (v('u'),), ())))
+    p = Plan(graph_with(AlgebraicCondition((Relation(v('u'), None, Eq),), (), (v('u'),), ())))
     p = p + assign(n('c'), RootFinding)
     assert p.graph[n('c')].reads_inside == ()
     with pytest.raises(ValueError, match='in no cycle'):

@@ -8,12 +8,12 @@ maths/         the graph, and what can be said of it alone: places, node definit
                the mints (an optional capability of the places) and the answers for a graph
 plan/          edits of a graph, as records
 conditional/   the condition node: a condition, the driver answering it, assigning one
-realisation/   what runs a node: implementations
+implementation/   what runs a node: implementations
 valued         values on the graph's inputs: `Value`, `Valued`, `WithValues` (over the door)
 
 `from cottax.core import X` is the names of `maths/` (its mints and answers too), `plan/` and `conditional/`, and
 `frozen`'s `Violation`, `first`, `violations`; the driver's vocabulary (`conditional/`) and
-`realisation/` and `valued` are imported from their own doors.
+`implementation/` and `valued` are imported from their own doors.
 '''
 
 from .frozen import Violation, first, violations

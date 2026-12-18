@@ -15,7 +15,7 @@ from cottax.core.maths.executable import Executable
 from cottax.core.plan import Nest, Plan
 from cottax.consumers.architectures import Combine
 from cottax.core.frozen import OrderedMap, violations
-from cottax.core.realisation import implemented
+from cottax.core.implementation import implemented
 from cottax.consumers.architectures import (
     IDF, MDA, MDF, Analysis, Architecture, Bodies, Boxes, Coupled, Disciplines, IndividualFeasible,
     Monolithic, MultidisciplinaryFeasible, OnCycle, Simultaneous, Solves,
@@ -23,13 +23,13 @@ from cottax.consumers.architectures import (
 from cottax.consumers.architectures.architectures import body_of_problem, cuts_per_cycle_boxed, per_functional_cycle_boxed
 import purposes
 from cottax.pytree.path import NodePath, VarPath
-from cottax.relational import Eq, Le, Relation, RelationalCondition, is_optimise
+from cottax.algebraic import Eq, Le, Relation, AlgebraicCondition, is_optimise
 from cottax.consumers.architectures.cut_rules import (
     ByName, CutRule, GaussSeidel, GaussSeidelMinimal, Jacobi, coupling_reads, per_functional_cycle,
 )
 from cottax.consumers.architectures import CloseFunctionalCycles, closed
-from cottax.relational.rewrites import FixedPointCut
-from cottax.relational.consumers.architectures import FixedPointClosing
+from cottax.algebraic.rewrites import FixedPointCut
+from cottax.algebraic.consumers.architectures import FixedPointClosing
 from cottax.consumers.architectures.interface_types import At
 from cottax.consumers.visualization.sequencing import Run, Solve, entries
 from test_cutting import *
@@ -192,7 +192,7 @@ def test_a_condition_owned_by_a_problem_is_refused():
 
 
 def test_a_problem_of_another_language_is_held_to_its_own_picture():
-    '''An ODE is no relational condition: whether it is an implicit model is its own answer
+    '''An ODE is no algebraic condition: whether it is an implicit model is its own answer
     (a function writes every rate), its body every function on its cycle, so a rate through a
     chain is a model; two sharing a body, neither inside the other, are refused as any.'''
     from cottax.ode import Dt, OdeCondition
@@ -212,7 +212,7 @@ def test_a_problem_of_another_language_is_held_to_its_own_picture():
         Plan(shared) + mdf()
 
 
-def test_what_is_combined_into_the_top_is_a_relational_condition():
+def test_what_is_combined_into_the_top_is_a_algebraic_condition():
     '''A requirement the design reaches is combined into the top under every final, and
     the top with it: neither may be of another language.'''
     from cottax.ode import Dt, OdeCondition
@@ -255,7 +255,7 @@ def test_the_resolution_is_the_derivation_kept(sellar, implicit):
     with_req = graph_of(OrderedMap({**dict(sellar.definitions.items()),
                                  N('lim'): call(['y2'], ['m']), N('req'): requirement(V('m'))}))
     r = mdf().resolution(with_req)
-    assert r.absorbed  == (Combine(OPT, (OPT, N('req')), RelationalCondition),)
+    assert r.absorbed  == (Combine(OPT, (OPT, N('req')), AlgebraicCondition),)
     assert [c.at for c in r.closures] == [Y2_MDA]
     assert r.combining == (Nest(Y2_MDA, OPT),)
     assert r.graph == (Plan(with_req) + mdf()).graph
@@ -276,7 +276,7 @@ def test_the_paper_recipe_is_two_ops(sellar):
     one `Combine`.'''
     opened = Plan(sellar) + CloseFunctionalCycles(GaussSeidel(), CLOSING)
     assert (Plan(sellar) + mdf()).graph  == (opened + Nest(Y2_MDA, OPT)).graph
-    assert (Plan(sellar) + idf()).graph  == (opened + Combine(OPT, (OPT, Y2_MDA), RelationalCondition)).graph
+    assert (Plan(sellar) + idf()).graph  == (opened + Combine(OPT, (OPT, Y2_MDA), AlgebraicCondition)).graph
     assert (Plan(sellar) + sand()).graph == (Plan(sellar) + idf()).graph
     assert mdf().absorbing(sellar) == ()
     assert mdf().cycles_under(opened.graph, (Y2_MDA,)) == (OnCycle((Y2_MDA,), ()),)
@@ -358,7 +358,7 @@ class AbsorbedMDF(Monolithic):
                 ops += [Nest(p, self.top) for p in cycle.declared]
                 continue
             mda = cycle.closures[0]
-            ops += [Combine(mda, (*cycle.closures, *cycle.declared), RelationalCondition), Nest(mda, self.top)]
+            ops += [Combine(mda, (*cycle.closures, *cycle.declared), AlgebraicCondition), Nest(mda, self.top)]
         return ops
 
 
@@ -387,7 +387,7 @@ class KeepSolves(Monolithic):
         cycles   = self.cycles_under(opened, closures)
         absorbed = [p for c in cycles for p in (*c.closures, *c.declared) if p not in self.held]
         return (*(Nest(p, self.top) for c in cycles for p in c.declared if p in self.held),
-                *((Combine(self.top, (self.top, *absorbed), RelationalCondition),) if absorbed else ()))
+                *((Combine(self.top, (self.top, *absorbed), AlgebraicCondition),) if absorbed else ()))
 
 
 def test_a_study_keeps_one_solve_and_absorbs_the_rest(implicit, sellar):
@@ -417,7 +417,7 @@ def test_a_requirement_the_design_reaches_is_absorbed(sellar):
         N('lim'): call(['y2'], ['m']),
         N('req'): requirement(V('m')),
     }))
-    assert mdf().absorbing(with_req) == (Combine(OPT, (OPT, N('req')), RelationalCondition),)
+    assert mdf().absorbing(with_req) == (Combine(OPT, (OPT, N('req')), AlgebraicCondition),)
     g = (Plan(with_req) + mdf()).graph
     assert N('req') not in g
     assert Relation(V('m'), None, Le) in g[OPT].condition.relations
@@ -458,8 +458,8 @@ def test_the_combining_is_written_by_hand_the_same_way(implicit):
     (op,) = closed(cuts_per_cycle_boxed(implicit, Solves(H12), GaussSeidel()), CLOSING)
     cut = (Plan(implicit) + op).graph
     assert idf().combining(cut, (Y2_MDA,)) == \
-        (Combine(OPT, (OPT, Y2_MDA), RelationalCondition), Nest(N('h1'), OPT), Nest(N('h2'), OPT))
-    by_hand = Plan(cut) + Combine(OPT, (OPT, Y2_MDA), RelationalCondition) + Nest(N('h1'), OPT) + Nest(N('h2'), OPT)
+        (Combine(OPT, (OPT, Y2_MDA), AlgebraicCondition), Nest(N('h1'), OPT), Nest(N('h2'), OPT))
+    by_hand = Plan(cut) + Combine(OPT, (OPT, Y2_MDA), AlgebraicCondition) + Nest(N('h1'), OPT) + Nest(N('h2'), OPT)
     assert by_hand.graph == (Plan(implicit) + idf()).graph
 
 
@@ -625,7 +625,7 @@ class AbsorbedMDA(Coupled):
         for cycle in self.cycles_under(opened, closures):
             on = (*cycle.closures, *cycle.declared)
             if len(on) > 1:
-                ops.append(Combine(on[0], on, RelationalCondition))
+                ops.append(Combine(on[0], on, AlgebraicCondition))
         return ops
 
 
@@ -661,11 +661,11 @@ def test_mdf_and_idf_reach_the_same_optimum():
     import jax
     import jax.numpy as jnp
     from jax.tree_util import DictKey
-    from cottax.relational.contracts import ConstrainedMinimisation, FixedPointIteration
+    from cottax.algebraic.contracts import ConstrainedMinimisation, FixedPointIteration
     from cottax.consumers.execution import Runnable
     from cottax.assemblies.jax import Start, absolute, flat
     assign = absolute.assign
-    from cottax.relational.consumers.execution.jax_solvers import Picard, ScipyMinimize
+    from cottax.algebraic.consumers.execution.jax_solvers import Picard, ScipyMinimize
 
     def D(name):
         return VarPath((DictKey(name),))

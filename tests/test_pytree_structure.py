@@ -16,7 +16,7 @@ from jax.tree_util import DictKey
 from cottax.core import FunctionalNode
 from cottax.core.frozen import OrderedMap
 from cottax.core import ConditionalNode
-from cottax.relational.contracts import RootFinding
+from cottax.algebraic.contracts import RootFinding
 from cottax.core.conditional import Start
 import cottax.assemblies.jax as cx
 from cottax.consumers.execution import Runnable
@@ -27,9 +27,9 @@ from cottax.core import answer_for_places
 from cottax.pytree.consumers.execution import PytreeStructure, completed
 import purposes
 from cottax.pytree.path import NodePath, VarPath
-from cottax.core.realisation import implemented
-from cottax.relational import Eq, Relation, RelationalCondition
-from cottax.relational.consumers.execution.jax_solvers import Newton
+from cottax.core.implementation import implemented
+from cottax.algebraic import Eq, Relation, AlgebraicCondition
+from cottax.algebraic.consumers.execution.jax_solvers import Newton
 from graphs import graph_of, driven
 
 
@@ -52,7 +52,7 @@ START = purposes.Start()
 
 def square(start=START(V('u'))) -> Runnable:
     '''`u * u == z`, a root find from a start at `start`.'''
-    condition = RelationalCondition((Relation(V('r'), None, Eq),), (), (V('u'),), ())
+    condition = AlgebraicCondition((Relation(V('r'), None, Eq),), (), (V('u'),), ())
     graph = graph_of({
         N('res'): implemented(FunctionalNode((V('u'), V('z')), (V('r'),)),
                                       lambda u, z: u * u - z),

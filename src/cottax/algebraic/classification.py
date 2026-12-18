@@ -1,15 +1,15 @@
 '''
 What makes an answer right, read off the relations: each predicate asks a condition (a
 condition node's `.condition`), and answers False for one that is not a
-`RelationalCondition`.
+`AlgebraicCondition`.
 '''
 
-from .relational_condition import Eq, Le, RelationalCondition
+from .algebraic_condition import Eq, Le, AlgebraicCondition
 
 
 def _determines(node: object) -> bool:
-    '''A relational condition with unknowns: what a shape is a shape *of*.'''
-    return isinstance(node, RelationalCondition) and bool(node.unknowns)
+    '''An algebraic condition with unknowns: what a shape is a shape *of*.'''
+    return isinstance(node, AlgebraicCondition) and bool(node.unknowns)
 
 
 # ---------------------------------------------------------------- the two levels

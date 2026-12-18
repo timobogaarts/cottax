@@ -1,5 +1,5 @@
 '''
-The shipped assembly: pytree places, the relational and ode languages, the jax solvers and the
+The shipped assembly: pytree places, the algebraic and ode languages, the jax solvers and the
 drawings; its surface, its defaults and the joins between consumers.
 '''
 
@@ -26,10 +26,10 @@ from ..consumers.architectures.interface import Closing
 from ..pytree.path import DictKey, GetAttrKey, SequenceKey
 from ..pytree.consumers.execution import completed
 from ..pytree.consumers.surface import InFull, N, PytreeLocator, Under, V, Var
-from ..relational import (
-    Eq, FixedPointCut, Le, Max, Min, Objective, Relation, RelationalCondition, Scaling,
+from ..algebraic import (
+    Eq, FixedPointCut, Le, Max, Min, Objective, Relation, AlgebraicCondition, Scaling,
 )
-from ..relational.contracts import (
+from ..algebraic.contracts import (
     ConstrainedMinimisation, FixedPointIteration, Minimisation, RootFinding, Scales,
 )
 from ..ode import Dt, OdeCondition
@@ -39,18 +39,18 @@ from ..ode.consumers.declaration import OdeDeclaring, Rate
 from ..doe import consumers as _doe_answers  # noqa: F401
 from ..ode import consumers as _ode_answers  # noqa: F401
 from ..pytree import consumers as _pytree_answers  # noqa: F401
-from ..relational import consumers as _relational_answers  # noqa: F401
+from ..algebraic import consumers as _algebraic_answers  # noqa: F401
 from ..switch import consumers as _switch_answers  # noqa: F401
-from ..relational.consumers.architectures import FixedPointClosing
-from ..relational.consumers.declaration import (
-    EqualityConstraint, FixedPoint, Implicit, InequalityConstraint, Problem, RelationalDeclaring,
+from ..algebraic.consumers.architectures import FixedPointClosing
+from ..algebraic.consumers.declaration import (
+    EqualityConstraint, FixedPoint, Implicit, InequalityConstraint, Problem, AlgebraicDeclaring,
     Residual,
 )
-from ..relational.consumers.surface import RelationalEditing
-from ..relational.consumers.execution.jax_solvers import (
+from ..algebraic.consumers.surface import AlgebraicEditing
+from ..algebraic.consumers.execution.jax_solvers import (
     BFGS, HostMinimiser, HostProblem, Newton, Picard, ScipyMinimize,
 )
-from ..relational.consumers.execution.jax_solvers.canonical_nlp import (
+from ..algebraic.consumers.execution.jax_solvers.canonical_nlp import (
     Box, NotSquare, box, canonical, scaled, scaled_unknowns, unscaled_unknowns,
 )
 from ..consumers.declaration import (
@@ -61,7 +61,7 @@ from ..consumers.declaration.interface_types import Fact, PlaceWithValue
 from ..consumers.surface import Purpose, Surface
 from ..consumers.surface import interface_types as _surface_mints
 from ..consumers.declaration.interface_types import Solve as _Solve
-from ..relational import mints as _relational_mints
+from ..algebraic import mints as _algebraic_mints
 from ..ode import mints as _ode_mints
 from ..consumers.surface.interface import Editing, Locator, Part
 from ..consumers.visualization import (
@@ -73,7 +73,7 @@ from ..consumers.visualization.latex import LatexFormatter
 
 
 @choice(Part)
-class ShippedSurface(RelationalDeclaring, OdeDeclaring, RelationalEditing, Architecting,
+class ShippedSurface(AlgebraicDeclaring, OdeDeclaring, AlgebraicEditing, Architecting,
                      Driving, Running):
     '''The surface a study writes through: every shipped part, at the pair's defaults.'''
 
@@ -103,9 +103,9 @@ copy, closure, given, start, steps = (
     Purpose(m) for m in (Copy(), Closure(), _surface_mints.Given(), Start(), Steps()))
 solve = Purpose(_Solve())
 cond, require, lower, upper, target, scales = (
-    Purpose(m) for m in (_relational_mints.Cond(), _relational_mints.Require(),
-                         _relational_mints.Lower(), _relational_mints.Upper(),
-                         _relational_mints.Target(), Scales()))
+    Purpose(m) for m in (_algebraic_mints.Cond(), _algebraic_mints.Require(),
+                         _algebraic_mints.Lower(), _algebraic_mints.Upper(),
+                         _algebraic_mints.Target(), Scales()))
 rate, initial, span, kinks, jumps, times, trajectory = (
     Purpose(m) for m in (_ode_mints.Rate(), _ode_mints.Initial(), _ode_mints.Span(),
                          _ode_mints.Kinks(), _ode_mints.Jumps(), Times(), Trajectory()))
@@ -161,7 +161,7 @@ __all__ = [
     'V', 'N', 'Description', 'Unimplemented',
     'Explicit', 'Implicit', 'Residual', 'FixedPoint', 'PlaceWithValue', 'InequalityConstraint',
     'EqualityConstraint', 'Problem', 'Fact',
-    'Surface', 'Part', 'Declaring', 'Editing', 'RelationalDeclaring', 'RelationalEditing',
+    'Surface', 'Part', 'Declaring', 'Editing', 'AlgebraicDeclaring', 'AlgebraicEditing',
     'Architecting', 'Driving', 'ShippedSurface', 'Drive',
     'Mint', 'Copy', 'Closure', 'Purpose',
     'copy', 'closure', 'given', 'start', 'steps', 'solve', 'cond', 'require', 'lower', 'upper',
@@ -174,7 +174,7 @@ __all__ = [
     'CloseFunctionalCycles', 'Architecture', 'Monolithic', 'Coupled', 'MultidisciplinaryFeasible',
     'IndividualFeasible', 'Simultaneous', 'Analysis', 'MDF', 'IDF', 'SAND', 'MDA', 'Boxes',
     'Bodies', 'Disciplines', 'Solves', 'Resolution',
-    'Eq', 'Le', 'Min', 'Max', 'Objective', 'Relation', 'RelationalCondition',
+    'Eq', 'Le', 'Min', 'Max', 'Objective', 'Relation', 'AlgebraicCondition',
     'RootFinding', 'FixedPointIteration', 'Minimisation', 'ConstrainedMinimisation',
     'Scales', 'Scaling', 'scaled', 'scaled_unknowns', 'unscaled_unknowns',
     'OdeDeclaring', 'Rate', 'Dt', 'OdeCondition', 'Integration',

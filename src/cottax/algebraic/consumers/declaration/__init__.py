@@ -1,12 +1,12 @@
-'''The relational declaring part of a study's surface, `RelationalDeclaring`, and the
+'''The algebraic declaring part of a study's surface, `AlgebraicDeclaring`, and the
 declarations it builds.'''
 
 from .declarations import (
     EqualityConstraint, FixedPoint, Implicit, InequalityConstraint, Problem, Residual,
 )
-from .vocabulary import RelationalDeclaring
+from .vocabulary import AlgebraicDeclaring
 
 __all__ = [
-    'RelationalDeclaring',
+    'AlgebraicDeclaring',
     'Implicit', 'Residual', 'FixedPoint', 'InequalityConstraint', 'EqualityConstraint', 'Problem',
 ]

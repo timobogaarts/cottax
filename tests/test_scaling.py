@@ -15,14 +15,14 @@ from cottax.assemblies.jax import flat
 from cottax.consumers.json import read_json, write_json
 from cottax.core.frozen import OrderedMap
 from cottax.pytree.path import VarPath
-from cottax.relational import Eq, Le, Max, Min, Objective, Relation, RelationalCondition, Scaling
-from cottax.relational.consumers.execution.jax_solvers import scipy_minimize
-from cottax.relational.consumers.execution.jax_solvers.canonical_nlp import (
+from cottax.algebraic import Eq, Le, Max, Min, Objective, Relation, AlgebraicCondition, Scaling
+from cottax.algebraic.consumers.execution.jax_solvers import scipy_minimize
+from cottax.algebraic.consumers.execution.jax_solvers.canonical_nlp import (
     Box, Canonical, canonical, scaled, scaled_unknowns, unscaled_unknowns,
 )
-from cottax.relational.contracts import ConstrainedMinimisation, Scales
+from cottax.algebraic.contracts import ConstrainedMinimisation, Scales
 from cottax.core.conditional import Start, DriverChoice
-from cottax.relational.programme import (
+from cottax.algebraic.programme import (
     ScaleOnABound, ScaleOnNoConstraint, ScaleOnNoUnknown, check_scaling, scales_by_group,
 )
 from jax.tree_util import DictKey
@@ -42,7 +42,7 @@ x, f, g, h, hi, k = map(V, ('x', 'f', 'g', 'h', 'hi', 'k'))
 below = Relation(g, hi, Le)
 held  = Relation(h, k, Eq)
 bound = Relation(x, hi, Le)
-FORM  = RelationalCondition((below, held, Relation(g, None, Le), bound), (Objective(f, Min),),
+FORM  = AlgebraicCondition((below, held, Relation(g, None, Le), bound), (Objective(f, Min),),
                             (x,), (hi, k))
 
 
@@ -61,7 +61,7 @@ def test_a_place_means_every_constraint_about_it_and_a_relation_itself():
 
 def test_a_refused_place_says_how_to_key_a_constraint_about_it_on_another_side():
     '''`g <= h` is about `g`: `h` means nothing here, and its `Relation` is the way to it.'''
-    form = RelationalCondition((Relation(g, h, Le),), (), (x,), ())
+    form = AlgebraicCondition((Relation(g, h, Le),), (), (x,), ())
     with pytest.raises(ValueError, match='keyed by its `Relation`'):
         scales_by_group(form, Scaling(constraints=OrderedMap({h: 2.0})))
     exact = Scaling(constraints=OrderedMap({Relation(g, h, Le): 2.0}))
@@ -71,7 +71,7 @@ def test_a_refused_place_says_how_to_key_a_constraint_about_it_on_another_side()
 def test_a_side_of_zero_or_a_parameter_is_no_subject():
     first_side_zero = Relation(None, g, Le)
     first_side_parameter = Relation(k, h, Eq)
-    form = RelationalCondition((first_side_zero, first_side_parameter), (), (x,), (k,))
+    form = AlgebraicCondition((first_side_zero, first_side_parameter), (), (x,), (k,))
     scaling = Scaling(constraints=OrderedMap({g: 2.0, h: 3.0}))
     assert scales_by_group(form, scaling)[1:] == ((3.0,), (2.0,))
 
@@ -92,7 +92,7 @@ def test_a_key_saying_nothing_of_this_problem_is_refused(scaling, refusal):
 # ---------------------------------------------------------------- the arithmetic
 
 def test_each_is_read_over_its_scale_and_the_box_over_its_unknowns():
-    form = RelationalCondition((Relation(h, None, Eq), Relation(g, None, Le), bound,
+    form = AlgebraicCondition((Relation(h, None, Eq), Relation(g, None, Le), bound,
                                 Relation(V('lo'), x, Le)),
                                (Objective(f, Min),), (x,), (hi, V('lo')))
     scaling = Scaling(OrderedMap({x: 2.0}), 10.0, OrderedMap({h: 4.0, g: 5.0}))
@@ -106,7 +106,7 @@ def test_each_is_read_over_its_scale_and_the_box_over_its_unknowns():
 
 def test_nothing_stated_changes_nothing():
     '''The very values, not values equal to them: an int stays one, no dtype moves.'''
-    form = RelationalCondition((Relation(h, None, Eq),), (Objective(f, Min),), (x,), ())
+    form = AlgebraicCondition((Relation(h, None, Eq),), (Objective(f, Min),), (x,), ())
     values = tuple({f: 3, h: 4}[p] for p in form.reads)
     read, _ = scaled(form, (1,), values, Scaling())
     assert read == canonical(form, (1,), values)
@@ -114,7 +114,7 @@ def test_nothing_stated_changes_nothing():
 
 
 def test_a_scale_goes_by_its_magnitude_and_keeps_the_sense_of_a_row():
-    form = RelationalCondition((Relation(g, None, Le),), (Objective(f, Min),), (x,), ())
+    form = AlgebraicCondition((Relation(g, None, Le),), (Objective(f, Min),), (x,), ())
     values = tuple({f: 4.0, g: 6.0}[p] for p in form.reads)
     scaling = Scaling(objective=-2.0, constraints=OrderedMap({g: -3.0}))
     read, _ = scaled(form, (1.0,), values, scaling)
@@ -124,7 +124,7 @@ def test_a_scale_goes_by_its_magnitude_and_keeps_the_sense_of_a_row():
 
 def test_a_maximised_objective_stays_negated_under_a_negative_scale():
     '''Canonically minimised first, then over the magnitude: the sign is the sense's alone.'''
-    form = RelationalCondition((), (Objective(f, Max),), (x,), ())
+    form = AlgebraicCondition((), (Objective(f, Max),), (x,), ())
     read, _ = scaled(form, (1.0,), (4.0,), Scaling(objective=-2.0))
     assert read.objectives == (-2.0,)
 
@@ -132,13 +132,13 @@ def test_a_maximised_objective_stays_negated_under_a_negative_scale():
 def test_a_scale_broadcasts_to_what_it_scales_and_never_the_reverse():
     '''A scale per entry of a scalar unknown is refused here: it would turn the start into a
     vector, and fail far away in the solver.'''
-    form = RelationalCondition((), (Objective(f, Min),), (x,), ())
+    form = AlgebraicCondition((), (Objective(f, Min),), (x,), ())
     with pytest.raises(ValueError, match='broadcast'):
         scaled_unknowns(form, (1.0,), Scaling(OrderedMap({x: jnp.asarray([2.0, 3.0])})))
 
 
 def test_a_single_bound_on_an_array_unknown_takes_each_entrys_scale():
-    form = RelationalCondition((bound,), (Objective(f, Min),), (x,), (hi,))
+    form = AlgebraicCondition((bound,), (Objective(f, Min),), (x,), (hi,))
     at = {f: 0.0, hi: 4.0}
     _, limits = scaled(form, (jnp.ones(2),), tuple(at[p] for p in form.reads),
                        Scaling(OrderedMap({x: jnp.asarray([2.0, 4.0])})))
@@ -152,7 +152,7 @@ def test_anything_but_a_scaling_is_refused_by_name():
 
 
 def test_an_unknowns_scale_is_undone_exactly_and_may_be_per_entry_or_per_leaf():
-    form = RelationalCondition((), (Objective(f, Min),), (x,), ())
+    form = AlgebraicCondition((), (Objective(f, Min),), (x,), ())
     array = jnp.asarray([1.0, 2.0])
     for value, scale in ((array, 2.0), (array, jnp.asarray([2.0, 4.0])),
                          ({'a': 1.0, 'b': 2.0}, 2.0), ({'a': 1.0, 'b': 2.0}, {'a': 2.0, 'b': 4.0})):
@@ -163,7 +163,7 @@ def test_an_unknowns_scale_is_undone_exactly_and_may_be_per_entry_or_per_leaf():
 
 
 def test_a_scale_does_not_raise_a_lower_precision():
-    form = RelationalCondition((), (Objective(f, Min),), (x,), ())
+    form = AlgebraicCondition((), (Objective(f, Min),), (x,), ())
     single = jnp.asarray(1.0, jnp.float32)
     (solved,) = scaled_unknowns(form, (single,), Scaling(OrderedMap({x: 2.0})))
     assert solved.dtype == jnp.float32

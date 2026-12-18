@@ -6,7 +6,7 @@ from jax.tree_util import GetAttrKey
 from cottax.core import FunctionalNode
 from cottax.core.frozen import OrderedMap
 from cottax.pytree.path import NodePath, VarPath
-from cottax.core.realisation import implemented
+from cottax.core.implementation import implemented
 from graphs import graph_of
 
 cairosvg = pytest.importorskip('cairosvg')

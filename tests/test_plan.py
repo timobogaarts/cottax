@@ -16,7 +16,7 @@ from cottax.core import FunctionalNode, Graph
 from cottax.core.maths.executable import Executable
 from cottax.core.maths.graph import NotBound
 from cottax.core.maths.valid import Valid
-from cottax.core.realisation import implemented
+from cottax.core.implementation import implemented
 from graphs import graph_of
 
 

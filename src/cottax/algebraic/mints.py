@@ -1,4 +1,4 @@
-'''The purposes relational's declarations derive names for; its role `Scales` (`contracts.py`)
+'''The purposes algebraic's declarations derive names for; its role `Scales` (`contracts.py`)
 is a purpose of its own.'''
 
 from ..core import Mint

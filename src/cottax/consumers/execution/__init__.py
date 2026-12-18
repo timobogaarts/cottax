@@ -1,5 +1,5 @@
 r'''
-Running a realised graph in plain Python.
+Running an implemented graph in plain Python.
 
 Dependency:
 
@@ -11,7 +11,7 @@ interface      refusals          (interface: what a feature registers, of a plac
  ||             ||                DataStructure for its class; what a study chooses, what
  \/             ||                runs a driver (DriverImplementation);
 walk <----------'                 refusals: every refusal kind)
- ||                              (walk: Runnable over realisation.Realised, every
+ ||                              (walk: Runnable over implementation.Implemented, every
  ||                               implementation callable, a driver's one of it; run, a graph
  ||                               proved that and core's Valued, on the values it carries: walk,
  ||                               the loop over the steps, or those some places need, with an

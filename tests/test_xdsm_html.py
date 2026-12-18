@@ -16,7 +16,7 @@ from cottax.core.frozen import OrderedMap
 from cottax.core.plan import Cut, Plan
 import purposes
 from cottax.pytree.path import NodePath, VarPath
-from cottax.core.realisation import implemented
+from cottax.core.implementation import implemented
 from cottax.consumers.visualization.page import HtmlDoc
 from cottax.consumers.visualization.style import DARK
 from cottax.consumers.visualization.xdsm import render_xdsm_svg, xdsm_struct
@@ -90,7 +90,7 @@ def test_the_key_is_the_pages_and_does_not_pan(sellar):
 
 
 def _cut_closed(sellar):
-    from cottax.relational.rewrites import FixedPointCut
+    from cottax.algebraic.rewrites import FixedPointCut
     return (Plan(sellar) + FixedPointCut((Cut(V('y2'), (N('d1'),)),), purposes.Solve()(N('y2')))).graph
 
 

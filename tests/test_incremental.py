@@ -20,11 +20,11 @@ from proofs import recalled
 from cottax.core.plan import Composite, GraphOp, PrimitiveOp, Nest, Unnest
 from cottax.consumers.architectures import Combine
 from cottax.core.plan import Delete, Insert
-from cottax.relational import Eq, Relation, RelationalCondition
+from cottax.algebraic import Eq, Relation, AlgebraicCondition
 from cottax.core.plan import Cut
 from cottax.pytree.path import NodePath, VarPath
 from cottax.core import FunctionalNode
-from cottax.core.realisation import implemented
+from cottax.core.implementation import implemented
 import purposes
 from cottax.core.frozen import OrderedMap
 from cottax.core import AbstractConditionalNode
@@ -121,7 +121,7 @@ def implicit() -> Graph:
     return graph_of(OrderedMap({
         N('z')   : source(Z),
         N('body'): call([U, Z], [R_U]),
-        N('prob'): RelationalCondition((Relation(R_U, None, Eq),), (), (U,), ()),
+        N('prob'): AlgebraicCondition((Relation(R_U, None, Eq),), (), (U,), ()),
         N('obj') : call([U], [F]),
     }))
 
@@ -320,7 +320,7 @@ CASES : list[Case] = [
             graph_of(OrderedMap({
                 N('z')   : source(Z),
                 N('body'): call([HAT_U, Z], [R_U]),
-                N('prob'): RelationalCondition((Relation(R_U, None, Eq),), (), (U,), ()),
+                N('prob'): AlgebraicCondition((Relation(R_U, None, Eq),), (), (U,), ()),
                 N('obj') : call([U], [F]),
             }))),
 
@@ -337,7 +337,7 @@ CASES : list[Case] = [
             graph_of(OrderedMap({
                 N('z')   : source(Z),
                 N('body'): call([U, Z], [R_U]),
-                N('prob'): RelationalCondition((Relation(R_U, None, Eq),), (), (U,), ()),
+                N('prob'): AlgebraicCondition((Relation(R_U, None, Eq),), (), (U,), ()),
                 N('obj') : call([U], [F]),
                 N('con') : call([U], [C]),
             }))),
@@ -345,7 +345,7 @@ CASES : list[Case] = [
     sub_case('implicit-subgraph', implicit(), [N('prob'), N('body')],
              graph_of(OrderedMap({
                  N('body'): call([U, Z], [R_U]),
-                 N('prob'): RelationalCondition((Relation(R_U, None, Eq),), (), (U,), ()),
+                 N('prob'): AlgebraicCondition((Relation(R_U, None, Eq),), (), (U,), ()),
              }))),
 
     # -------------------------------------------------- minted namespaces

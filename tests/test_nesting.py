@@ -12,15 +12,15 @@ import pytest
 from jax.tree_util import GetAttrKey as G
 
 from cottax.core.maths.executable import Executable, check_nestings_share_a_cycle
-from cottax.relational import Min, Objective
+from cottax.algebraic import Min, Objective
 from cottax.core.conditional import AssignDriver, Driver, DriverChoice
 from cottax.core.conditional import DriverFamily
 from cottax.core import ConditionalNode, FunctionalNode
 from cottax.core.plan import Delete, Insert, Nest, Plan, Unnest
-from cottax.core.realisation import implemented
-from cottax.relational import Eq, Relation, RelationalCondition
+from cottax.core.implementation import implemented
+from cottax.algebraic import Eq, Relation, AlgebraicCondition
 from cottax.core.plan import Cut
-from cottax.relational.rewrites import Determine, Undetermine
+from cottax.algebraic.rewrites import Determine, Undetermine
 from cottax.consumers.architectures import Combine
 from cottax.pytree.path import NodePath, VarPath
 from cottax.core.frozen import OrderedMap
@@ -31,24 +31,24 @@ from cottax.core.maths.graph import Graph
 HAT, PROBLEM = purposes.Copy(), purposes.Solve()
 
 
-def optimise(objective, unknowns) -> RelationalCondition:
+def optimise(objective, unknowns) -> AlgebraicCondition:
     '''Minimise one variable over some unknowns, and no relation.'''
-    return RelationalCondition((), (Objective(objective, Min),), unknowns, ())
+    return AlgebraicCondition((), (Objective(objective, Min),), unknowns, ())
 
 
-def fixed_point(unknown, condition) -> RelationalCondition:
+def fixed_point(unknown, condition) -> AlgebraicCondition:
     '''`unknown = condition`: the problem a cut closes a cycle with.'''
-    return RelationalCondition((Relation(unknown, condition, Eq),), (), (unknown,), ())
+    return AlgebraicCondition((Relation(unknown, condition, Eq),), (), (unknown,), ())
 
 
-def requirement(condition) -> RelationalCondition:
+def requirement(condition) -> AlgebraicCondition:
     '''`condition = 0`, determining nothing -- so it owns nothing and lies on no cycle.'''
-    return RelationalCondition((Relation(condition, None, Eq),), (), (), ())
+    return AlgebraicCondition((Relation(condition, None, Eq),), (), (), ())
 
 
-def root_find(conditions, unknowns) -> RelationalCondition:
+def root_find(conditions, unknowns) -> AlgebraicCondition:
     '''Every condition vanishes, over as many unknowns.'''
-    return RelationalCondition(tuple(Relation(c, None, Eq) for c in conditions), (), unknowns, ())
+    return AlgebraicCondition(tuple(Relation(c, None, Eq) for c in conditions), (), unknowns, ())
 
 
 def v(*names: str) -> VarPath:
@@ -267,7 +267,7 @@ def test_a_subgraph_is_the_induced_one_and_a_delete_may_not_strand(nested):
 def test_combining_both_ends_folds_the_nesting_away(nested):
     # As deleting both ends together is fine: the pair goes with the problems it
     # related, and nothing is left dangling. One end alone is `check_delete_keeps_nesting_whole`'s refusal.
-    op   = Combine(PROBLEM(n('both')), (n('opt'), n('mda')), RelationalCondition)
+    op   = Combine(PROBLEM(n('both')), (n('opt'), n('mda')), AlgebraicCondition)
     both = (Plan(nested) + op).graph
     assert dict(both.within) == {} and op.at in both
 
@@ -278,12 +278,12 @@ def test_a_fold_at_the_outer_name_keeps_the_nesting(nested):
     # end of survives. The same join bound at a name of its own deletes `.opt` and strands
     # the pair -- `Unnest` first, or fold in place.
     g    = (Plan(nested) + Insert({n('req'): ConditionalNode(requirement(v('f')))})).graph
-    kept = (Plan(g) + Combine(n('opt'), (n('opt'), n('req')), RelationalCondition)).graph
+    kept = (Plan(g) + Combine(n('opt'), (n('opt'), n('req')), AlgebraicCondition)).graph
 
     assert dict(kept.within) == {n('mda'): n('opt')}
     assert list(kept.nodes) == [x for x in g.nodes if x != n('req')]
     with pytest.raises(ValueError, match='lose one end'):
-        Plan(g) + Combine(PROBLEM(n('both')), (n('opt'), n('req')), RelationalCondition)
+        Plan(g) + Combine(PROBLEM(n('both')), (n('opt'), n('req')), AlgebraicCondition)
 
 
 def test_driving_and_nesting_are_independent_decisions(nested):

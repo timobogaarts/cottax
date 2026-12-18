@@ -10,7 +10,7 @@ import optimistix as optx
 from .....core import Place
 from .....core.conditional import Start, Steps
 from .....core.frozen import choice
-from .....relational.contracts import FixedPointIteration, Minimisation, RootFinding
+from .....algebraic.contracts import FixedPointIteration, Minimisation, RootFinding
 from .....consumers.execution.interface import DriverImplementation
 from .....consumers.execution.interface_types import (
     ByRole, Context, Posed, Unknowns,

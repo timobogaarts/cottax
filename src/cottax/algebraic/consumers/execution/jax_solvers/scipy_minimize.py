@@ -13,8 +13,8 @@ from scipy.optimize import minimize
 from .....core import Violation, first
 from .....core.conditional import Steps
 from .....core.frozen import choice
-from .....relational import RelationalCondition, programme
-from .....relational.contracts import ConstrainedMinimisation, Scales
+from .....algebraic import AlgebraicCondition, programme
+from .....algebraic.contracts import ConstrainedMinimisation, Scales
 from .....consumers.execution.interface import DriverImplementation
 from .....consumers.execution.interface_types import ByRole, Context, Posed, Unknowns
 from .host import HostMinimiser, HostProblem
@@ -47,7 +47,7 @@ METHODS = {
 computes one.'''
 
 
-def check_method(method: str, condition: RelationalCondition) -> Iterator[Violation]:
+def check_method(method: str, condition: AlgebraicCondition) -> Iterator[Violation]:
     '''`method` one on offer, and honouring all of `condition`: dropped, a constraint or a bound
     would leave an answer that breaks it, with nothing to say so but a warning.'''
     if method not in METHODS:

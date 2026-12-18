@@ -28,7 +28,7 @@ from cottax.core.frozen import OrderedMap, answer, choice, violations
 from cottax.core.plan import Plan, Rename
 from graphs import refusals, driven as with_driver
 from cottax.core.conditional import AssignDriver, Driven, Start, Driver, DriverChoice
-from cottax.core.realisation import Implement
+from cottax.core.implementation import Implement
 from cottax.consumers.architectures import IDF, MDF, SAND, AtFirstMember
 from cottax.consumers.architectures.refusals import NotCombinable
 from cottax.consumers.declaration import declare
@@ -41,8 +41,8 @@ from cottax.consumers.visualization import render_html, render_matrix_svg, rende
 from cottax.consumers.visualization.xdsm import xdsm_struct
 from cottax.pytree.consumers.surface import node_of as node
 from cottax.pytree.path import NodePath, VarPath
-from cottax.relational.consumers.architectures import FixedPointClosing
-from cottax.relational.contracts import RootFinding
+from cottax.algebraic.consumers.architectures import FixedPointClosing
+from cottax.algebraic.contracts import RootFinding
 from cottax.ode import Dt, OdeCondition
 from cottax.ode.contracts import Integration, Times, Trajectory
 from cottax.ode.consumers.declaration import NotAState, Rate, RecordUnpaired
@@ -59,7 +59,7 @@ def x64():
 
 
 s = cx.flat
-'''The shipped surface over a plain dict, relational's and the ODE's parts among its own.'''
+'''The shipped surface over a plain dict, algebraic's and the ODE's parts among its own.'''
 
 RECORDING = Integration
 
@@ -290,7 +290,7 @@ CLOSING = FixedPointClosing(AtFirstMember(purposes.Closure()))
 @pytest.mark.slow
 @pytest.mark.parametrize('final', [MDF, IDF])
 def test_5_an_architecture_first_then_drive_fits_the_rate_to_the_history(final):
-    from cottax.relational.consumers.execution.jax_solvers import BFGS
+    from cottax.algebraic.consumers.execution.jax_solvers import BFGS
     plan = Plan(fitted().graph) + final(GaussSeidel(), CLOSING, node('opt'))
     assert dict(plan.graph.within) == {problem('decay'): node('opt')}
     Executable.prove(plan.graph)

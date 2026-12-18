@@ -24,7 +24,7 @@ from cottax.consumers.declaration import declare
 from cottax.core import ConditionalNode
 from cottax.core.frozen import OrderedMap, violations
 from cottax.core.plan import Insert, Nest, Plan, Rename
-from cottax.relational.contracts import (
+from cottax.algebraic.contracts import (
     ConstrainedMinimisation, FixedPointIteration, RootFinding,
 )
 from cottax.assemblies.jax import N, V, flat
@@ -37,14 +37,14 @@ from cottax.consumers.declaration.refusals import (
     HeldByValue, NoOutputs, NotPositional, ReadsUnlike,
 )
 from cottax.consumers.surface.refusals import NotANode, NotAPlace, StandsForSeveral
-from cottax.relational.consumers.declaration.declarations import (
+from cottax.algebraic.consumers.declaration.declarations import (
     AgainstNoOutput, BoundNotUnknown, HeldAgainstNothing, NotAPair,
 )
 from cottax.consumers.execution.engines.jax import Jittable
 import purposes
 from cottax.pytree.path import DictKey, GetAttrKey, SequenceKey, VarPath
-from cottax.core.realisation import implementation_of
-from cottax.relational import is_fixed_point, is_root_find
+from cottax.core.implementation import implementation_of
+from cottax.algebraic import is_fixed_point, is_root_find
 
 
 v, n = flat.place, cx.absolute.node
@@ -232,13 +232,13 @@ def test_a_function_yet_to_be_written_is_declared_by_its_parameters():
     the function takes its place.'''
     from cottax.core import FunctionalNode
     from cottax.core.maths.executable import Executable
-    from cottax.core.realisation.proof import NoImplementation, Realised
+    from cottax.core.implementation.proof import NoImplementation, Implemented
     sketch = flat.function(cx.Unimplemented(('x', 'k')), 'y', reads={'k': 2.0})     # `x` by name
     body   = cx.absolute.declare({'scale': sketch}).graph[n('scale')]
     assert type(body) is FunctionalNode and body.reads == (v('x'), cx.absolute.place(cx.given.beside(V['y'], 'k')))
     Executable.prove(cx.absolute.declare({'scale': sketch}).graph)
     assert NoImplementation in [type(f) for f in
-                                Realised.check(cx.absolute.declare({'scale': sketch}).graph)]
+                                Implemented.check(cx.absolute.declare({'scale': sketch}).graph)]
     written = flat.function(lambda x, k: x * k, 'y', reads={'k': 2.0})
     assert cx.absolute.declare({'scale': written}).graph.nodes == cx.absolute.declare({'scale': sketch}).graph.nodes
     residual = flat.residual(cx.Unimplemented(('u', 'y')), 'u')         # the paired kinds too
@@ -420,7 +420,7 @@ def test_every_scope_writes_the_condition_nodes():
     design = cx.Scope(V.design, GetAttrKey)
     z1, z2, hi = (cx.absolute.place(p) for p in (V.design.z1, V.design.z2, V.design.hi))
     assert design.optimise(minimise=V.f, design={'z1': (0, 'hi'), 'z2': (None, None)}).condition == \
-        cx.RelationalCondition((cx.Relation(None, z1, cx.Le), cx.Relation(z1, hi, cx.Le)),
+        cx.AlgebraicCondition((cx.Relation(None, z1, cx.Le), cx.Relation(z1, hi, cx.Le)),
                                (cx.Objective(cx.absolute.place(V.f), cx.Min),), (z1, z2), (hi,))
     assert flat.satisfy(design={'u': (0, None)}).condition.relations == \
         (cx.Relation(None, v('u'), cx.Le),)
@@ -679,7 +679,7 @@ def test_a_name_of_the_wrong_kind_is_refused_naming_the_argument():
 
 
 def newton():
-    from cottax.relational.consumers.execution.jax_solvers import Newton
+    from cottax.algebraic.consumers.execution.jax_solvers import Newton
     return Newton(rtol=1e-10, atol=1e-10)
 
 
@@ -704,7 +704,7 @@ def test_the_mdf_absorbs_constraints_declared_where_computed(x64):
     a limit held in the tree: the MDF absorbs both requirements into the optimiser, the
     limit a parameter of it, and it reaches the reference optimum."""
     pytest.importorskip('scipy')
-    from cottax.relational.consumers.execution.jax_solvers import ScipyMinimize
+    from cottax.algebraic.consumers.execution.jax_solvers import ScipyMinimize
 
     @flat.inequality_constraint('g1')
     def margin1(y1):
@@ -890,7 +890,7 @@ def test_a_constraint_is_its_body_and_a_requirement_beside_it():
         g = cx.absolute.declare(call(margin, 'g')).graph
         assert g.nodes == (n('margin'), cx.absolute.node(cx.require(N['margin'])))
         assert g[n('margin')].owns == (v('g'),)
-        assert g[cx.absolute.node(cx.require(N['margin']))].condition == cx.RelationalCondition(
+        assert g[cx.absolute.node(cx.require(N['margin']))].condition == cx.AlgebraicCondition(
             (cx.Relation(v('g'), None, op),), (), (), ())
         limited = call(margin, 'g', **{limit: wrote})
         assert cx.absolute.declare(limited).graph[cx.absolute.node(cx.require(N['margin']))].condition.parameters == (v('g_max'),)
@@ -969,7 +969,7 @@ def test_a_value_is_a_number_or_an_array_and_zero_is_no_place():
 
 def test_a_problem_subject_to_a_constraint_holds_it_without_an_architecture(x64):
     pytest.importorskip('scipy')
-    from cottax.relational.consumers.execution.jax_solvers import ScipyMinimize
+    from cottax.algebraic.consumers.execution.jax_solvers import ScipyMinimize
 
     @flat.inequality_constraint('g', within=(None, 'g_max'))
     def margin(z):
@@ -1001,7 +1001,7 @@ def test_a_root_find_is_a_satisfy_over_equalities_held_bare():
 def test_a_model_runs_its_values_and_refuses_a_run_without_them(x64):
     pytest.importorskip('scipy')
     import equinox as eqx
-    from cottax.relational.consumers.execution.jax_solvers import ScipyMinimize
+    from cottax.algebraic.consumers.execution.jax_solvers import ScipyMinimize
 
     square = flat.function(lambda z: (z - 5.0) ** 2, 'f')
     def model(hi):
@@ -1021,7 +1021,7 @@ def test_a_model_runs_its_values_and_refuses_a_run_without_them(x64):
 def test_two_values_of_one_model_compile_once(x64):
     pytest.importorskip('scipy')
     import equinox as eqx
-    from cottax.relational.consumers.execution.jax_solvers import ScipyMinimize
+    from cottax.algebraic.consumers.execution.jax_solvers import ScipyMinimize
 
     square = flat.function(lambda z: (z - 5.0) ** 2, 'f')
     def model(hi):
@@ -1038,7 +1038,7 @@ def test_two_values_of_one_model_compile_once(x64):
 
 
 def test_drive_answers_each_problem_by_the_first_that_accepts_it(x64):
-    from cottax.relational.consumers.execution.jax_solvers import Picard
+    from cottax.algebraic.consumers.execution.jax_solvers import Picard
 
     g = cx.absolute.declare({'cosine': flat.fixed_point(jnp.cos, 'u', reads={'x': 'u'})})
     driven = g + cx.flat.drive(Picard(rtol=1e-12, atol=1e-12), newton())
@@ -1063,7 +1063,7 @@ def test_a_feasibility_of_constraints_alone_is_their_join_over_its_unknowns():
     find = flat.satisfy(design=('a',), subject_to=(c,))
     g = cx.absolute.declare({'r': c, 'find': find}).graph
     assert g.nodes == (n('r'), n('find'))                    # the requirement is held, not bound
-    assert g[n('find')].condition == cx.RelationalCondition(
+    assert g[n('find')].condition == cx.AlgebraicCondition(
         (cx.Relation(v('r'), None, cx.Eq),), (), (v('a'),), ())
     with pytest.raises(ValueError, match='relates nothing'):
         flat.satisfy(design=('a',))
@@ -1074,8 +1074,8 @@ def test_a_feasibility_of_constraints_alone_is_their_join_over_its_unknowns():
 
 def test_an_objective_is_minimised_or_maximised(x64):
     pytest.importorskip('scipy')
-    from cottax.relational.consumers.execution.jax_solvers import ScipyMinimize
-    from cottax.relational import Max, Min, Objective
+    from cottax.algebraic.consumers.execution.jax_solvers import ScipyMinimize
+    from cottax.algebraic import Max, Min, Objective
 
     hill = flat.function(lambda z: -(z - 5.0) ** 2, 'f')
     up   = flat.optimise(maximise='f', design={'z': (None, 2)})
@@ -1290,7 +1290,7 @@ def double(u):
 
 
 def test_an_input_has_one_source():
-    from cottax.relational.consumers.execution.jax_solvers import Newton
+    from cottax.algebraic.consumers.execution.jax_solvers import Newton
     graph   = cx.absolute.declare(flat.residual(square, 'u')).graph
     problem = cx.absolute.node(cx.solve(N['square']))
     solved = (Plan(graph) + cx.absolute.assign(problem, RootFinding)
@@ -1315,7 +1315,7 @@ def test_assign_refuses_a_node_that_is_no_condition_node_by_name():
 
 def test_driver_data_is_refused_where_no_driver_takes_it():
     from cottax.consumers.execution.refusals import NotAnUnknown, NotDriverData, TakesNoValue
-    from cottax.relational.consumers.execution.jax_solvers import Newton
+    from cottax.algebraic.consumers.execution.jax_solvers import Newton
     model   = flat.declare(flat.residual(square, 'u'), {'third': flat.function(lambda z: z / 3, 'g0')})
     problem = cx.absolute.node(cx.solve(N['square']))
     driven  = model + flat.drive(Newton())

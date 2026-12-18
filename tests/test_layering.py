@@ -101,10 +101,10 @@ CORE = (('cottax.core.maths', MATHS), ('cottax.core.frozen', ('cottax.core.froze
         ('cottax.core.plan', PLAN),
         ('cottax.core.conditional', (*PLAN, 'cottax.core.conditional')),
         ('cottax.core.refusal_kinds', (*DOOR, 'cottax.core.refusal_kinds')),
-        ('cottax.core.realisation', (*DOOR, 'cottax.core.realisation')),
+        ('cottax.core.implementation', (*DOOR, 'cottax.core.implementation')),
         ('cottax.core.valued', (*DOOR, 'cottax.core.valued')))
 '''Each layer of core and what of cottax it may import, in order: the maths, its mints and
-answers in it; the plan over it; the condition node, its driver with it; `refusals`, their kinds. `realisation` may also take
+answers in it; the plan over it; the condition node, its driver with it; `refusals`, their kinds. `implementation` may also take
 names from the front door `cottax.core`, which is `DOOR`. `valued` too.'''
 
 
@@ -123,7 +123,7 @@ def _core_import(module: str, name: str) -> bool:
 
 def test_core_imports_its_layers_in_order_and_only_the_stdlib_and_networkx():
     '''Rule 1. `frozen` imports nothing else of cottax; the maths `frozen`; the
-    plan the maths; the condition node and its driver the plan; `realisation` those; the front door those
+    plan the maths; the condition node and its driver the plan; `implementation` those; the front door those
     three. Every module of core is in one of these layers, and imports nothing
     outside the standard library but networkx.'''
     core = [m for m in MODULES if _under(m, 'cottax.core')]
@@ -433,7 +433,7 @@ def test_the_assembly_defines_only_what_is_pinned():
 CONDITION_NODES = {'declare', 'requirement', 'satisfy', 'optimise', 'run', 'resolve', 'assess',
                    'copy', 'reading', 'parameter_reads', 'term', 'per_place', 'scaling'}
 '''What a part offers beside the kinds it declares (`declares`) and the ops it builds: the
-model declared, relational's condition nodes, a run on values written by name or held in a
+model declared, algebraic's condition nodes, a run on values written by name or held in a
 caller's structure, a driver's scales written by name for such a run, where its cuts put a
 copy, and a declaring part's conventions, changed or asked.'''
 

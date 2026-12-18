@@ -6,7 +6,7 @@ from typing import Any, NamedTuple
 
 from ..core import Place, Violation, first
 from ..core.frozen import Frozen, OrderedMap, converted, as_ordered_map
-from .relational_condition import Eq, Le, Objective, Relation, RelationalCondition
+from .algebraic_condition import Eq, Le, Objective, Relation, AlgebraicCondition
 
 
 class Programme[V: Place](Frozen):
@@ -26,14 +26,14 @@ class Programme[V: Place](Frozen):
     '''Per unknown, the sides bounding it from above, likewise.'''
 
 
-def check_programmable(condition: RelationalCondition) -> Iterator[Violation]:
+def check_programmable(condition: AlgebraicCondition) -> Iterator[Violation]:
     '''Every relation an `Eq` or a `Le`: a programme has no other group.'''
     for r in condition.relations:
         if r.op is not Eq and r.op is not Le:
             yield NotProgrammable(r)
 
 
-def programme[V: Place](condition: RelationalCondition[V]) -> Programme[V]:
+def programme[V: Place](condition: AlgebraicCondition[V]) -> Programme[V]:
     '''Each relation in its group, in `condition.relations` order; a bound to its unknown's
     side of the box.'''
     first(check_programmable(condition))
@@ -66,7 +66,7 @@ class Scaling[V: Place](NamedTuple):
     constraints : OrderedMap[Relation[V] | V, Any] = OrderedMap()
 
 
-def check_scaling(condition: RelationalCondition, scaling: Scaling) -> Iterator[Violation]:
+def check_scaling(condition: AlgebraicCondition, scaling: Scaling) -> Iterator[Violation]:
     '''Every key of `scaling` something of `condition`: a stale or misspelled one would
     otherwise leave what it meant unscaled, in silence.'''
     if not isinstance(scaling, Scaling):
@@ -85,7 +85,7 @@ def check_scaling(condition: RelationalCondition, scaling: Scaling) -> Iterator[
                    else ScaleOnNoConstraint(key))
 
 
-def scales_by_group[V: Place](condition: RelationalCondition[V], scaling: Scaling[V]
+def scales_by_group[V: Place](condition: AlgebraicCondition[V], scaling: Scaling[V]
                               ) -> tuple[tuple[Any, ...], tuple[Any, ...], tuple[Any, ...]]:
     '''Each scale of `scaling` where it applies, `None` where there is none: per unknown in
     `condition.unknowns` order, per equality, and per inequality in `programme`'s order. Keys
@@ -98,13 +98,13 @@ def scales_by_group[V: Place](condition: RelationalCondition[V], scaling: Scalin
             tuple(map(row, form.equalities)), tuple(map(row, form.inequalities)))
 
 
-def _subject[V: Place](condition: RelationalCondition[V], r: Relation[V]) -> V | None:
+def _subject[V: Place](condition: AlgebraicCondition[V], r: Relation[V]) -> V | None:
     '''The place a relation is about: its first side neither zero nor a parameter.'''
     return next((s for s in (r.lhs, r.rhs)
                  if s is not None and s not in condition.parameters), None)
 
 
-def _bounding[V: Place](condition: RelationalCondition[V],
+def _bounding[V: Place](condition: AlgebraicCondition[V],
                         r: Relation[V]) -> tuple[str, V, V | None] | None:
     '''`('lower', u, side)` for `side <= u`, `('upper', u, side)` for `u <= side`, where the
     side is a parameter or zero; `None` for any other relation.'''

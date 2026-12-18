@@ -10,9 +10,9 @@ from cottax.core.frozen import OrderedMap
 from cottax.core.maths.graph import Graph
 from cottax.core import Condition, ConditionalNode, FunctionalNode, NodeDefinition
 from cottax.core.conditional import Driver
-from cottax.core.realisation import implemented
+from cottax.core.implementation import implemented
 from cottax.pytree.path import NodePath, VarPath
-from cottax.relational import Eq, Min, Objective, Relation, RelationalCondition
+from cottax.algebraic import Eq, Min, Objective, Relation, AlgebraicCondition
 
 
 def node_of(definition):
@@ -48,9 +48,9 @@ def three_problems(*nesting: tuple[str, str]) -> Graph:
         return implemented(FunctionalNode(tuple(map(V, reads)), tuple(map(V, owns))),
                                    lambda *a: 0.0)
     return graph_of({
-        N('p')  : RelationalCondition((), (Objective(V('f'), Min),), (V('z'),), ()),
-        N('q')  : RelationalCondition((Relation(V('yh'), V('y1'), Eq),), (), (V('yh'),), ()),
-        N('r')  : RelationalCondition((), (Objective(V('f'), Min),), (V('x'),), ()),
+        N('p')  : AlgebraicCondition((), (Objective(V('f'), Min),), (V('z'),), ()),
+        N('q')  : AlgebraicCondition((Relation(V('yh'), V('y1'), Eq),), (), (V('yh'),), ()),
+        N('r')  : AlgebraicCondition((), (Objective(V('f'), Min),), (V('x'),), ()),
         N('a')  : call(['z', 'yh'], ['y2']),
         N('b')  : call(['z', 'x', 'y2'], ['y1']),
         N('obj'): call(['x', 'y1', 'y2'], ['f']),

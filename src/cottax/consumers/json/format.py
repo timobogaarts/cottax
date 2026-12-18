@@ -14,7 +14,7 @@ from ...core.frozen import (
 )
 from ...core import Condition, ConditionalNode
 from ...core.conditional import Driver
-from ...core.realisation import Implementation, check_implementation_fits, implementation_of, implemented
+from ...core.implementation import Implementation, check_implementation_fits, implementation_of, implemented
 
 
 from .interface import AttributeSpelling, LabelCodec, PlaceCodec, Spelling
@@ -24,8 +24,11 @@ from .refusals import (
 )
 
 
-FORMAT, VERSION = 'cottax.graph', 3
-'''Version 3 adds the places table (`place_attributes`): a version 2 reader would drop it.'''
+FORMAT, VERSION = 'cottax.graph', 4
+'''Version 4 renames: an algebraic condition is written as kind `'algebraic'` (was
+`'relational'`), and the modules a `module:qualname` names moved with `cottax.algebraic` and
+`cottax.core.implementation`; a version 3 file is refused, not read under the old names.
+Version 3 added the places table (`place_attributes`).'''
 
 IMPLEMENTED = 'implemented'
 '''The kind a node carrying what runs it is written as: the bare node, and the implementation.'''

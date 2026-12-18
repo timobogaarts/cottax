@@ -12,20 +12,20 @@ import pytest
 from jax.tree_util import GetAttrKey
 
 from cottax.core import maths as core
-from cottax.relational import Min, Objective
+from cottax.algebraic import Min, Objective
 from cottax.core.maths.executable import Executable
 from cottax.core.conditional import AssignDriver, Driver, DriverChoice
 from cottax.core.conditional import DriverFamily
 from cottax.consumers.execution import Runnable
 from cottax.consumers.execution.interface import DriverImplementation
-from cottax.core.realisation import Implement, implemented, is_implemented
+from cottax.core.implementation import Implement, implemented, is_implemented
 from cottax.consumers.execution import Drive
 from cottax.consumers.visualization.sequencing import Run, Solve, entries
 from cottax.consumers.visualization.kinds import problem_type_of
 from cottax.core.plan import Nest, Plan
 from cottax.core.frozen import OrderedMap
-from cottax.relational import (
-    Eq, Le, Relation, RelationalCondition, is_fixed_point, is_root_find,
+from cottax.algebraic import (
+    Eq, Le, Relation, AlgebraicCondition, is_fixed_point, is_root_find,
 )
 from cottax.consumers.architectures import Combine
 from cottax.pytree.path import NodePath, VarPath
@@ -53,13 +53,13 @@ def call(reads, owns, fn=lambda *a: None):
 
 def problem(reads, owns):
     '''A root find: one relation per condition, each against zero.'''
-    return RelationalCondition(tuple(Relation(V(r), None, Eq) for r in reads),
+    return AlgebraicCondition(tuple(Relation(V(r), None, Eq) for r in reads),
                                (), tuple(V(o) for o in owns), ())
 
 
 def fixed_point(conditions, unknowns):
     '''`u = g(u)` per pair, in the order given.'''
-    return RelationalCondition(
+    return AlgebraicCondition(
         tuple(Relation(V(u), V(c), Eq) for u, c in zip(unknowns, conditions)),
         (), tuple(V(u) for u in unknowns), ())
 
@@ -240,7 +240,7 @@ def ran(graph) -> OrderedMap:
 def test_combining_the_problems_is_the_merged_block(two_problems):
     '''The blocking follows the rewrite: one problem, so one component, and one `Enclosed`
     over both unknowns.'''
-    op = Combine(PROBLEM(N('mda')), (N('ha'), N('hb')), RelationalCondition)
+    op = Combine(PROBLEM(N('mda')), (N('ha'), N('hb')), AlgebraicCondition)
     graph = driven(two_problems, op, solving(op.at))
     Runnable.prove(graph)
 
@@ -295,7 +295,7 @@ def test_a_block_of_two_problems_is_refused():
         N('f')  : call(['u', 'd'], ['r'], lambda u, d: u - d),
         N('h')  : problem(['r'], ['u']),
         N('c')  : call(['u'], ['obj'], lambda u: u),
-        N('opt'): RelationalCondition((), (Objective(V('obj'), Min),), (V('d'),), ()),
+        N('opt'): AlgebraicCondition((), (Objective(V('obj'), Min),), (V('d'),), ()),
     }))
     with pytest.raises(ValueError, match='several outermost enclosers'):
         Runnable.prove(g)
@@ -320,7 +320,7 @@ def test_two_problems_of_one_type_are_refused_too(coupled_problems):
 
 
 def test_combining_them_is_how_that_is_said(coupled_problems):
-    op    = Combine(PROBLEM(N('mda')), (N('ha'), N('hb')), RelationalCondition)
+    op    = Combine(PROBLEM(N('mda')), (N('ha'), N('hb')), AlgebraicCondition)
     graph = driven(coupled_problems, op, solving(op.at))
     Runnable.prove(graph)
     solve, = Schedule.of(graph).steps
@@ -411,9 +411,9 @@ def mdf():
     '''
     from cottax.core.plan import Plan
     from cottax.core.plan import Cut
-    from cottax.relational.rewrites import FixedPointCut
+    from cottax.algebraic.rewrites import FixedPointCut
     g = graph_of(OrderedMap({
-        N('opt'): RelationalCondition((Relation(V('g'), None, Le),),
+        N('opt'): AlgebraicCondition((Relation(V('g'), None, Le),),
                                       (Objective(V('f'), Min),), (V('z'),), ()),
         N('D1') : call(['z', 'y2'], ['y1']),
         N('D2') : call(['z', 'y1'], ['y2']),
@@ -503,7 +503,7 @@ def test_answerability_is_asked_at_every_depth():
     '''An interior that no schedule could be built for is the whole blocking's refusal,
     however deep it sits: every interior is a blocking, checked as it is made.'''
     g = graph_of(OrderedMap({
-        N('opt'): RelationalCondition((), (Objective(V('f'), Min),), (V('z'),), ()),
+        N('opt'): AlgebraicCondition((), (Objective(V('f'), Min),), (V('z'),), ()),
         N('h')  : problem(['r'], ['u']),
         N('a')  : call(['z', 'u', 'b'], ['a']),
         N('b')  : call(['a'],           ['b', 'r']),   # a cycle with no problem in it
@@ -539,7 +539,7 @@ def test_a_parameter_is_a_read_held_fixed_off_the_cycle():
     def with_limit(limit_from):
         return graph_of(OrderedMap({
             N('a'): call(['u'], ['ra']),
-            N('p'): RelationalCondition((Relation(V('ra'), V('x'), Eq),), (), (V('u'),),
+            N('p'): AlgebraicCondition((Relation(V('ra'), V('x'), Eq),), (), (V('u'),),
                                         (V('x'),)),
             N('c'): call(limit_from, ['x']),
         }))
@@ -641,8 +641,8 @@ def test_proving_a_graph_condenses_each_block_a_bounded_number_of_times():
     condense once however many rules ask. Linear in the blocks -- 77 before that.'''
     import networkx as nx
     from cottax.core.plan import Cut
-    from cottax.relational.rewrites import FixedPointCut
-    from cottax.relational import is_optimise
+    from cottax.algebraic.rewrites import FixedPointCut
+    from cottax.algebraic import is_optimise
 
     class Opt(DriverFamily):
         accepts = staticmethod(is_optimise)
@@ -651,7 +651,7 @@ def test_proving_a_graph_condenses_each_block_a_bounded_number_of_times():
         accepts = staticmethod(is_fixed_point)
 
     g = graph_of(OrderedMap({
-        N('opt'): RelationalCondition((), (Objective(V('f'), Min),), (V('z'),), ()),
+        N('opt'): AlgebraicCondition((), (Objective(V('f'), Min),), (V('z'),), ()),
         N('D1') : call(['z', 'y2'], ['y1']),
         N('D2') : call(['z', 'y1'], ['y2']),
         N('obj'): call(['z', 'y1', 'y2'], ['f']),

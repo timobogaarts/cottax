@@ -19,13 +19,13 @@ def check_implemented[N: Label, V: Place](name: N, node: NodeDefinition[V]) -> I
         yield NoImplementation(name)
 
 
-class RealisedNodes(Rules):
-    '''Every node carries what runs it, where it fits. The realised layer's two node rules;
+class ImplementedNodes(Rules):
+    '''Every node carries what runs it, where it fits. The implemented layer's two node rules;
     `Implement` asks the second before the graph is touched.'''
     rules = (check_implemented, check_implementation_fits)
 
 
-class Realised(Driven, RealisedNodes):
+class Implemented(Driven, ImplementedNodes):
     '''A driven graph with what runs every node: what a backend's proof strengthens.'''
 
 

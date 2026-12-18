@@ -1,6 +1,6 @@
 '''
 `core/plan/composite_ops.py`'s edits on what a node reads and owns: `Cut`, which names no
-relation. `Determine` / `Undetermine` are relational's, and `test_rewrites.py`'s.
+relation. `Determine` / `Undetermine` are algebraic's, and `test_rewrites.py`'s.
 
 Names are built by hand from key entries, as in `test_algebra.py` and `test_rewrites.py`.
 '''

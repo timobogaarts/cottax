@@ -1,4 +1,4 @@
-'''Registers how an architecture places a relational condition (`ModelReading`), with why one
+'''Registers how an architecture places an algebraic condition (`ModelReading`), with why one
 is no implicit model; offers its closing, `FixedPointClosing`, each group of cuts closed by a
 `FixedPointCut`.'''
 
@@ -8,12 +8,12 @@ from ...core.frozen import answers, choice
 from ...consumers.architectures.interface import Closing, ModelReading
 from ...consumers.architectures.interface_types import At
 from ..classification import is_equalities
-from ..relational_condition import RelationalCondition
+from ..algebraic_condition import AlgebraicCondition
 from ..rewrites import FixedPointCut
 
 
-@answers(RelationalCondition)
-class RelationalModel(ModelReading):
+@answers(AlgebraicCondition)
+class AlgebraicModel(ModelReading):
     '''An implicit model where it states equalities alone, each condition written by a
     function node and every unknown read by one of them; its body those functions, a closed
     cut beside them changing nothing, the copy converging to what it copies; folded by its
@@ -36,7 +36,7 @@ class RelationalModel(ModelReading):
         return tuple(dict.fromkeys(owners[c] for c in graph[problem].reads_inside if c in owners))
 
     def combines_as(self, condition):
-        return RelationalCondition
+        return AlgebraicCondition
 
     def join(self, condition, other):
         return condition.join(other)

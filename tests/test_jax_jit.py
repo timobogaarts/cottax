@@ -12,7 +12,7 @@ import jax
 import jax.numpy as jnp
 import pytest
 
-from cottax.core.realisation import implementation_of
+from cottax.core.implementation import implementation_of
 from cottax.core.conditional import Start
 from cottax.core.frozen import OrderedMap
 import cottax.assemblies.jax as cx

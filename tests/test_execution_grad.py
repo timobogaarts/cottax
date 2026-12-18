@@ -19,14 +19,14 @@ from cottax.core import FunctionalNode
 from cottax.core.frozen import OrderedMap
 from cottax.core import ConditionalNode
 from cottax.core.conditional import Start
-from cottax.relational.contracts import RootFinding
+from cottax.algebraic.contracts import RootFinding
 from cottax.consumers.execution import Runnable
 from cottax.core.valued import with_values
 import purposes
 from cottax.pytree.path import NodePath, VarPath
-from cottax.core.realisation import implemented
-from cottax.relational import Eq, Relation, RelationalCondition
-from cottax.relational.consumers.execution.jax_solvers import Newton
+from cottax.core.implementation import implemented
+from cottax.algebraic import Eq, Relation, AlgebraicCondition
+from cottax.algebraic.consumers.execution.jax_solvers import Newton
 from graphs import graph_of, driven as with_driver
 from cottax.consumers.execution import run
 
@@ -53,7 +53,7 @@ def call(reads, owns, fn) -> 'FunctionalNode':
 
 
 def driven(relations, unknowns) -> 'ConditionalNode':
-    condition = RelationalCondition(tuple(relations), (), tuple(unknowns), ())
+    condition = AlgebraicCondition(tuple(relations), (), tuple(unknowns), ())
     return implemented(with_driver(ConditionalNode(condition), RootFinding,
                                     {Start: tuple(STARTS(u) for u in unknowns)}), newton)
 

@@ -12,7 +12,7 @@ import pytest
 from jax.tree_util import DictKey, FlattenedIndexKey, GetAttrKey, SequenceKey
 
 from cottax.core import FunctionalNode
-from cottax.core.realisation import implemented
+from cottax.core.implementation import implemented
 from cottax.pytree.path import NodePath, Path, VarPath
 import cottax.assemblies.jax as cx
 

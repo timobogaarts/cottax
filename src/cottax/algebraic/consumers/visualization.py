@@ -1,4 +1,4 @@
-'''Registers how a relational condition is drawn (`NodeDrawing`), its categories (`KINDS`), and
+'''Registers how an algebraic condition is drawn (`NodeDrawing`), its categories (`KINDS`), and
 how the names its vocabulary mints are written (`MintDrawing`).'''
 
 from ...core.frozen import answers
@@ -7,7 +7,7 @@ from ...consumers.visualization.interface_types import Around, Drawn, Kind, Slot
 from ..classification import (fixed_point_shaped, is_feasibility, is_fixed_point, is_optimise,
                               is_root_find)
 from ..mints import Cond
-from ..relational_condition import Eq, Le, Max, Min, RelationalCondition
+from ..algebraic_condition import Eq, Le, Max, Min, AlgebraicCondition
 
 
 OPTIMISE    = Kind('optimise', 'optimise',
@@ -24,7 +24,7 @@ FEASIBILITY = Kind('feasibility', 'feasibility (h = 0, g <= 0)',
                    ('#dcdcdc', '#5e5e5e'))
 
 KINDS = (OPTIMISE, ROOT_FIND, FIXED_POINT, FEASIBILITY)
-'''Every category a relational condition draws under.'''
+'''Every category an algebraic condition draws under.'''
 
 @answers(Cond)
 class CondDrawing(MintDrawing):
@@ -42,7 +42,7 @@ AT_MOST, AT_MOST_OWN, OWN_AT_MOST = (Text(' ≤ ', r' \leq '), Text('≤ ', r'\l
                                      Text(' ≤', r' \leq'))
 
 
-def kind_of(node: RelationalCondition) -> Kind | None:
+def kind_of(node: AlgebraicCondition) -> Kind | None:
     '''
     The category `node` draws under: a problem's by its shape, a requirement's the one it
     would take with its left sides as unknowns; `None` for none (two objectives).
@@ -61,7 +61,7 @@ def kind_of(node: RelationalCondition) -> Kind | None:
     return FIXED_POINT if fixed_point_shaped(node.relations, lefts) else ROOT_FIND
 
 
-def slots_of(node: RelationalCondition) -> tuple[Slot, ...]:
+def slots_of(node: AlgebraicCondition) -> tuple[Slot, ...]:
     '''
     A condition node's reads by what each one says, in the order its driver is handed them:
     the objectives, then the relations against zero -- vanishing, bounded above, bounded
@@ -89,9 +89,9 @@ def slots_of(node: RelationalCondition) -> tuple[Slot, ...]:
     return (*out, *two)                             # a consistency last, at the right
 
 
-@answers(RelationalCondition)
-class RelationalDrawing(NodeDrawing):
+@answers(AlgebraicCondition)
+class AlgebraicDrawing(NodeDrawing):
     '''Its category (`kind_of`) and its slots (`slots_of`).'''
 
-    def drawn(self, node: RelationalCondition) -> Drawn:
+    def drawn(self, node: AlgebraicCondition) -> Drawn:
         return Drawn(kind_of(node), slots_of(node))

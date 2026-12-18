@@ -14,14 +14,14 @@ import cottax.assemblies.jax as cx
 from cottax.core import AbstractConditionalNode
 from cottax.core.plan import Plan
 from cottax.core.conditional import DriverFamily
-from cottax.relational.contracts import RootFinding
+from cottax.algebraic.contracts import RootFinding
 from cottax.consumers.execution import Runnable
 from cottax.core.valued import with_values
 from cottax.consumers.execution.interface import DriverImplementation
 from cottax.assemblies.jax import Drive, N, flat
-from cottax.relational import Le, is_root_find
+from cottax.algebraic import Le, is_root_find
 from cottax.consumers.visualization.sequencing import Solve, entries
-from cottax.relational.consumers.execution.jax_solvers import Newton
+from cottax.algebraic.consumers.execution.jax_solvers import Newton
 from test_answers import Raw                     # a condition node of no language cottax ships
 from cottax.consumers.execution import run
 

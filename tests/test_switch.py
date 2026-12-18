@@ -15,7 +15,7 @@ from cottax.core import ConditionalNode, Executable, FunctionalNode, Graph, Nest
 from cottax.core.conditional import Start
 from cottax.core.frozen import answers, violations
 from cottax.core.plan.places import Derivation
-from cottax.core.realisation import implemented
+from cottax.core.implementation import implemented
 from cottax.core.valued import with_values
 from cottax.consumers.execution import Drive, run
 from cottax.consumers.visualization.sequencing import sequence
@@ -23,7 +23,7 @@ from cottax.consumers.visualization.xdsm_struct import key_entries, xdsm_struct
 from cottax.consumers.visualization.style import TERRACOTTA
 from cottax.doe import AddDoE, Sampled, Samples
 from cottax.doe.consumers.execution import LaxMap, Vmap
-from cottax.relational import Eq, Relation, RelationalCondition
+from cottax.algebraic import Eq, Relation, AlgebraicCondition
 from cottax.switch import AddSwitch, Arm, Chosen, Handed, SwitchCondition
 from cottax.switch.consumers.execution import LaxSwitch, PythonSwitch
 from graphs import refusals
@@ -41,7 +41,7 @@ def call(fn, reads, owns):
 
 
 def root(residual, unknown):
-    return ConditionalNode(RelationalCondition(
+    return ConditionalNode(AlgebraicCondition(
         (Relation(W(residual), None, Eq),), (), (W(unknown),), ()))
 
 

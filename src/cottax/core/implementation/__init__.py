@@ -11,7 +11,7 @@ implemented                      (Implementation, the attribute a node carries; 
  ||                               implementation_of / is_implemented; Implement /
  ||                               Unimplement; the rule an implementation
  \/                               fits its node by, check_implementation_fits)
-proof                            (Realised over conditional.Driven: every node implemented,
+proof                            (Implemented over conditional.Driven: every node implemented,
                                   each where it fits)
 
 '''
@@ -20,10 +20,10 @@ from .implemented import (
     Implement, Implementation, Unimplement,
     check_implementation_fits, implementation_of, implemented, is_implemented,
 )
-from .proof import Realised, RealisedNodes
+from .proof import Implemented, ImplementedNodes
 
 __all__ = [
     'Implementation', 'implemented', 'implementation_of',
     'is_implemented', 'check_implementation_fits', 'Implement', 'Unimplement',
-    'Realised', 'RealisedNodes',
+    'Implemented', 'ImplementedNodes',
 ]

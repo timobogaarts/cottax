@@ -10,7 +10,7 @@ from ...core import (
     ConditionalNode, FunctionalNode,  Label, Graph, NodeDefinition,
     Place, per_node_check, Rules, Run, Schedule, Step, Violation)
 from ...core.frozen import OrderedMap, checked
-from ...core.realisation import Realised, implementation_of, is_implemented
+from ...core.implementation import Implemented, implementation_of, is_implemented
 from ...core.valued import Valued, values_of
 from .interface import DriverImplementation
 from .interface_types import Posed
@@ -20,7 +20,7 @@ from .refusals import (
 
 
 # ============================================================================ what can run
-# Realised Graph that can be called (all implementations are callable for functional nodes
+# Implemented Graph that can be called (all implementations are callable for functional nodes
 # and a backend serving its driver for conditional nodes)
 
 @per_node_check
@@ -51,8 +51,8 @@ class RunnableNodes(Rules):
     rules = (check_function_callable, check_implements_its_driver)
 
 
-class Runnable(Realised, RunnableNodes):
-    '''A realised graph whose every implementation is callable / driver implemented.'''
+class Runnable(Implemented, RunnableNodes):
+    '''An implemented graph whose every implementation is callable / driver implemented.'''
 
 
 

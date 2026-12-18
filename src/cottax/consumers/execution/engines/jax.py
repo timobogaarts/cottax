@@ -17,7 +17,7 @@ from jax.tree_util import all_leaves, register_pytree_node
 
 from ....core import Graph, Label, NodeDefinition, Place, Plan, Violation, per_node_check
 from ....core.frozen import Marker, OrderedMap, remembered
-from ....core.realisation import Implementation, RealisedNodes, implementation_of, is_implemented
+from ....core.implementation import Implementation, ImplementedNodes, implementation_of, is_implemented
 from ....core.valued import Value
 from ..interface_types import Posed
 from ..refusals import BodyByIdentity, PartialBody
@@ -100,7 +100,7 @@ def check_reassembles[N: Label, V: Place](name: N, node: NodeDefinition[V]
         yield PartialBody(name, implementation)
 
 
-class JitKeyNodes(RealisedNodes):
+class JitKeyNodes(ImplementedNodes):
     '''Every node the same key built again. Asks only that what runs it is there, not that it is
     callable.'''
     rules = (check_reassembles,)

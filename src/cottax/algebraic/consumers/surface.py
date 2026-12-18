@@ -1,5 +1,5 @@
 '''
-Relational's part of a `Surface`: `RelationalEditing`, a requirement determined and cuts
+Algebraic's part of a `Surface`: `AlgebraicEditing`, a requirement determined and cuts
 closed by a fixed point.
 '''
 
@@ -12,8 +12,8 @@ from ...consumers.surface.interface import Editing, Part
 
 
 @choice(Part)
-class RelationalEditing(Editing):
-    '''The relational edits a study writes by hand: a requirement determined, and cuts
+class AlgebraicEditing(Editing):
+    '''The algebraic edits a study writes by hand: a requirement determined, and cuts
     closed by a fixed point.'''
 
     def determine(self, requirement: Label, *unknowns: Place) -> Determine:
@@ -44,4 +44,4 @@ class RelationalEditing(Editing):
                              Closure()(self.derived.node_at(made[0].var)))
 
 
-__all__ = ['RelationalEditing']
+__all__ = ['AlgebraicEditing']

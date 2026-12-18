@@ -9,7 +9,7 @@ import networkx as nx
 
 from ...core import Graph, Plan, Dependencies
 from ...core import ConditionalNode
-from ...core.realisation import is_implemented
+from ...core.implementation import is_implemented
 from .lookup import spelling
 from .sequencing import Block, graph_drawn, walk
 from .style import TERRACOTTA, Style, style_of

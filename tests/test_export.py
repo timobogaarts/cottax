@@ -16,7 +16,7 @@ from jax.tree_util import DictKey, GetAttrKey, SequenceKey
 from cottax.core import FunctionalNode, NodeDefinition, answer_for_labels, answer_for_places
 from cottax.core.frozen import answers, violations
 from cottax.core.plan import Plan
-from cottax.relational.contracts import RootFinding
+from cottax.algebraic.contracts import RootFinding
 from cottax.core.maths.definition import relabelled
 from cottax.core.maths.kinds import FunctionalNode
 from cottax.consumers.json import read_json, write_json
@@ -29,13 +29,13 @@ from cottax.core.frozen.answer import Unanswered
 from cottax.core.maths.answers import NothingToAsk
 import cottax.assemblies.jax as cx
 from cottax.assemblies.jax import N as NAME, flat
-from cottax.relational.consumers.execution.jax_solvers import Newton
+from cottax.algebraic.consumers.execution.jax_solvers import Newton
 from cottax.pytree.consumers.json import PytreeCodec, PytreeLabelCodec, spelled
 from cottax.pytree.crossings import key_kind
 from cottax.pytree.path import NodePath, VarPath
-from cottax.core.realisation import implemented, is_implemented
-from cottax.relational import Eq, Le, Max, Min, Objective, Rel, Relation, RelationalCondition
-from cottax.relational.consumers.json import RELS
+from cottax.core.implementation import implemented, is_implemented
+from cottax.algebraic import Eq, Le, Max, Min, Objective, Rel, Relation, AlgebraicCondition
+from cottax.algebraic.consumers.json import RELS
 from graphs import graph_of
 from test_cutting import D1, D2, OPT, call, mdf, optimise, V, N
 from test_cx import double, square
@@ -43,7 +43,7 @@ from test_cx import double, square
 
 
 def solved():
-    '''A realised graph: module-level bodies and a Newton with scalar settings.'''
+    '''An implemented graph: module-level bodies and a Newton with scalar settings.'''
     graph   = cx.absolute.declare(flat.residual(square, 'u'), flat.function(double, 'w')).graph
     problem = cx.absolute.node(cx.solve(NAME['square']))
     return (Plan(graph) + cx.absolute.assign(problem, RootFinding)
@@ -480,7 +480,7 @@ class Approx(Rel):
 def test_a_new_relation_is_one_line_in_rels(monkeypatch):
     u, r = VarPath((DictKey('u'),)), VarPath((DictKey('r'),))
     g = graph_of({NodePath((DictKey('body'),)): FunctionalNode((u,), (r,)),
-                  NodePath((DictKey('near'),)): RelationalCondition((Relation(r, None, Approx),), (), (u,), ())})
+                  NodePath((DictKey('near'),)): AlgebraicCondition((Relation(r, None, Approx),), (), (u,), ())})
     with pytest.raises(TypeError, match='no spelling in `RELS`'):
         write_json(g)
     monkeypatch.setitem(RELS, 'approx', Approx)
@@ -492,9 +492,9 @@ def test_a_new_relation_is_one_line_in_rels(monkeypatch):
 def test_the_file_words_of_relations_and_senses_are_pinned():
     u, v, f, g = (VarPath((DictKey(k),)) for k in 'uvfg')
     graph = graph_of({NodePath((DictKey('body'),)): FunctionalNode((u, v), (f, g)),
-                      NodePath((DictKey('down'),)): RelationalCondition(
+                      NodePath((DictKey('down'),)): AlgebraicCondition(
                           (Relation(g, None, Le), Relation(g, u, Eq)), (Objective(f, Min),), (u,), ()),
-                      NodePath((DictKey('up'),)): RelationalCondition(
+                      NodePath((DictKey('up'),)): AlgebraicCondition(
                           (), (Objective(f, Max),), (v,), ())})
     data = written(graph)
     down, up = (data['nodes'][i]['definition'] for i in (1, 2))
@@ -506,7 +506,7 @@ def test_the_file_words_of_relations_and_senses_are_pinned():
 def test_a_word_no_table_holds_is_refused_naming_the_table():
     u, v, f, g = (VarPath((DictKey(k),)) for k in 'uvfg')
     graph = graph_of({NodePath((DictKey('body'),)): FunctionalNode((u, v), (f, g)),
-                      NodePath((DictKey('down'),)): RelationalCondition(
+                      NodePath((DictKey('down'),)): AlgebraicCondition(
                           (Relation(g, u, Eq),), (Objective(f, Min),), (u,), ())})
     for key, field, table in (('relations', 'op', 'RELS'), ('objectives', 'sense', 'SENSES')):
         data = written(graph)

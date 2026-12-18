@@ -12,7 +12,7 @@ from jax.tree_util import GetAttrKey
 from cottax.core.frozen import OrderedMap
 from cottax.pytree.path import NodePath, VarPath
 from cottax.core import FunctionalNode, Dependencies
-from cottax.core.realisation import implemented
+from cottax.core.implementation import implemented
 from graphs import graph_of
 
 

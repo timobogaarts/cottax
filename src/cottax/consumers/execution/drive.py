@@ -1,5 +1,5 @@
 '''
-Bulk assignment of drive from a Implementation that is accepted.
+Bulk assignment of drive from an Implementation that is accepted.
 '''
 
 from collections.abc import Iterator
@@ -8,7 +8,7 @@ from ...core import Graph, Composite, GraphOp, Label, Place, Violation
 from ...core.frozen import OrderedMap
 from ...core import ConditionalNode, drivers_in
 from ...core.conditional import AssignDriver, DriverChoice, DriverFamily, Role
-from ...core.realisation import Implement, is_implemented
+from ...core.implementation import Implement, is_implemented
 from .interface import DriverImplementation
 from .refusals import NoneAccepts, NoneImplements, NotOptionalAnywhere
 

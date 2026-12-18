@@ -21,9 +21,9 @@ from cottax.core import FunctionalNode, Graph, answer_for_places
 from cottax.core.frozen.answer import Unanswered
 from cottax.core.maths.answers import NothingToAsk
 from cottax.core import ConditionalNode
-from cottax.core.realisation import implemented
+from cottax.core.implementation import implemented
 from cottax.core.valued import Value, ValuedButComputed, with_values
-from cottax.relational import Eq, Relation, RelationalCondition
+from cottax.algebraic import Eq, Relation, AlgebraicCondition
 from graphs import driven
 from test_execution import (
     CLOSE, F, Budget, Newton, Start, Steps, U, W, Word, X, call, definitions, exact_u, flat, nested, newton,
@@ -95,7 +95,7 @@ def test_a_start_shared_by_two_unknowns_is_valued_twice():
     the state's to say.'''
     v, r_v = W('v'), W('r_v')
     other  = implemented(
-        driven(ConditionalNode(RelationalCondition((Relation(r_v, None, Eq),), (), (v,), ())), Newton,
+        driven(ConditionalNode(AlgebraicCondition((Relation(r_v, None, Eq),), (), (v,), ())), Newton,
                {Start: (START,), Budget: (W('^budget.Other'),), Steps: (W('^steps.Other'),)}),
         newton)
     graph = Graph(
