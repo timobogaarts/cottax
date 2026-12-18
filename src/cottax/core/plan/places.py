@@ -103,7 +103,33 @@ class Wired[V: Place](Frozen):
                 yield WiredDiffer(self.source, place, k.__name__)
 
 
-type Relation[V: Place] = Derived[V] | Wired[V]
+class Moved[V: Place](Frozen):
+    '''A place that is `source` under a new name, `source` no longer named: it carries the
+    whole entry, no kind asked. One answer only, so nothing to register.'''
+    source : V
+
+    def entry[N: Label](self, graph: Graph[N, V], place: V) -> Attributes:
+        '''The source's entry, as it is.'''
+        return graph.places.get(self.source, OrderedMap())
+
+    def conflicts[N: Label](self, graph: Graph[N, V], place: V) -> Iterator[Violation]:
+        '''None: the place is new, so nothing to reconcile.'''
+        return iter(())
+
+
+class Fresh(Frozen):
+    '''A place made from nothing: it carries nothing.'''
+
+    def entry[N: Label, V: Place](self, graph: Graph[N, V], place: V) -> Attributes:
+        '''Empty.'''
+        return OrderedMap()
+
+    def conflicts[N: Label, V: Place](self, graph: Graph[N, V], place: V) -> Iterator[Violation]:
+        '''None: nothing comes from anywhere.'''
+        return iter(())
+
+
+type Relation[V: Place] = Derived[V] | Wired[V] | Moved[V] | Fresh
 
 
 # ---------------------------------------------------------------- an op's check and body

@@ -15,7 +15,7 @@ from ..maths.mints import Copy
 from ..maths.places import Label, Place
 from ..maths.valid import Valid
 from .edit import Edit
-from .places import Derived, Relation, Wired
+from .places import Derived, Moved, Relation, Wired
 from .op import Composite, GraphOp, PrimitiveOp
 from .primitive_ops import Replace
 
@@ -34,23 +34,26 @@ def check_renames_places_the_node_has(op: 'Rename', graph: Graph) -> Iterator[Vi
 
 
 class Rename[N: Label, V: Place](PrimitiveOp[N, V]):
-    """One node's places renamed by a mapping. A new place is a copy of the old one (what it
-    carries, each kind's `Copy` answer says); one that exists has the old one wired onto it
-    (it keeps its own, refusing a kind both carry differently)."""
+    """One node's places renamed by a mapping. """
     node : N
     onto : tuple[tuple[V, V], ...]
-    """Old place -> the place to use instead. Pairs, since an op is a record and hashes."""
+    """Old place -> the place to use instead. """
     checks_graph = (check_renames_places_the_node_has,)
 
+    def _gone(self, graph: Graph[N, V]) -> frozenset[V]:
+        '''The old places no other node names: gone once renamed.'''
+        named = {v for n in graph.nodes if n != self.node for v in (*graph[n].reads, *graph[n].owns)}
+        return frozenset(old for old, _ in self.onto if old not in named)
+
     def _edit(self, graph: Graph[N, V]) -> Edit[N, V]:
-        return Edit(redefine={self.node: graph[self.node].relabel(dict(self.onto))})
+        return Edit(redefine={self.node: graph[self.node].relabel(dict(self.onto))},
+                    set_places={old: {} for old in self._gone(graph) if old in graph.places})
 
     def _places(self, graph: Graph[N, V]) -> dict[V, Relation[V]]:
-        known = {*graph.variables, *graph.places}
-        return {new: Wired(old) if new in known else Derived(old, Copy()) for old, new in self.onto}
+        known, gone = {*graph.variables, *graph.places}, self._gone(graph)
+        return {new: Wired(old) if new in known else Moved(old) if old in gone else Derived(old, Copy())
+                for old, new in self.onto}
 
-    def _fresh(self, graph: Graph[N, V]) -> frozenset[V]:
-        return frozenset()
     def __repr__(self) -> str:
         return (f'rename({self.node}: '
                 + ', '.join(f'{o}->{n}' for o, n in self.onto) + ')')
@@ -98,8 +101,6 @@ class Cut[N: Label, V: Place](PrimitiveOp[N, V]):
     def _places(self, graph: Graph[N, V]) -> dict[V, Relation[V]]:
         return {self.copy: Derived(self.var, Copy())}
 
-    def _fresh(self, graph: Graph[N, V]) -> frozenset[V]:
-        return frozenset()
 
     def __repr__(self) -> str:
         return f'cut({self.var}->{self.copy})'
@@ -187,7 +188,6 @@ class Contract[N: Label, V: Place](PrimitiveOp[N, V]):
                     redefine=OrderedMap((n, b) for n, (_, b) in boxes.items() if n in graph),
                     insert=OrderedMap((n, b) for n, (_, b) in boxes.items() if n not in graph))
     def _places(self, graph: Graph[N, V]) -> dict[V, Relation[V]]:  return {}
-    def _fresh(self, graph: Graph[N, V]) -> frozenset[V]:             return frozenset()
 
     def __repr__(self) -> str:
         return 'contract(' + '; '.join(f'{n} <- {", ".join(map(str, ms))}'

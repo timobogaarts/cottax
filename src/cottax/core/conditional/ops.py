@@ -9,7 +9,7 @@ from ..frozen import Violation, answer, dotted
 from ..frozen.answer import Unanswered
 from ..maths import Label, Graph, Place, PlaceOfNode
 from ..plan import Composite, GraphOp, Replace
-from ..plan.places import Derived
+from ..plan.places import Derived, Fresh
 from .condition import ChoosesUnknowns
 from .driver import ConditionItself, Driver, DriverChoice
 from .node import ConditionalNode
@@ -59,7 +59,7 @@ class AssignDriver[N: Label, V: Place](Composite[N, V]):
             for subject in role.index(node.condition):
                 if subject is ConditionItself:
                     place = mint(answer(PlaceOfNode, self.problem).place_of(self.problem))
-                    made[place] = None
+                    made[place] = Fresh()
                 else:
                     place = mint(subject)
                     made[place] = Derived(subject, mint)
@@ -117,7 +117,7 @@ class SetOwnsInside[N: Label, V: Place](Composite[N, V]):
         node, known = graph[self.node], {*graph.variables, *graph.places}
         return (Replace({self.node: dataclasses.replace(
             node, condition=node.condition.with_owns_inside(self.owns_inside))},
-            made={u: None for u in self.owns_inside if u not in known}),)
+            made={u: Fresh() for u in self.owns_inside if u not in known}),)
 
     def __repr__(self) -> str:
         return f'set_owns_inside({self.node} <- {", ".join(str(p) for p in self.owns_inside)})'

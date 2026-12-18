@@ -29,7 +29,7 @@ from .conditional.node import IndexRepeats, NotAccepted, RoleMisplaced, RoleNotH
 from .conditional.ops import DrivenTwice, NotAConditionalNode, NotDriven, SubjectUnplaced
 from .conditional.proof import Undriven
 from .maths.graph import BlockTooSmall, NameTaken, NodeInTwoBlocks, NotBound
-from .plan.edit import AlreadyNested, FactsUnaccounted, NamedTwice, NotNested, SetAndFresh
+from .plan.edit import AlreadyNested, FactsUnaccounted, NamedTwice, NotNested
 from .plan.places import WiredDiffer
 
 __all__ = [
@@ -48,5 +48,5 @@ __all__ = [
     'DrivenTwice', 'SubjectUnplaced', 'NotARole', 'RoleHoldsFields', 'NotAConditionalNode', 'NotDriven', 'Undriven',
     'AttributeAlreadySet', 'AttributeNotSet', 'NoAttributeNamed',
     'AlreadyNested', 'NameTaken', 'NamedTwice', 'NotBound', 'NotNested',
-    'FactsUnaccounted', 'SetAndFresh', 'WiredDiffer',
+    'FactsUnaccounted', 'WiredDiffer',
 ]

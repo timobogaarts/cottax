@@ -146,7 +146,7 @@ def test_a_definition_that_cannot_rename_itself_cannot_exist():
 def test_an_op_gives_its_change_as_edits_and_the_graph_they_leave(looped):
     add, drop = Insert({N('d0'): source(R)}), Delete((N('obj'),))
     graph, edits = add.apply(looped), add.edits(looped)
-    assert edits == (Edit(insert=add.nodes, fresh=frozenset({R})),) and graph == add.apply(looped)   # R is new
+    assert edits == (Edit(insert=add.nodes, set_places={R: {}}),) and graph == add.apply(looped)   # R is new
 
     class Both(Composite):
         def _ops(self, graph): return (add, drop)

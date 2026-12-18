@@ -109,7 +109,6 @@ class Combine[N: Label, V: Place](PrimitiveOp[N, V]):
                     **{'redefine' if self.at in graph else 'insert': fold})
 
     def _places(self, graph: Graph[N, V]) -> dict[V, Relation[V]]:  return {}
-    def _fresh(self, graph: Graph[N, V]) -> frozenset[V]:             return frozenset()
 
     def __repr__(self) -> str:
         return f'combine({self.at} <- {", ".join(str(n) for n in self.nodes)})'

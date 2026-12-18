@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import replace
 from typing import ClassVar, Self
 
-from ..frozen import Frozen, PerLevel, Violation, first
+from ..frozen import Frozen, OrderedMap, PerLevel, Violation, first
 from ..maths.graph import Graph
 from ..maths.places import Label, Place
 from ..maths.rules import AnyGraph, Rules
@@ -70,8 +70,8 @@ class GraphOp[N: Label, V: Place](Frozen):
 class PrimitiveOp[N: Label, V: Place](GraphOp[N, V]):
     '''An op that is one edit: an `Edit` with intent (which can use intent-based checks).
 
-    Op creating places uses _places and _fresh to signal which places were created / moved in order to 
-    carry side-table entries.
+    Op creating places uses _places to signal how each place it makes or wires onto came about
+    (`Derived`, `Wired`, `Moved`, `Fresh`), in order to carry side-table entries.
 
     Internally calls the unresoled.
     '''
@@ -86,16 +86,12 @@ class PrimitiveOp[N: Label, V: Place](GraphOp[N, V]):
         '''Per place it makes or wires onto, how it came about (assuming its checks hold).
         Every primitive states it, empty for one making no place, so none is forgotten.'''
 
-    @abstractmethod
-    def _fresh(self, graph: Graph[N, V]) -> frozenset[V]:
-        '''The places it makes from nothing (assuming its checks hold).'''
-
     def _changed[G: Graph[N, V]](self, graph: G) -> tuple[G, tuple[Edit[N, V], ...]]:
-        places, fresh = self._places(graph), self._fresh(graph)
+        places = self._places(graph)
         first(unresolved(graph, places))
         edit = self._edit(graph)
-        if places or fresh:
-            edit = replace(edit, set_places=resolved(graph, places), fresh=fresh)
+        if places:
+            edit = replace(edit, set_places=OrderedMap({**edit.set_places, **resolved(graph, places)}))
         return edit.applied(graph), (edit,)
 
 class Composite[N: Label, V: Place](GraphOp[N, V]):

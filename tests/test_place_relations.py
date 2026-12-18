@@ -8,8 +8,8 @@ import pytest
 
 from cottax.core import Copy, Graph, Mint, Minting, NodeDefinition
 from cottax.core.frozen import OrderedMap, answer_for_pair, answers
-from cottax.core.plan import Derivation, Derived, Edit, Wired, Wiring, resolved, unresolved
-from cottax.core.plan.edit import FactsUnaccounted, SetAndFresh
+from cottax.core.plan import Derivation, Derived, Edit, Fresh, Wired, Wiring, resolved, unresolved
+from cottax.core.plan.edit import FactsUnaccounted
 from cottax.core.plan.places import WiredDiffer
 from toy_places import Segmented
 
@@ -152,26 +152,21 @@ def test_a_replay_carries_what_the_op_resolved_whatever_the_graph_now_holds():
     assert e.applied(carrying(x={Unit: 'other'})).places[c] == OrderedMap({Unit: 'm/twin'})
 
 
-def test_a_place_both_set_and_fresh_is_refused():
-    with pytest.raises(ValueError, match='sets and states fresh') as refused:
-        Edit(set_places={c: {}}, fresh=frozenset({c})).applied(carrying())
-    assert refused.value.violation == SetAndFresh((c,))
-
-
 def test_a_new_place_an_edit_says_nothing_of_is_refused():
     g = carrying()
     made = {W('b'): node(['y'], ['z'])}
-    with pytest.raises(ValueError, match='derived, wired or fresh') as refused:
+    with pytest.raises(ValueError, match='derived, wired, moved or fresh') as refused:
         Edit(insert=made).applied(g)
     assert refused.value.violation == FactsUnaccounted((W('z'),))
-    assert Edit(insert=made, fresh=frozenset({W('z')})).applied(g).nodes == (W('a'), W('b'))
+    fresh = Edit(insert=made, set_places={W('z'): {}}).applied(g)        # made from nothing
+    assert fresh.nodes == (W('a'), W('b')) and W('z') not in fresh.places
     assert W('z') in Edit(insert=made, set_places={W('z'): {Unit: 'm'}}).applied(g).places
 
 
 def test_a_place_the_graph_names_or_holds_an_entry_for_is_not_new():
     '''Reading `x` again names nothing new; a place no node names but with an entry is known.'''
     g = carrying(w={Note: 'kept'})
-    assert Edit(insert={W('b'): node(['x', 'w'], ['v'])}, fresh=frozenset({W('v')})).applied(g)
+    assert Edit(insert={W('b'): node(['x', 'w'], ['v'])}, set_places={W('v'): {}}).applied(g)
 
 
 # ---------------------------------------------------------------- an op states its places once
@@ -183,15 +178,13 @@ class Copied(PrimitiveOp):
     '''A toy op: `b` reads a copy of `x` (a new place), made by `mint`.'''
     mint : object
     def _edit(self, graph):   return Edit(insert={W('b'): node(['c'], ['z'])})
-    def _places(self, graph): return {c: Derived(x, self.mint)}
-    def _fresh(self, graph):  return frozenset({W('z')})
+    def _places(self, graph): return {c: Derived(x, self.mint), W('z'): Fresh()}
 
 
 class WiredOnto(PrimitiveOp):
     '''A toy op: a node reads `y` where it read `x`, `y` existing.'''
     def _edit(self, graph):   return Edit(insert={W('b'): node(['y'], ['z'])})
-    def _places(self, graph): return {y: Wired(x)}
-    def _fresh(self, graph):  return frozenset({W('z')})
+    def _places(self, graph): return {y: Wired(x), W('z'): Fresh()}
 
 
 def test_an_op_states_its_places_and_the_base_fills_the_edit():
@@ -199,8 +192,7 @@ def test_an_op_states_its_places_and_the_base_fills_the_edit():
     then accounts for every new place.'''
     g = carrying(x={Unit: 'm', Note: 'n'})
     (edit,) = Copied(Twin()).edits(g)
-    assert edit.set_places == OrderedMap({c: OrderedMap({Unit: 'm/twin'})})
-    assert edit.fresh == frozenset({W('z')})
+    assert edit.set_places == OrderedMap({c: OrderedMap({Unit: 'm/twin'}), W('z'): OrderedMap()})
     assert Copied(Twin()).apply(g).places[c] == OrderedMap({Unit: 'm/twin'})
 
 
@@ -224,13 +216,29 @@ def test_a_cuts_copy_carries_what_each_kind_keeps_on_a_copy():
     assert cut.apply(g).places[cut.copy] == OrderedMap({Unit: 'm'})
 
 
-def test_a_rename_onto_a_new_place_copies_and_onto_an_existing_one_wires():
+def test_a_rename_onto_a_new_place_moves_it_when_nothing_else_names_the_old_one():
+    '''`a` alone reads `x`: renamed, `x` is gone, and `c` is it under a new name. Every kind
+    travels, none asked, and `x` loses its entry; renaming back gives the graph back.'''
+    g = Graph({W('a'): node(['x'], ['z'])}, places={x: {Unit: 'm', Note: 'n'}})
+    moved = Rename(W('a'), ((x, c),)).apply(g)
+    assert moved.places == OrderedMap({c: OrderedMap({Unit: 'm', Note: 'n'})})
+    assert Rename(W('a'), ((c, x),)).apply(moved) == g
+
+
+def test_a_rename_onto_a_new_place_copies_when_another_node_still_names_the_old_one():
+    '''`b` still reads `x`: `c` is a second place, carrying what each kind keeps on a copy
+    (the unit, not the note), and `x` keeps its entry.'''
+    g = Graph({W('a'): node(['x'], ['z']), W('b'): node(['x'], ['v'])}, places={x: {Unit: 'm', Note: 'n'}})
+    copied = Rename(W('a'), ((x, c),)).apply(g)
+    assert copied.places[c] == OrderedMap({Unit: 'm'})
+    assert copied.places[x] == OrderedMap({Unit: 'm', Note: 'n'})
+
+
+def test_a_rename_onto_an_existing_place_wires_and_a_gone_old_one_loses_its_entry():
     g = Graph({W('a'): node(['x'], ['z']), W('b'): node(['y'], ['v'])},
               places={x: {Unit: 'm', Note: 'n'}, y: {Unit: 'km'}})
-    fresh = Rename(W('a'), ((x, c),)).apply(g)
-    assert fresh.places[c] == OrderedMap({Unit: 'm'})                  # a copy: the unit only
     wired = Rename(W('a'), ((x, y),)).apply(g)
-    assert wired.places[y] == OrderedMap({Unit: 'km'})                 # `Unit` keeps the target's
+    assert wired.places == OrderedMap({y: OrderedMap({Unit: 'km'})})  # `Unit` keeps the target's
 
 
 def test_a_rename_merging_two_places_that_differ_is_refused():
@@ -238,3 +246,26 @@ def test_a_rename_merging_two_places_that_differ_is_refused():
               places={x: {Note: 'n'}, y: {Note: 'other'}})
     with pytest.raises(ValueError, match='answer `Wiring`'):
         Rename(W('a'), ((x, y),)).apply(g)
+
+
+# ---------------------------------------------------------------- Insert states what it can
+
+from cottax.core import Insert
+from cottax.core.refusal_kinds import MadeNotHeld
+
+
+def test_an_insert_states_a_derived_place_and_the_rest_are_made_from_nothing():
+    '''`b` reads `^twin.x`, stated derived from `x`: it carries what `(Unit, Twin)` says. The
+    unstated `z` is made from nothing (`Fresh`), as is one stated so.'''
+    g = carrying(x={Unit: 'm'})
+    twin = Twin()(x)
+    inserted = Insert({W('b'): Node((twin,), (W('z'),))}, made={twin: Derived(x, Twin())})
+    (edit,) = inserted.edits(g)
+    assert edit.set_places == OrderedMap({twin: OrderedMap({Unit: 'm/twin'}), W('z'): OrderedMap()})
+    stated = Insert({W('b'): Node((c,), (W('z'),))}, made={c: Fresh()})
+    assert stated.edits(g)[0].set_places == OrderedMap({c: OrderedMap(), W('z'): OrderedMap()})
+
+
+def test_an_insert_states_only_the_places_its_nodes_hold():
+    with pytest.raises(MadeNotHeld.error, match='stated made'):
+        Insert({W('b'): node(['c'], ['z'])}, made={W('q'): Fresh()}).apply(carrying())

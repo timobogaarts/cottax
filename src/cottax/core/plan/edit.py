@@ -48,9 +48,8 @@ class Edit[N: Label, V: Place](Frozen):
 
     # ------- what places carry
     set_places : OrderedMap[V, Attributes]        = converted(as_entries, default={})
-    '''Attributes per place that are set. Not added.'''
-    fresh      : frozenset[V]                     = frozenset()
-    '''New places (used for checking intent wrt set_places)'''
+    '''Attributes per place that are set. Not added. An empty entry: the place carries nothing
+    (cleared, or new and made from nothing).'''
 
     def applied[G: Graph[N, V]](self, graph: G) -> G:
         '''Applied to graph; refused where it does not fit it.'''
@@ -68,8 +67,8 @@ class Edit[N: Label, V: Place](Frozen):
 
 def unaccounted(edit: Edit, graph: Graph, result: Graph) -> Iterator[Violation]:
     '''The places `result` names that `graph` neither named nor held an entry for, and `edit`
-    neither sets nor states fresh.'''
-    known = {*graph.variables, *graph.places, *edit.set_places, *edit.fresh}
+    does not set.'''
+    known = {*graph.variables, *graph.places, *edit.set_places}
     if new := tuple(v for v in result.variables if v not in known):
         yield FactsUnaccounted(new)
 
@@ -98,8 +97,6 @@ def _misfits(edit: Edit, graph: Graph) -> Iterator[Violation]:
     for n in edit.nest:
         if n in graph.within and n not in edit.unnest:
             yield AlreadyNested(n, graph.within[n])
-    if both := tuple(p for p in edit.set_places if p in edit.fresh):
-        yield SetAndFresh(both)
 
 
 # ----------------------------------------------------------------- violation finals
@@ -121,13 +118,8 @@ class NamedTwice(Violation):
     error    = ValueError
     template = 'an edit names {names!r} in two of remove / redefine / insert: each says one thing of a name'
 
-class SetAndFresh(Violation):
-    places : tuple[Place, ...]
-    error    = ValueError
-    template = 'an edit both sets and states fresh {places!r}: a place it makes is one or the other'
-
 class FactsUnaccounted(Violation):
     places : tuple[Place, ...]
     error    = ValueError
     template = ('an edit makes the places {places!r} and says nothing of what they carry: '
-                'its op states each as derived, wired or fresh')
+                'its op states each as derived, wired, moved or fresh')

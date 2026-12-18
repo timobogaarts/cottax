@@ -32,7 +32,7 @@ from cottax.core import (
     violations, comparables_in, first,
     answer_for_labels, answer_for_places, Valid,
 )
-from cottax.core.plan import Edit, Wired, unresolved
+from cottax.core.plan import Edit, Fresh, Wired, unresolved
 from cottax.core.plan.edit import _misfits as misfits, unaccounted
 from cottax.core.plan.primitive_ops import Nest, Unnest
 from cottax.core.refusal_kinds import MadeNotHeld
@@ -420,13 +420,13 @@ def test_a_replaced_definition_is_handed_over_attributes_and_all():
     """`Replace` hands a definition over, attributes and all: what the old one carried goes."""
     a = Word('a')
     g = G({a: dataclasses.replace(toy(['p'], ['q']), attributes=OrderedMap({Note: 'n'}))})
-    replaced = Replace({a: toy(['p', 's'], ['q'])}, made={Word('s'): None}).apply(g)
+    replaced = Replace({a: toy(['p', 's'], ['q'])}, made={Word('s'): Fresh()}).apply(g)
     assert replaced[a].reads == places(['p', 's']) and replaced[a].attributes == OrderedMap()
 
 
 def test_a_replace_states_only_the_places_it_introduces():
     a = Word('a')
-    assert [type(v) for v in violations(Replace, {a: toy(['p'], ['q'])}, made={Word('z'): None})] == [MadeNotHeld]
+    assert [type(v) for v in violations(Replace, {a: toy(['p'], ['q'])}, made={Word('z'): Fresh()})] == [MadeNotHeld]
 
 
 def test_the_maths_asks_an_attribute_nothing():
@@ -479,7 +479,7 @@ def test_every_case_a_rule_can_name_has_wording():
     seen(violations(Insert, OrderedMap({})))                                   # nothing inserted
     seen(violations(Delete, ()))                                            # nothing deleted
     seen(violations(Cut, Word('x'), ()))                                    # a copy nothing reads
-    seen(violations(Replace, {a: toy(['p'], ['q'])}, made={Word('z'): None}))    # states a place it does not hold
+    seen(violations(Replace, {a: toy(['p'], ['q'])}, made={Word('z'): Fresh()}))    # states a place it does not hold
     seen(violations(SetNote, OrderedMap()))                                            # names no node
 
     # `checks_graph`: what an op needs of the graph, asked before it computes anything --
@@ -534,7 +534,6 @@ def test_every_case_a_rule_can_name_has_wording():
         Edit(remove=frozenset({a}), insert={a: toy([], ['x'])}).applied(G({a: toy([], ['x'])}))
     seen(twice.value.violations)
     x, c = Word('x'), Word('c')
-    seen(misfits(Edit(set_places={c: {}}, fresh=frozenset({c})), G({})))              # set and fresh
     seen(unaccounted(Edit(insert={a: toy([], ['x'])}), G({}), G({a: toy([], ['x'])})))  # x unaccounted
     seen(unresolved(Graph({}, places={x: {Note: 1}, c: {Note: 2}}), {c: Wired(x)}))   # notes differ
     seen(violations(GraphWithValues, G({a: body(['k'], ['x'])}),
