@@ -20,7 +20,7 @@ from .plan.primitive_ops import (
 )
 from .plan.composite_ops import (
     AlreadyCut, AttributeAlreadySet, AttributeNotSet,
-    DoesNotRead, NoAttributeNamed, NoReaders, NotProduced, NotRenamed,
+    DoesNotRead, KeepsNothing, KeepsUncomputed, NoAttributeNamed, NoReaders, NotProduced, NotRenamed,
 )
 from .conditional.ops import OwnsInsideDriven, OwnsInsideNotAChoice
 from .conditional.driver import (
@@ -43,7 +43,7 @@ __all__ = [
     'OwnsNothing', 'ReadOnBothSides', 'StatesNothing',
     'BlockTooSmall', 'NestingLoop', 'NodeInTwoBlocks', 'EndOwnsNothingInside',
     'SelfNested', 'Unbound', 'Unreachable',
-    'AlreadyCut', 'Stranded', 'MadeNotHeld', 'DoesNotRead', 'NoReaders', 'NotProduced', 'NotRenamed',
+    'AlreadyCut', 'Stranded', 'MadeNotHeld', 'DoesNotRead', 'NoReaders', 'NotProduced', 'NotRenamed', 'KeepsNothing', 'KeepsUncomputed',
     'OwnsInsideDriven', 'OwnsInsideNotAChoice',
     'DataNeeds', 'IndexRepeats', 'NeedsNotData', 'NotAccepted', 'NotNamed',
     'NeedNotListed', 'RoleListedTwice', 'RoleMisplaced', 'RoleMissing', 'RoleNotHeld', 'RoleUnfinished', 'RequiresAReport',

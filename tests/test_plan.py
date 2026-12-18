@@ -10,7 +10,7 @@ import purposes
 from jax.tree_util import GetAttrKey
 
 from cottax.core.frozen import OrderedMap
-from cottax.core.plan import Composite, Cut, Delete, Edit, Insert, Plan
+from cottax.core.plan import Composite, Cut, Delete, Edit, Insert, Plan, Prune
 from cottax.pytree.path import NodePath, VarPath
 from cottax.core import FunctionalNode, Graph
 from cottax.core.maths.executable import Executable
@@ -63,6 +63,29 @@ def looped():
         N('d2') : call([Y1], [Y2]),
         N('obj'): call([Y2], [F]),
     }))
+
+
+# ---------------------------------------------------------------- pruning
+
+def test_prune_deletes_what_is_not_depended_on(sellar):
+    '''A cycle is needed whole, and a graph needed whole is left as it is.'''
+    g = Prune((C,)).apply(sellar)
+    assert names(g) == ['.con', '.d1', '.d2', '.z'] and g == Delete((N('obj'),)).apply(sellar)
+    assert Prune((C,)).apply(g) == g
+    assert Prune((F, C)).apply(sellar) == sellar
+    assert names(Prune((Z,)).apply(sellar)) == ['.z']
+
+
+def test_prune_drops_the_inputs_nothing_needed_reads():
+    g = graph_of(OrderedMap({N('f'): call([Z], [F]), N('c'): call([M], [C])}))
+    assert Prune((F,)).apply(g).boundary_inputs == (Z,)
+
+
+def test_prune_keeps_places_computed(looped):
+    with pytest.raises(ValueError, match='no place to keep'):
+        Prune(())
+    with pytest.raises(KeyError, match='computed by no node'):
+        Prune((F, Z)).apply(looped)
 
 
 # ---------------------------------------------------------------- node set

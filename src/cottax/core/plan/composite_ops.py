@@ -17,7 +17,7 @@ from ..maths.valid import Valid
 from .edit import Edit
 from .places import Derived, Moved, Relation, Wired
 from .op import Composite, GraphOp, PrimitiveOp
-from .primitive_ops import Replace
+from .primitive_ops import Delete, Replace
 
 
 # ---------------------------------------------------------------- renaming
@@ -169,6 +169,39 @@ class RemoveAttribute[N: Label, V: Place](Composite[N, V]):
     def __repr__(self) -> str:
         return f'{type(self).__name__.lower()}({", ".join(map(str, self.nodes))})'
 
+# ---------------------------------------------------------------- pruning
+
+def check_keeps_something(op: 'Prune') -> Iterator[Violation]:
+    '''At least one place is kept.'''
+    if not op.keep:
+        yield KeepsNothing()
+
+
+def check_keeps_computed_places(op: 'Prune', graph: Graph) -> Iterator[Violation]:
+    '''Each place kept is one a node computes.'''
+    if missing := tuple(p for p in op.keep if p not in graph.owners):
+        yield KeepsUncomputed(missing)
+
+
+class Prune[N: Label, V: Place](Composite[N, V]):
+    '''`Delete` every node the places of `keep` do not depend on, and with them the inputs only
+    those read. Decided off the graph it meets, so prune before an op that asks who reads a place.'''
+    keep : tuple[V, ...]
+
+    needs        = Valid            # it reads who computes each place
+    checks       = (check_keeps_something,)
+    checks_graph = (check_keeps_computed_places,)
+
+    def _ops(self, graph: Graph[N, V]) -> tuple[GraphOp[N, V], ...]:
+        deps   = Dependencies.of(graph)
+        needed = set(deps.ancestors(deps.owner[p] for p in self.keep))
+        gone   = tuple(n for n in graph.nodes if n not in needed)
+        return (Delete(gone),) if gone else ()
+
+    def __repr__(self) -> str:
+        return f'prune(to {", ".join(map(str, self.keep))})'
+
+
 # ---------------------------------------------------------------- contraction
 
 class Contract[N: Label, V: Place](PrimitiveOp[N, V]):
@@ -212,6 +245,15 @@ class AttributeNotSet(Violation):
     attribute : str
     error    = TypeError
     template = '{node!r} carries no {attribute}, so there is nothing to take off'
+
+class KeepsNothing(Violation):
+    error    = ValueError
+    template = 'names no place to keep, so every node would be deleted'
+
+class KeepsUncomputed(Violation):
+    places : tuple[Place, ...]
+    error    = KeyError
+    template = '{places!r} are computed by no node, so no node is needed for them'
 
 class NoReaders(Violation):
     var  : Place

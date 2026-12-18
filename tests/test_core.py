@@ -28,7 +28,7 @@ from cottax.core import (
     Graph, Condition, ConditionalNode, Cut, FunctionalNode,
     Rename, Replace, SetOwnsInside,
     RemoveAttribute, SetAttribute,
-    Violation, NodeDefinition, Insert, Delete,
+    Violation, NodeDefinition, Insert, Delete, Prune,
     violations, comparables_in, first,
     answer_for_labels, answer_for_places, Valid,
 )
@@ -477,6 +477,8 @@ def test_every_case_a_rule_can_name_has_wording():
     seen(violations(Driven, condition(['r'], ['u']), (places(['r']),)))     # r read inside and outside
     seen(violations(Insert, OrderedMap({})))                                   # nothing inserted
     seen(violations(Delete, ()))                                            # nothing deleted
+    seen(violations(Prune, ()))                                             # nothing kept
+    seen(refusals(Prune((Word('p'),)), G({a: toy(['p'], ['x'])})))          # an input kept
     seen(violations(Cut, Word('x'), ()))                                    # a copy nothing reads
     seen(violations(Replace, {a: toy(['p'], ['q'])}, made={Word('z'): Fresh()}))    # states a place it does not hold
     seen(violations(SetNote, OrderedMap()))                                            # names no node
