@@ -214,6 +214,14 @@ class NoSlotFor(Violation):
                 'structure -- give or read it by name')
 
 
+class InsideOnly(Violation):
+    place    : object
+    encloser : object
+    error    = KeyError
+    template = ('{place!r} has a value only inside {encloser!r}, another each time that runs its '
+                'inside, so the run gives none: read what {encloser!r} owns outside instead')
+
+
 class NoRoleAt(Violation):
     role    : str
     written : object
@@ -256,6 +264,6 @@ __all__ = [
     'NotOptionalAnywhere',
     'ReturnedUnlike', 'AnsweredUnlike', 'TraceFailed', 'Unhashable',
     'BodyByIdentity', 'PartialBody',
-    'NotDriverData', 'NotAnUnknown', 'TakesNoValue', 'NotAnInput', 'ValuedTwice', 'Unvalued', 'NoSlotFor', 'NoRoleAt',
+    'NotDriverData', 'NotAnUnknown', 'TakesNoValue', 'NotAnInput', 'ValuedTwice', 'Unvalued', 'NoSlotFor', 'InsideOnly', 'NoRoleAt',
     'NoneTakes',
 ]

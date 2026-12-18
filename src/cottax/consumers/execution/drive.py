@@ -11,7 +11,7 @@ from ...core.conditional import AssignDriver, DriverChoice, DriverFamily, Role
 from ...core.realisation import Implement, is_implemented
 from .interface import DriverImplementation
 from .refusals import NoneAccepts, NoneImplements, NotOptionalAnywhere
-from .run import serves
+from .walk import serves
 
 
 def check_each_served(op: 'Drive', graph: Graph) -> Iterator[Violation]:

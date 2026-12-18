@@ -1,9 +1,9 @@
 '''
-`execution.jax_jit.Jittable`: every node a jit cache key -- hashable, and comparing by value
+`execution.engines.jax.Jittable`: every node a jit cache key -- hashable, and comparing by value
 -- at every depth a solver is handed.
 '''
 
-from cottax.consumers.execution.jax_jit import JitKeyNodes
+from cottax.consumers.execution.engines.jax import JitKeyNodes
 from cottax.core import Schedule
 
 import dataclasses
@@ -21,9 +21,9 @@ from cottax.core.maths.steps import Enclosed
 from cottax.consumers.execution.interface_types import Posed
 import cottax.assemblies.jax as cx
 from cottax.consumers.execution import run, write_back
-from cottax.consumers.execution.run import InteriorConditionMap
+from cottax.consumers.execution.walk import InteriorConditionMap
 from cottax.consumers.execution.refusals import BodyByIdentity, PartialBody, Unhashable
-from cottax.consumers.execution.jax_jit import Jittable
+from cottax.consumers.execution.engines.jax import Jittable
 from graphs import graph_of
 from test_execution_jax import NESTED, SQUARE, N, V, call
 from cottax.consumers.execution import GraphWithValues

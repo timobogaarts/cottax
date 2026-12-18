@@ -1,5 +1,6 @@
 '''
-What can run (`Runnable`), and running it (`run`).
+What can run (`Runnable`), and the loop that runs it (`walk`): a graph's steps in order, each
+called on the values so far. It knows no library, and is the same under any of them.
 '''
 
 from collections.abc import Callable, Iterable, Iterator, Mapping
@@ -7,8 +8,7 @@ from typing import Any
 
 from ...core import (
     ConditionalNode, FunctionalNode,  Label, Graph, NodeDefinition,
-    Place, per_node_check, Rules, Run, Schedule, Violation, ConditionalNode)
-from ...core.frozen import OrderedMap, checked
+    Place, per_node_check, Rules, Run, Schedule, Violation)
 from ...core.conditional import DriverChoice
 from ...core.realisation import Realised, implementation_of, is_implemented
 from .interface import DriverImplementation
@@ -17,9 +17,6 @@ from .refusals import (
     AnsweredUnlike, ImplementsAnother, NotADriverImplementation, NotCallable, NotSupported,
     ReturnedUnlike,
 )
-from .valued import GraphWithValues
-
-
 
 
 # ============================================================================ what can run
@@ -70,20 +67,7 @@ class Runnable(Realised, RunnableNodes):
 
 
 
-# ============================================================================ running it
-# Running a Runnable with a value at each of its inputs.
-
-@checked(Runnable.check)
-def run[N: Label, V: Place](valued: GraphWithValues[Graph[N, V], V]
-                            ) -> OrderedMap[V, Any]:
-    '''Every place with a value: the inputs, and everything the graph computes but what is inside
-    an encloser and not readable outside it (`inside_readable_outside`), which has no one value.'''
-    env = Env(valued.values)
-    walk(valued.graph, env, _call_enclosing)
-    return OrderedMap.trusted(tuple(env.values), env.values.values())
-
-
-# ------------------------------------------------ internal walking
+# ============================================================================ the walk
 
 class Env[V]:
     '''The values so far during a walk, by place.'''
@@ -107,7 +91,7 @@ values.'''
 
 def walk(graph: Graph, env: Env, at_enclosed: AtEnclosed) -> None:
     '''`graph`'s steps in order, a `Run` called and an `Enclosed` handed to `at_enclosed`: `run` is
-    this loop with `_call_enclosing` at one. What a step raises names its node (`blamed`).'''
+    this loop with `call_enclosing` at one. What a step raises names its node (`blamed`).'''
     for step in Schedule.of(graph).steps:
         name = step.node if isinstance(step, Run) else step.encloser
         try:
@@ -150,7 +134,7 @@ def _miscount(result: Any, count: int) -> str | None:
         return f'one {type(result).__name__}'
 
 
-def _call_enclosing(name: Label, node: ConditionalNode, interior: Graph, env: Env) -> None:
+def call_enclosing(name: Label, node: ConditionalNode, interior: Graph, env: Env) -> None:
     '''`_call` for a node that takes a function, its interior, besides values: its backend
     evaluates the interior as it likes, and what the node owns is written.'''
     conditions = InteriorConditionMap.posing(node, interior)
@@ -173,7 +157,7 @@ def _call_enclosing(name: Label, node: ConditionalNode, interior: Graph, env: En
     # Give the interior's own places their values, at what was answered inside: where there is
     # one value inside to give them at.
     if node.inside_readable_outside:
-        walk(interior, env, _call_enclosing)
+        walk(interior, env, call_enclosing)
 
 
 class InteriorConditionMap[N: Label, V: Place](ConditionMap):
@@ -206,5 +190,5 @@ class InteriorConditionMap[N: Label, V: Place](ConditionMap):
     def __call__(self, unknowns: Unknowns, context: Context) -> ConditionValues:
         env = Env(zip(self.context_places, context, strict=True))
         env.write(self.unknowns, unknowns)
-        walk(self.interior, env, _call_enclosing)
+        walk(self.interior, env, call_enclosing)
         return env.read(self.conditions)

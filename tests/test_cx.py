@@ -38,7 +38,7 @@ from cottax.consumers.surface.refusals import NotANode, NotAPlace, StandsForSeve
 from cottax.relational.consumers.declaration.declarations import (
     AgainstNoOutput, BoundNotUnknown, HeldAgainstNothing, NotAPair,
 )
-from cottax.consumers.execution.jax_jit import Jittable
+from cottax.consumers.execution.engines.jax import Jittable
 import purposes
 from cottax.pytree.path import DictKey, GetAttrKey, SequenceKey, VarPath
 from cottax.core.realisation import implementation_of

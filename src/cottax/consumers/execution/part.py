@@ -4,19 +4,19 @@ name or read from a caller's structures, as a surface's methods.'''
 from collections.abc import Callable, Collection, Iterator, Mapping
 from typing import Any
 
-from ...core import Label, Minting, Graph, Place, PlaceToPlace, Rules, owns_inside, Dependencies
+from ...core import Label, Minting, Graph, Place, PlaceToPlace, Rules, enclosers, owns_inside, Dependencies, Nesting
 from ...core.conditional import AssignDriver, DriverChoice, role_placements
 from ...core.conditional import ConditionItself, DriverFamily, Role
 from ...core.frozen import AbstractVar, OrderedMap, answer, choice
 from ..surface.interface import Part
 from ..surface.interface_types import Surface
 from .interface_types import Model
-from .refusals import NoRoleAt, NotAnInput, NotAnUnknown, NotDriverData, TakesNoValue
+from .refusals import InsideOnly, NoRoleAt, NotAnInput, NotAnUnknown, NotDriverData, TakesNoValue
 from .drive import Drive
 from .structures import (Assessed, Inputs, Slot, read_from as _read_from, slots,
                          write_back as _write_back, write_role as _write_role)
-from .run import Runnable, run as _run
-from .valued import GraphWithValues
+from .values import GraphWithValues, run as _run
+from .walk import Runnable
 
 
 @choice(Part)
@@ -50,9 +50,21 @@ class Results(Mapping):
     def __getitem__(self, key: Any) -> Any:
         if isinstance(key, tuple) and len(key) == 2 and isinstance(key[0], type) \
                 and issubclass(key[0], Role):
-            return self._values[self._at_role(*key)]
+            return self._value(self._at_role(*key))
         exact = isinstance(key, self._surface.locator.places)
-        return self._values[key if exact else self._surface.place(key, role='a result')]
+        return self._value(key if exact else self._surface.place(key, role='a result'))
+
+    def _value(self, place: Any) -> Any:
+        '''The value at `place`; refused saying why where the run gives none because it is inside
+        an encloser not readable outside.'''
+        if place in self._values:
+            return self._values[place]
+        for p in enclosers(self._graph.definitions):
+            if not self._graph[p].inside_readable_outside and (
+                    place in owns_inside(self._graph[p])
+                    or place in Nesting.of(self._graph).interior(p).owned_variables):
+                raise InsideOnly(place, p).raised
+        return self._values[place]
 
     def _at_role(self, role: type, written: Any) -> Any:
         '''Where the problem owning the unknown written has `role`: at that unknown, or, per

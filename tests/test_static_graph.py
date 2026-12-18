@@ -25,7 +25,7 @@ from cottax.assemblies.jax import flat
 
 def to_graph(*models):
     return flat.declare(*models).graph
-from cottax.consumers.execution.jax_jit import Jittable
+from cottax.consumers.execution.engines.jax import Jittable
 from cottax.pytree.path import NodePath, VarPath
 from cottax.core.realisation import implementation_of, implemented
 from graphs import graph_of

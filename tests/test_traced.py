@@ -11,7 +11,7 @@ import pytest
 import cottax.assemblies.jax as cx
 from cottax.core.frozen import OrderedMap, violations
 from cottax.consumers.execution import Runnable, run
-from cottax.consumers.execution.jax_jit import Traced
+from cottax.consumers.execution.engines.jax import Traced
 from cottax.consumers.execution.refusals import ReturnedUnlike, TraceFailed
 from cottax.consumers.execution import GraphWithValues
 

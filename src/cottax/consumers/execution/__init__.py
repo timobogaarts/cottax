@@ -9,19 +9,19 @@ interface_types                  (what a driver's implementation is handed (Pose
 interface      refusals          (interface: what a feature registers, of a place, the
  ||             ||                DataStructure for its class; what a study chooses, what
  \/             ||                runs a driver (DriverImplementation);
-run <-----------'                 refusals: every refusal kind)
- ||                              (run: Runnable over realisation.Realised, every
- ||                               implementation callable, a driver's one of it; run,
- ||                               proving the graph a Runnable; walk, its
+walk <----------'                 refusals: every refusal kind)
+ ||                              (walk: Runnable over realisation.Realised, every
+ ||                               implementation callable, a driver's one of it; walk, the
  ||                               loop over the steps with an Env and an Enclosed handed to an
- ||                               AtEnclosed; InteriorConditionMap,
- ||                               a problem posed by its interior)
+ ||                               AtEnclosed; InteriorConditionMap, a problem posed by its
+ ||                               interior. No library's: the same under any engine)
  \/
-jax_jit                          (Jittable, every node a jit cache key; Traced, the run
-                                  traced once: the graph's jaxpr, every place's shape)
-
-interface, refusals
+values                           (GraphWithValues, a graph and a value at each input; run,
+ ||                               the walk of one, proving the graph a Runnable)
  ||
+ ||==> engines/                  (what one library needs of a graph it runs. jax: Jittable,
+ ||                               every node a jit cache key; Traced, the run traced once: the
+ ||                               graph's jaxpr, every place's shape)
  \/
 structures                       (Inputs, the key of a variable's own value; slots, each place
  ||                               a run takes a value at and what the caller calls it;
@@ -38,12 +38,12 @@ part <-- declaration.interface   (part: Driving, `drive` as a surface's method, 
                                   places the field it holds; Running, a model valued and
                                   run by name or from a caller's structures)
 
-Imported by name, not here: `jax_jit`; `run`'s `blamed`.
+Imported by name, not here: `engines.jax`; `walk`'s `blamed`.
 
 '''
 
-from .valued import GraphWithValues
-from .run import Runnable, run
+from .values import GraphWithValues, run
+from .walk import Runnable
 from .structures import Assessed, Inputs, read_from, slots, unasked, unvalued, valued_once, write_back, write_role
 from .drive import Drive
 from .part import Driving, Results, Running

@@ -25,7 +25,7 @@ from cottax.relational.contracts import (
 from cottax.ode.contracts import Integration, Times, Trajectory
 from cottax.consumers.execution.interface import DriverImplementation
 from cottax.consumers.execution.refusals import ImplementsAnother, NotSupported
-from cottax.consumers.execution.run import check_implements_its_driver
+from cottax.consumers.execution.walk import check_implements_its_driver
 from cottax.core.realisation import implemented
 from cottax.relational import Eq, Le, Relation, RelationalCondition, is_fixed_point
 from graphs import driven, raised, refusals as op_refusals

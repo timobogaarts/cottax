@@ -26,7 +26,7 @@ from cottax.core import ConditionalNode
 from cottax.core.conditional import Start
 from cottax.relational.contracts import RootFinding
 from cottax.consumers.execution import Runnable, run
-from cottax.consumers.execution.run import InteriorConditionMap
+from cottax.consumers.execution.walk import InteriorConditionMap
 import purposes
 from cottax.pytree.path import NodePath, VarPath
 from cottax.core.realisation import implemented

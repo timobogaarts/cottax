@@ -15,7 +15,7 @@ from ...core import drivers_in, owns_inside
 from ...core.frozen import Frozen, OrderedMap
 from .interface import DataStructure
 from .refusals import NoneTakes, NoSlotFor, Unvalued, ValuedTwice
-from .valued import GraphWithValues
+from .values import GraphWithValues
 
 
 class Inputs:

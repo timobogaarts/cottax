@@ -1,12 +1,13 @@
-'''A graph and a value at exactly each of its boundary inputs: what a run is handed. The
-execution's, not the maths': a value at a place is a run's input, not the graph's.'''
+'''A graph and a value at exactly each of its boundary inputs (`GraphWithValues`), and running it
+(`run`). The execution's, not the maths': a value at a place is a run's input, not the graph's.'''
 
 from collections.abc import Iterator
 from typing import Any
 
-from ...core import Graph, Place
-from ...core.frozen import Frozen, OrderedMap, Violation, converted, as_ordered_map
+from ...core import Graph, Label, Place
+from ...core.frozen import Frozen, OrderedMap, Violation, as_ordered_map, checked, converted
 from .refusals import InputMissing, NotAPlace, OwnedGiven
+from .walk import Env, Runnable, call_enclosing, walk
 
 
 def check_every_input_given(g: 'GraphWithValues') -> Iterator[Violation]:
@@ -36,3 +37,13 @@ class GraphWithValues[G: Graph, V: Place](Frozen):
     values : OrderedMap[V, Any] = converted(as_ordered_map)
 
     checks = (check_every_input_given, check_nothing_owned_given, check_only_inputs_given)
+
+
+@checked(Runnable.check)
+def run[N: Label, V: Place](valued: GraphWithValues[Graph[N, V], V]
+                            ) -> OrderedMap[V, Any]:
+    '''Every place with a value: the inputs, and everything the graph computes but what is inside
+    an encloser and not readable outside it (`inside_readable_outside`), which has no one value.'''
+    env = Env(valued.values)
+    walk(valued.graph, env, call_enclosing)
+    return OrderedMap.trusted(tuple(env.values), env.values.values())

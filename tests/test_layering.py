@@ -468,17 +468,17 @@ RUNS = tuple(f'cottax.{f}.consumers.execution' for f in FEATURES)
 
 NUMERICS = {
     'jax':           (*RUNS, *SHARED, 'cottax.pytree.consumers.declaration',
-                      'cottax.consumers.execution.jax_jit'),
+                      'cottax.consumers.execution.engines.jax'),
     'optimistix':    RUNS,
     'diffrax':       RUNS,
     'scipy':         RUNS,
-    'jax.tree_util': (*RUNS, *SHARED, 'cottax.pytree', 'cottax.consumers.execution'),
+    'jax.tree_util': (*RUNS, *SHARED, 'cottax.pytree', 'cottax.consumers.execution.engines'),
 }
 '''Where each library may be imported. jax also by the support a feature's answers share
 (`SHARED`) and by a declared model crossing a
-trace (`traced`, each given value an array) and the abstract walk (`jax_jit.Traced`);
+trace (`traced`, each given value an array) and the abstract walk (`engines.jax.Traced`);
 `jax.tree_util`, jax as a pytree library, also
-by the pytree place and the run (the jit proof).'''
+by the pytree place and the jax engine (the jit proof).'''
 
 
 def _numerics_import(module: str, name: str) -> bool:

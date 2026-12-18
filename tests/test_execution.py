@@ -23,18 +23,18 @@ import pytest
 from cottax.core import (
     ConditionalNode, FunctionalNode,  Graph, Enclosed, violations,
 )
-from cottax.consumers.execution.valued import InputMissing, NotAPlace, OwnedGiven
+from cottax.consumers.execution.values import InputMissing, NotAPlace, OwnedGiven
 from cottax.core.frozen import OrderedMap
 from cottax.core.conditional import Condition, Driven, DrivenNodes
 from cottax.core.conditional import DriverFamily, PerCondition, PerUnknown, Role, Side
 from cottax.consumers.execution import Runnable, run
-from cottax.consumers.execution.run import RunnableNodes
+from cottax.consumers.execution.walk import RunnableNodes
 from cottax.consumers.execution.interface_types import ConditionMap, Context, Posed
 from cottax.consumers.execution.refusals import (
     AnsweredUnlike, ImplementsAnother, NotADriverImplementation, NotCallable, NotSupported, ReturnedUnlike,
 )
 from cottax.consumers.execution.interface import DriverImplementation
-from cottax.consumers.execution.run import InteriorConditionMap
+from cottax.consumers.execution.walk import InteriorConditionMap
 from cottax.core.realisation import implemented, Realised, RealisedNodes, Unimplement
 from cottax.consumers.execution import Drive
 from cottax.relational import Eq, Relation, RelationalCondition, is_root_find
@@ -285,7 +285,7 @@ def test_what_a_run_proves_is_read_off_it():
     """Declared with the function, not inside it: a run proves the graph callable, a trace
     the same, and the steps are of a graph proved executable."""
     from cottax.core import Executable, Schedule
-    from cottax.consumers.execution.jax_jit import Traced
+    from cottax.consumers.execution.engines.jax import Traced
     assert run.checks == (Runnable.check,) and Runnable.check in Traced.checks
     assert Schedule.checks == (Executable.check,)
 

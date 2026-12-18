@@ -20,7 +20,7 @@ from ..consumers.architectures import (
     MultidisciplinaryFeasible, Resolution, Simultaneous, Solves,
 )
 from ..consumers.execution import Runnable, Drive, Driving, Inputs, Results, Running
-from ..consumers.execution.jax_jit import Jittable, Traced
+from ..consumers.execution.engines.jax import Jittable, Traced
 from ..consumers.architectures.interface import Closing
 from ..pytree.path import DictKey, GetAttrKey, SequenceKey
 from ..pytree.consumers.execution import completed
