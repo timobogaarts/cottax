@@ -113,6 +113,11 @@ class States(ChoosesUnknowns):
     def with_owns_inside(self, owns_inside): return dataclasses.replace(self, owns_inside=owns_inside)
 
 
+class Hidden(States):
+    '''`States` whose inside holds no one value once it is done: a map over samples.'''
+    inside_readable_outside = False
+
+
 class Driven(Condition):
     '''A problem with an algorithm, as the abstract sees it: a condition
     reading and owning outside as well as inside. No driver
@@ -519,6 +524,7 @@ def test_every_case_a_rule_can_name_has_wording():
     seen(Executable.check(S({t: driven(['k', 'y'], ['u']), a: body(['u'], ['y'])})))   # one constant
     seen(Executable.check(S({t: driven(['x'], ['u'], ['g']), a: body(['u'], ['x', 'g'])})))   # g, read unheld, produced on t's cycle
     seen(Executable.check(S({t: driven(['x'], ['u'], reports=['r']), a: body(['u', 'r'], ['x'])})))  # r, owned unanswered, read on t's cycle
+    seen(Executable.check(S({t: ConditionalNode(Hidden(places(['x']), places(['u']))), a: body(['u'], ['x']), b: body(['x'], ['w'])})))  # x, read off t's cycle
     seen(Executable.check(S({a: body(['u'], ['x']), b: body(['x'], ['u'])})))        # a cycle nobody answers
     seen(Executable.check(S(cyc)))                                                   # unresolved: two outermost
     seen(Executable.check(S({a: body(['u', 'w'], ['x']), b: body(['x'], ['u']),

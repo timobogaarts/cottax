@@ -138,13 +138,33 @@ def check_other_owns_off_cycle(g: Graph) -> Iterator[Violation]:
             yield OwnReadInsideCycle(p, tuple(v for v, _ in inside), tuple(r for _, r in inside))
 
 
+def check_inside_not_read_outside(g: Graph) -> Iterator[Violation]:
+    '''
+    Where an encloser's inside is not readable outside (`inside_readable_outside`), no node off
+    its cycle reads a place inside: what it owns inside, or what a node of its interior owns.
+
+    (O^in_p ∪ O(S_p \\ p)) ∩ I(N \\ S_p) = ∅   ∀ p ∊ N_P with an inside not readable outside
+    '''
+    readers = g.readers
+    for p in enclosers(g.definitions):
+        d = g.definitions[p]
+        if d.inside_readable_outside:
+            continue
+        cycle  = Nesting.of(g).cycle_of(p)
+        held   = set(cycle)
+        inside = (*d.owns_inside, *(v for n in cycle if n != p for v in g.definitions[n].owns))
+        if read := [(v, r) for v in inside for r in readers.get(v, ()) if r not in held]:
+            yield InsideReadOutside(p, tuple(dict.fromkeys(v for v, _ in read)),
+                                    tuple(dict.fromkeys(r for _, r in read)))
+
+
 class Executable(Valid):
     '''A well-formed graph that can be run: every cycle answered by one encloser, the rest
     functionally acyclic.'''
     rules = (check_nestings_share_a_cycle,
              check_no_requirements, check_one_encloser_per_level, check_body_is_dag,
              check_all_conditions_on_cycle, check_other_reads_off_cycle,
-             check_other_owns_off_cycle)
+             check_other_owns_off_cycle, check_inside_not_read_outside)
 
 
 def outline(g: Graph) -> str:
@@ -237,3 +257,12 @@ class OwnReadInsideCycle(Violation):
                  'inside the block it encloses -- what it owns besides its unknowns is bound once '
                  'the block is done, so a reader on the cycle would run against a value that does '
                  'not exist yet')
+
+class InsideReadOutside(Violation):
+    encloser : Label
+    places   : tuple[Place, ...]
+    readers  : tuple[Label, ...]
+    error    = ValueError
+    template = ('{readers} read {places}, which exist only inside {encloser!r}: once it is done '
+                'they hold no one value -- read what {encloser!r} owns outside instead, or put '
+                'the reader on its cycle')

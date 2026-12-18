@@ -14,7 +14,8 @@ from ...core.realisation import Realised, implementation_of, is_implemented
 from .interface import DriverImplementation
 from .interface_types import ConditionMap, ConditionValues, Context, Posed, Unknowns
 from .refusals import (
-    ImplementsAnother, NotADriverImplementation, NotCallable, NotSupported, ReturnedUnlike,
+    AnsweredUnlike, ImplementsAnother, NotADriverImplementation, NotCallable, NotSupported,
+    ReturnedUnlike,
 )
 from .valued import GraphWithValues
 
@@ -75,9 +76,10 @@ class Runnable(Realised, RunnableNodes):
 @checked(Runnable.check)
 def run[N: Label, V: Place](valued: GraphWithValues[Graph[N, V], V]
                             ) -> OrderedMap[V, Any]:
-    '''Every place with a value: the inputs, and everything the graph computes.'''
+    '''Every place with a value: the inputs, and everything the graph computes but what is inside
+    an encloser and not readable outside it (`inside_readable_outside`), which has no one value.'''
     env = Env(valued.values)
-    walk(valued.graph, env, _solve)
+    walk(valued.graph, env, _call_enclosing)
     return OrderedMap.trusted(tuple(env.values), env.values.values())
 
 
@@ -97,21 +99,22 @@ class Env[V]:
     def write(self, places: tuple[V, ...], values: Iterable[Any]) -> None:
         self.values.update(zip(places, values, strict=True))
 
-type AtEnclosed = Callable[[ConditionalNode, Graph, Env], None]
-'''What a walk does at a `Drive`, handed the encloser, its interior and the values so far:
-it writes the unknowns and the reports, and walks the interior if it wants its values.'''
+type AtEnclosed = Callable[[Label, ConditionalNode, Graph, Env], None]
+'''What a walk does at an `Enclosed`, handed the encloser's name, the encloser, its interior and
+the values so far: it writes what the encloser answers, and walks the interior if it wants its
+values.'''
 
 
 def walk(graph: Graph, env: Env, at_enclosed: AtEnclosed) -> None:
     '''`graph`'s steps in order, a `Run` called and an `Enclosed` handed to `at_enclosed`: `run` is
-    this loop with "solve it" at one. What a step raises names its node (`blamed`).'''
+    this loop with `_call_enclosing` at one. What a step raises names its node (`blamed`).'''
     for step in Schedule.of(graph).steps:
         name = step.node if isinstance(step, Run) else step.encloser
         try:
             if isinstance(step, Run):
                 _call(name, graph[name], env)
             else:
-                at_enclosed(graph[name], step.interior.graph, env)
+                at_enclosed(name, graph[name], step.interior.graph, env)
         except Exception as e:
             _blame(e, name)
             raise
@@ -134,32 +137,43 @@ def _blame(e: Exception, name: Any) -> None:
 def _call(name: Any, node: Any, env: Env) -> None:
     '''A body returns the value at its one owned place, or one value per place.'''
     result = implementation_of(node)(*env.read(node.reads))
-    if len(node.owns) > 1:
-        try:
-            got = f'{len(result)} values'
-        except TypeError:
-            got = f'one {type(result).__name__}'
-        if got != f'{len(node.owns)} values':
-            raise ReturnedUnlike(name, len(node.owns), node.owns, got).raised
+    if len(node.owns) > 1 and (got := _miscount(result, len(node.owns))):
+        raise ReturnedUnlike(name, len(node.owns), node.owns, got).raised
     env.write(node.owns, (result,) if len(node.owns) == 1 else result)
 
 
-def _solve(node: ConditionalNode, interior: Graph, env: Env) -> None:
+def _miscount(result: Any, count: int) -> str | None:
+    '''What came back where `count` values should have; `None` where they did.'''
+    try:
+        return None if len(result) == count else f'{len(result)} values'
+    except TypeError:
+        return f'one {type(result).__name__}'
+
+
+def _call_enclosing(name: Label, node: ConditionalNode, interior: Graph, env: Env) -> None:
+    '''`_call` for a node that takes a function, its interior, besides values: its backend
+    evaluates the interior as it likes, and what the node owns is written.'''
     conditions = InteriorConditionMap.posing(node, interior)
     driver = node.driver
+    posed = Posed(node.condition, driver.reports.keys(), conditions, conditions.context_places)
 
-    # Solve: posed what the values mean and what is asked back, nothing of the graph
+    # Call: posed what the values mean and what is asked back, nothing of the graph
     values, reports = implementation_of(node)(
-        Posed(node.condition, driver.reports.keys(), conditions, conditions.context_places),
+        posed,
         env.read(conditions.context_places),
         {role: env.read(places) for role, places in driver.data.items()})
 
-    # Add unknowns and reports to data
-    env.write(node.owns_inside, values)
+    # Write what is answered, and the reports
+    if got := _miscount(values, len(posed.answered)):
+        raise AnsweredUnlike(name, type(implementation_of(node)).__name__, len(posed.answered),
+                             posed.answered, got).raised
+    env.write(posed.answered, values)
     for role, places in driver.reports.items():
         env.write(places, reports[role])
-    # Walk interior again for consistent values in non-unknowns.
-    walk(interior, env, _solve)
+    # Give the interior's own places their values, at what was answered inside: where there is
+    # one value inside to give them at.
+    if node.inside_readable_outside:
+        walk(interior, env, _call_enclosing)
 
 
 class InteriorConditionMap[N: Label, V: Place](ConditionMap):
@@ -192,5 +206,5 @@ class InteriorConditionMap[N: Label, V: Place](ConditionMap):
     def __call__(self, unknowns: Unknowns, context: Context) -> ConditionValues:
         env = Env(zip(self.context_places, context, strict=True))
         env.write(self.unknowns, unknowns)
-        walk(self.interior, env, _solve)
+        walk(self.interior, env, _call_enclosing)
         return env.read(self.conditions)

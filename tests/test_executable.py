@@ -29,7 +29,7 @@ from cottax.relational import (
 )
 from cottax.consumers.architectures import Combine
 from cottax.pytree.path import NodePath, VarPath
-from cottax.core import FunctionalNode, AbstractConditionalNode
+from cottax.core import Condition, FunctionalNode, AbstractConditionalNode
 import purposes
 from graphs import graph_of
 from cottax.core.maths.graph import Graph
@@ -546,6 +546,58 @@ def test_a_parameter_is_a_read_held_fixed_off_the_cycle():
     Executable.prove(AssignDriver(N('p'), DriverChoice(SelfStarting)).apply(with_limit([])))
     with pytest.raises(ValueError, match='produced inside the block it encloses'):
         Executable.prove(AssignDriver(N('p'), DriverChoice(SelfStarting)).apply(with_limit(['u'])))
+
+
+# ---------------------------------------------------------------- an inside read outside
+
+class Sampled(Condition):
+    '''A map over samples, as the maths sees it: `x` given inside per sample, `y` read back,
+    the table `X` read and `Y` owned outside. Its inside holds no one value once done.'''
+    owns_inside   : tuple
+    reads_inside  : tuple
+    reads_outside : tuple = (V('X'),)
+    owns_outside  : tuple = (V('Y'),)
+    inside_readable_outside = False
+
+    def relabel(self, renaming):
+        raise NotImplementedError
+
+
+def sampled(**more):
+    '''`Sampled` over `f: x -> t` and `g: t -> y`, with `more` nodes beside.'''
+    return graph_of({N('map'): Sampled((V('x'),), (V('y'),)),
+                     N('f'): call(['x'], ['t']), N('g'): call(['t'], ['y']),
+                     **{N(k): d for k, d in more.items()}})
+
+
+def test_an_inside_not_readable_outside_is_executable_read_by_its_results():
+    Executable.prove(sampled(after=call(['Y'], ['m'])))
+
+
+@pytest.mark.parametrize('place', ['x', 't', 'y'])
+def test_an_inside_not_readable_outside_is_refused_a_reader_off_the_cycle(place):
+    '''What it owns inside, and what its interior owns, whether or not it is read back.'''
+    found, = Executable.check(sampled(after=call([place], ['m'])))
+    assert (type(found).__name__, found.encloser, found.places, found.readers) == (
+        'InsideReadOutside', N('map'), (V(place),), (N('after'),))
+
+
+def test_an_encloser_around_it_is_off_its_cycle():
+    '''A solve the map is nested in reads the results, never one sample's value.'''
+    def around(reads):
+        g = sampled(opt=problem(['r'], ['d']), res=call(reads, ['r']))
+        f = call(['x', 'd'], ['t'])
+        g = Graph({**g.definitions, N('f'): f})
+        return (Plan(g) + Nest(N('map'), N('opt'))).graph
+    Executable.prove(around(['Y']))
+    assert [type(v).__name__ for v in Executable.check(around(['Y', 't']))] == ['InsideReadOutside']
+
+
+def test_a_solve_leaves_its_inside_readable():
+    g = graph_of({N('p'): problem(['r'], ['u']), N('a'): call(['u'], ['r']),
+                  N('after'): call(['u', 'r'], ['m'])})
+    assert g[N('p')].inside_readable_outside
+    Executable.prove(g)
 
 
 # ---------------------------------------------------------------- the proof a run takes

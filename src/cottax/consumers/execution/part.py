@@ -39,7 +39,7 @@ class Driving(Part):
 
 
 class Results(Mapping):
-    '''Every place's value after a run, read by any name the surface reads: `out['y_1']`,
+    '''Every place `run` gives a value, read by any name the surface reads: `out['y_1']`,
     `out[V.y_1]`, or the place itself; a driver's datum or report by role at an unknown,
     `out[Trajectory, 'x']`. `out.into(state)` writes them into a structure, `out.into(history,
     Trajectory)` a role's at each unknown's place.'''

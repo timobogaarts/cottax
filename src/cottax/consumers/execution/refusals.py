@@ -108,6 +108,18 @@ class ReturnedUnlike(Violation):
                 'one value per output, in order -- one output takes the whole return value')
 
 
+class AnsweredUnlike(Violation):
+    node           : object
+    implementation : str
+    count          : int
+    answered       : tuple
+    got            : str
+    error    = ValueError
+    template = ('{node!r}: {implementation} returned {got} for the {count} it answers, '
+                '{answered!r}: a backend returns a tuple, one value per place of '
+                '`posed.answered`, in order')
+
+
 class TraceFailed(Violation):
     node   : object
     reason : str
@@ -242,7 +254,7 @@ __all__ = [
     'ForeignPlace', 'NotCallable', 'NotADriverImplementation',
     'ImplementsAnother', 'NotSupported', 'SupportsWhatIsNotOptional', 'SupportsWithoutNeeds', 'NoneAccepts', 'NoneImplements',
     'NotOptionalAnywhere',
-    'ReturnedUnlike', 'TraceFailed', 'Unhashable',
+    'ReturnedUnlike', 'AnsweredUnlike', 'TraceFailed', 'Unhashable',
     'BodyByIdentity', 'PartialBody',
     'NotDriverData', 'NotAnUnknown', 'TakesNoValue', 'NotAnInput', 'ValuedTwice', 'Unvalued', 'NoSlotFor', 'NoRoleAt',
     'NoneTakes',

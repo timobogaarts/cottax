@@ -15,7 +15,7 @@ from typing import Any, ClassVar
 from ...core import Place
 from ...core.frozen import AbstractClassVar, Answer, Choice, Frozen, OrderedMap
 from ...core.conditional import DriverFamily, Role
-from .interface_types import ByRole, Context, Posed, Unknowns, check_supports
+from .interface_types import Answered, ByRole, Context, Posed, check_supports
 
 
 # ============================================================================ registered
@@ -67,7 +67,7 @@ class DriverImplementation(Frozen, Choice):
 
     @abstractmethod
     def __call__[V: Place](self, posed: Posed[V], context: Context,
-                           data: ByRole) -> tuple[Unknowns, ByRole]:
+                           data: ByRole) -> tuple[Answered, ByRole]:
         '''
         Use the driver to solve.
 
@@ -85,8 +85,9 @@ class DriverImplementation(Frozen, Choice):
 
         Returns
         -----------
-        [tuple[Any], Mapping[type[Role], Any]] = [Unknowns, ByRole]
-        Unknown values and, per role in `posed.reports`, its values (e.g. trajectory.)
+        [tuple[Any], Mapping[type[Role], Any]] = [Answered, ByRole]
+        One value per place of `posed.answered` (the unknowns, for a solve) and,
+        per role in `posed.reports`, its values (e.g. trajectory.)
         '''
 
 

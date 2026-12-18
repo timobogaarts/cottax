@@ -65,6 +65,11 @@ class ConditionalNode[V: Place](AbstractConditionalNode[V]):
         """The condition's, then the places of its driver's reports."""
         return self.condition.owns_outside + (() if self.driver is None else _flat(self.driver.reports))
 
+    @property
+    def inside_readable_outside(self) -> bool:
+        """The condition's: what its inside means once done, whatever drives it."""
+        return self.condition.inside_readable_outside
+
     def places_for(self, role: type[Role]) -> dict[V | ConditionItselfType, V]:
         '''Mapping places of the role to places here (`{u: s_u, v: s_v}` for a start).'''
         if self.driver is None or role not in self.driver.places:

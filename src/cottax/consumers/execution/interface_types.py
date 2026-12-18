@@ -23,6 +23,9 @@ class Model(Protocol):
 type Unknowns = tuple[Any, ...]
 '''One value per unknown of the node answered, in `node.unknowns` order.'''
 
+type Answered = tuple[Any, ...]
+'''One value per place a backend answers, in `Posed.answered` order: the unknowns, for a solve.'''
+
 type ConditionValues = tuple[Any, ...]
 '''One value per condition of the node answered, in `node.conditions` order.'''
 
@@ -67,6 +70,13 @@ class Posed[V: Place](Frozen):
     context_places : tuple[V, ...]
     '''Where each value of the context is read: a parameter among them.'''
 
+    @property
+    def answered(self) -> tuple[V, ...]:
+        '''The places an implementation returns a value at, in order: what the condition owns
+        inside, where that holds one value once it is done, then what it owns outside.'''
+        inside = self.condition.owns_inside if self.condition.inside_readable_outside else ()
+        return inside + self.condition.owns_outside
+
     def fixed(self, places: tuple[V, ...], context: Context) -> tuple[Any, ...]:
         '''The value of each of `places` in `context`, read with no unknown: a parameter an
         implementation needs before it tries any (an initial value, a span).'''
@@ -84,4 +94,4 @@ def check_supports(cls: type) -> Iterator[Violation]:
         yield SupportsWithoutNeeds(cls.__name__, unread)
 
 
-__all__ = ['Model', 'Unknowns', 'ConditionValues', 'Context', 'ByRole', 'ConditionMap', 'Posed']
+__all__ = ['Model', 'Unknowns', 'Answered', 'ConditionValues', 'Context', 'ByRole', 'ConditionMap', 'Posed']

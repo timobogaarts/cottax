@@ -7,8 +7,8 @@ from .maths.definition import (
 )
 from .maths.answers import NothingToAsk
 from .maths.executable import (
-    Constant, NoEncloser, OutsideCycle, OwnReadInsideCycle, ReadInsideCycle, RequirementUnanswered,
-    SeveralOutermost, StillCyclic, Unreachable,
+    Constant, InsideReadOutside, NoEncloser, OutsideCycle, OwnReadInsideCycle, ReadInsideCycle,
+    RequirementUnanswered, SeveralOutermost, StillCyclic, Unreachable,
 )
 from .maths.valid import (
     OwnAroundOwner, OwnedTwice, OwnerInsideRead, OwnInsideOwner, ReadInsideOwner,
@@ -35,7 +35,7 @@ from .plan.places import WiredDiffer
 __all__ = [
     'OwnInsideRead', 'OwnsNested', 'OwnsTwice', 'ReadInsideOwn', 'ReadsOwn',
     'NothingToAsk',
-    'Constant', 'NoEncloser', 'OutsideCycle', 'OwnReadInsideCycle', 'ReadInsideCycle',
+    'Constant', 'InsideReadOutside', 'NoEncloser', 'OutsideCycle', 'OwnReadInsideCycle', 'ReadInsideCycle',
     'RequirementUnanswered', 'SeveralOutermost', 'StillCyclic',
     'OwnAroundOwner', 'OwnedTwice', 'OwnerInsideRead', 'OwnInsideOwner', 'ReadInsideOwner',
     'OwnsNothing', 'ReadOnBothSides', 'StatesNothing',

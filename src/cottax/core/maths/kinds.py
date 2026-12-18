@@ -2,6 +2,7 @@
 
 import dataclasses
 from collections.abc import Iterator, Mapping
+from typing import ClassVar
 
 from ..frozen import AbstractVar, Violation
 from .definition import NodeDefinition, Renaming, relabelled
@@ -72,6 +73,11 @@ class AbstractConditionalNode[V: Place](NodeDefinition[V]):
 
     reads_inside : AbstractVar[tuple[V, ...]]
     reads_outside: AbstractVar[tuple[V, ...]]
+
+    inside_readable_outside : ClassVar[bool] = True
+    '''Whether a node off the cycle may read what is inside: true where each place inside holds
+    one value once this is done (a solve, an ODE), false where it does not (a design of
+    experiments, a switch).'''
 
     checks = (check_states_something, check_reads_on_one_side)
 

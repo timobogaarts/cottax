@@ -10,6 +10,8 @@ Additionally, you could define operations on just the condition which may not ma
 If a driver is not present, it reduces anyway to exactly the condition.
 '''
 from abc import abstractmethod
+from typing import ClassVar
+
 from ..frozen import AbstractVar, Frozen
 from ..maths.definition import Renaming, check_owns_are_separate, check_reads_outside_owns
 from ..maths.kinds import check_reads_on_one_side, check_states_something
@@ -27,6 +29,8 @@ class Condition[V: Place](Frozen):
     """What it reads that its cycle does not produce."""
     owns_outside  : AbstractVar[tuple[V, ...]]
     """What it owns that its cycle does not read."""
+    inside_readable_outside : ClassVar[bool] = True
+    """Whether a node off its cycle may read what is inside (see `AbstractConditionalNode`)."""
 
     checks = (check_owns_are_separate, check_reads_outside_owns,
               check_states_something, check_reads_on_one_side)

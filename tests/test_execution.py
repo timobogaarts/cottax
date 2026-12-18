@@ -25,13 +25,13 @@ from cottax.core import (
 )
 from cottax.consumers.execution.valued import InputMissing, NotAPlace, OwnedGiven
 from cottax.core.frozen import OrderedMap
-from cottax.core.conditional import Driven, DrivenNodes
+from cottax.core.conditional import Condition, Driven, DrivenNodes
 from cottax.core.conditional import DriverFamily, PerCondition, PerUnknown, Role, Side
 from cottax.consumers.execution import Runnable, run
 from cottax.consumers.execution.run import RunnableNodes
 from cottax.consumers.execution.interface_types import ConditionMap, Context, Posed
 from cottax.consumers.execution.refusals import (
-    ImplementsAnother, NotADriverImplementation, NotCallable, NotSupported, ReturnedUnlike,
+    AnsweredUnlike, ImplementsAnother, NotADriverImplementation, NotCallable, NotSupported, ReturnedUnlike,
 )
 from cottax.consumers.execution.interface import DriverImplementation
 from cottax.consumers.execution.run import InteriorConditionMap
@@ -291,19 +291,91 @@ def test_what_a_run_proves_is_read_off_it():
 
 
 def test_what_comes_back_is_counted():
-    '''A function's miscount is refused naming the node; a driver's raises where it binds.
-    Nothing binds short.'''
+    '''A function's miscount is refused naming the node; so is a backend's, a report
+    left out raising where it binds. Nothing binds short.'''
     with pytest.raises(ValueError) as refused:
         ran(flat({W('DiscB'): call([U], [Y, W('z')], lambda u: 1.0 + u)}))
     assert refused.value.args[0] == ReturnedUnlike(W('DiscB'), 2, (Y, W('z')), 'one float').message
-    for close, error in ((lambda c, x, d: ((1.0, 2.0), {Steps: (1,)}), ValueError),
-                         (lambda c, x, d: ((1.0,), {}), KeyError),
-                         (lambda c, x, d: (1.0, 3), TypeError)):
+    for close, error, got in ((lambda c, x, d: ((1.0, 2.0), {Steps: (1,)}), ValueError, '2 values'),
+                              (lambda c, x, d: (1.0, {Steps: (1,)}), ValueError, 'one float'),
+                              (lambda c, x, d: ((1.0,), {}), KeyError, None)):
         graph = Graph(definitions(close=Returns(close)),
                                            {})
         Runnable.prove(graph)
-        with pytest.raises(error):
+        with pytest.raises(error) as refused:
             ran(graph)
+        if got is not None:
+            assert refused.value.args[0] == AnsweredUnlike(CLOSE, 'Returns', 1, (U,), got).message
+
+
+# ---------------------------------------------------------------- an inside with no one value
+
+class Sampled(Condition):
+    '''`x` inside, once per row of the table `xs` read outside; `y` read back per row into the
+    table `ys` owned outside.'''
+    owns_inside   : tuple
+    reads_inside  : tuple
+    reads_outside : tuple
+    owns_outside  : tuple
+    inside_readable_outside = False
+
+    def relabel(self, renaming):
+        raise NotImplementedError
+
+
+class Mapped(DriverFamily):
+    accepts  = staticmethod(lambda condition: isinstance(condition, Sampled))
+    requires = ()
+    optional = (Steps,)
+
+
+class Rows(DriverImplementation):
+    '''One call of the conditions per row.'''
+    family   = Mapped
+    supports = (Steps,)
+
+    def __call__(self, posed, context, data):
+        (xs,) = posed.fixed(posed.condition.reads_outside, context)
+        ys = tuple(posed.conditions((x,), context)[0] for x in xs)
+        return (ys,), {role: (len(xs),) for role in posed.reports}
+
+
+def mapped(inner: OrderedMap, reads: Word, implementation=None) -> Graph:
+    '''`inner`, with `X` sampled over the table `xs` and `reads` gathered in `ys`, which `After`
+    sums.'''
+    table = W('Table')
+    condition = Sampled((X,), (reads,), (W('xs'),), (W('ys'),))
+    node = with_driver(ConditionalNode(condition), Mapped, OrderedMap({Steps: (W('rows'),)}))
+    return Graph(OrderedMap({**inner, table: implemented(node, implementation or Rows()),
+                             W('After'): call([W('ys')], [W('total')], sum)}),
+                 {CLOSE: table} if CLOSE in inner else {})
+
+
+def test_an_inside_not_readable_is_left_out_and_what_is_owned_outside_is_written():
+    '''One interior run per row and none after; nothing inside is in the result.'''
+    seen = []
+    inner = OrderedMap({W('Twice'): call([X], [Y], lambda x: seen.append(x) or 2.0 * x)})
+    out = run(GraphWithValues(mapped(inner, Y), OrderedMap({W('xs'): (1.0, 2.0, 3.0)})))
+    assert dict(out) == {W('xs'): (1.0, 2.0, 3.0), W('ys'): (2.0, 4.0, 6.0), W('rows'): 3,
+                         W('total'): 12.0}
+    assert seen == [1.0, 2.0, 3.0]
+
+
+def test_a_solve_inside_a_map_is_solved_per_row():
+    out = run(GraphWithValues(mapped(definitions(), F),
+                              OrderedMap({W('xs'): (1.0, 2.0), **INNER, W('^start.u'): 5.0})))
+    assert out[W('ys')] == pytest.approx(tuple(2.0 * exact_u(x) + 1.0 for x in (1.0, 2.0)))
+    assert U not in out and W('^steps.DiscA.close') not in out
+
+
+def test_a_map_answers_at_what_it_owns_outside_alone():
+    class Short(Rows):
+        def __call__(self, posed, context, data):
+            return (1.0, 2.0), {Steps: (0,)}
+    graph = mapped(OrderedMap({W('Twice'): call([X], [Y], lambda x: 2.0 * x)}), Y, Short())
+    with pytest.raises(ValueError) as refused:
+        run(GraphWithValues(graph, OrderedMap({W('xs'): (1.0,)})))
+    assert refused.value.args[0] == AnsweredUnlike(W('Table'), 'Short', 1, (W('ys'),), '2 values').message
 
 
 # ---------------------------------------------------------------- the proof
