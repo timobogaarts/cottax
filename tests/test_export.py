@@ -20,7 +20,7 @@ from cottax.relational.contracts import RootFinding
 from cottax.core.maths.definition import relabelled
 from cottax.core.maths.kinds import FunctionalNode
 from cottax.consumers.json import read_json, write_json
-from cottax.consumers.json.interface import LabelCodec, Spelling
+from cottax.consumers.json.interface import AttributeSpelling, LabelCodec, Spelling
 from cottax.consumers.pickle import DefinedInMain, Unpicklable, write_pickle
 from cottax.consumers.json.interface import PlaceCodec
 from cottax.consumers.json.refusals import SpelledTwice
@@ -133,17 +133,49 @@ def test_a_dataclass_body_is_written_as_its_class_and_fields():
 
 
 class Unit:
-    '''An attribute a place may carry.'''
+    '''An attribute a place may carry, spelled below: a unit as its symbol.'''
 
 
-def test_what_a_place_carries_is_refused_rather_than_left_out():
-    '''No attribute of a place has a spelling yet, so a graph whose places carry one is refused,
-    never written without it.'''
+class Tag:
+    '''An attribute a place may carry, with no spelling.'''
+
+
+@answers(Unit)
+class UnitSpelling(AttributeSpelling):
+    key = 'unit'
+    def write(self, value, w): return value
+    def read(self, data, r):   return data
+
+
+def test_what_a_place_carries_is_written_by_its_spelling_and_read_back():
     g = sellar_mdf()
     place = g.variables[0]
     carrying = dataclasses.replace(g, places={place: {Unit: 'm'}})
+    data = written(carrying, implementations=False)
+    assert data['place_attributes'] == [[data['place_attributes'][0][0], {'unit': 'm'}]]
+    assert read_json(data).places == carrying.places
+
+
+def test_what_a_place_carries_without_a_spelling_is_refused_rather_than_left_out():
+    g = sellar_mdf()
+    place = g.variables[0]
+    carrying = dataclasses.replace(g, places={place: {Unit: 'm', Tag: True}})
     refused = [v for v in violations(write_json, carrying, False) if v.node == place]
-    assert [(type(v), v.what) for v in refused] == [(Unexportable, 'Unit')]
+    assert [(type(v), v.what) for v in refused] == [(Unexportable, 'Tag')]
+
+
+def test_a_file_naming_an_attribute_no_spelling_reads_is_refused():
+    g = sellar_mdf()
+    data = written(dataclasses.replace(g, places={g.variables[0]: {Unit: 'm'}}), implementations=False)
+    (place, _), = data['place_attributes']
+    with pytest.raises(KeyError, match="'colour', which is no kind of attribute"):
+        read_json({**data, 'place_attributes': [[place, {'colour': 'red'}]]})
+
+
+def test_a_version_2_file_is_refused_since_it_could_not_carry_places():
+    data = written(sellar_mdf(), implementations=False)
+    with pytest.raises(ValueError, match='version'):
+        read_json({**data, 'version': 2})
 
 
 def test_a_lambda_is_refused_and_the_structure_is_written_without_it():

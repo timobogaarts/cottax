@@ -10,7 +10,7 @@ from ...core import Violation
 from ...core.frozen import dotted
 
 if TYPE_CHECKING:
-    from .interface import LabelCodec, PlaceCodec, Spelling
+    from .interface import AttributeSpelling, LabelCodec, PlaceCodec, Spelling
 
 
 def one_per_kind(spelling: 'Spelling', registered: tuple['Spelling', ...]) -> Iterator[Violation]:
@@ -26,6 +26,14 @@ def one_per_tag(codec: 'PlaceCodec | LabelCodec', registered: tuple['PlaceCodec 
     for first in registered:
         if first.tag == codec.tag:
             yield CodedTwice(repr(codec.tag), dotted(type(first)), dotted(type(codec)))
+
+
+def one_per_key(spelling: 'AttributeSpelling', registered: tuple['AttributeSpelling', ...]
+                ) -> Iterator[Violation]:
+    '''A `key` names one kind of attribute: a file's places table is read by it.'''
+    for first in registered:
+        if first.key == spelling.key:
+            yield SpelledTwice(repr(spelling.key), dotted(type(first)), dotted(type(spelling)))
 
 
 class SpelledTwice(Violation):
@@ -81,6 +89,14 @@ class UnknownKind(Violation):
                 'imported)')
 
 
+class UnknownAttribute(Violation):
+    place : object
+    key   : str
+    error    = KeyError
+    template = ('{place!r} carries {key!r}, which is no kind of attribute with a spelling '
+                'registered -- import the module that registers one')
+
+
 class Inconsistent(Violation):
     node   : object
     family : str
@@ -97,6 +113,6 @@ class NotLoaded(Violation):
 
 
 __all__ = [
-    'one_per_kind', 'one_per_tag', 'SpelledTwice', 'CodedTwice', 'Unexportable',
-    'NotAGraph', 'UnknownCodec', 'UnknownKind', 'Inconsistent', 'NotLoaded',
+    'one_per_kind', 'one_per_tag', 'one_per_key', 'SpelledTwice', 'CodedTwice', 'Unexportable',
+    'NotAGraph', 'UnknownCodec', 'UnknownKind', 'UnknownAttribute', 'Inconsistent', 'NotLoaded',
 ]

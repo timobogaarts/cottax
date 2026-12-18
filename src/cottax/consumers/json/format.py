@@ -9,20 +9,23 @@ from ...core import (
     FunctionalNode, Label, Graph, NodeDefinition, Place, Violation,
     answer_for_labels, answer_for_places, first, Valid,
 )
-from ...core.frozen import Frozen, OrderedMap, answer, answered, answers, checked, dotted, violations
+from ...core.frozen import (
+    Frozen, OrderedMap, answer, answer_for_class, answered, answers, checked, dotted, violations,
+)
 from ...core import Condition, ConditionalNode
 from ...core.conditional import Driver
 from ...core.realisation import Implementation, check_implementation_fits, implementation_of, implemented
 
 
-from .interface import LabelCodec, PlaceCodec, Spelling
+from .interface import AttributeSpelling, LabelCodec, PlaceCodec, Spelling
 from .interface_types import Json, Reader, Writer
 from .refusals import (
-    Inconsistent, NotAGraph, NotLoaded, Unexportable, UnknownCodec, UnknownKind,
+    Inconsistent, NotAGraph, NotLoaded, Unexportable, UnknownAttribute, UnknownCodec, UnknownKind,
 )
 
 
-FORMAT, VERSION = 'cottax.graph', 2
+FORMAT, VERSION = 'cottax.graph', 3
+'''Version 3 adds the places table (`place_attributes`): a version 2 reader would drop it.'''
 
 IMPLEMENTED = 'implemented'
 '''The kind a node carrying what runs it is written as: the bare node, and the implementation.'''
@@ -40,7 +43,7 @@ def loaded(name: str) -> object:
     return _lookup(module, qualname)
 
 
-def by_word[A: Spelling | PlaceCodec | LabelCodec](interface: type[A], word: str) -> dict[str, A]:
+def by_word[A: Spelling | AttributeSpelling | PlaceCodec | LabelCodec](interface: type[A], word: str) -> dict[str, A]:
     '''Each registered `interface` answer by its `word`: what a file names it by.'''
     return {getattr(a, word): a for a in answered().get(interface, {}).values()}
 
@@ -67,7 +70,8 @@ def read_json(data: dict, resolve: Callable[[str], object] = loaded) -> Graph:
         r    = NodeReader(places, labels, resolve, labels.read_label(entry['name'], names))
         definitions.append((r.name, r.node(entry['definition'])))
     within = ((names.label(i), names.label(o)) for i, o in data['within'])
-    graph  = Graph(OrderedMap(definitions), OrderedMap(within))
+    graph  = Graph(OrderedMap(definitions), OrderedMap(within),
+                   OrderedMap(names.attributes(entry) for entry in data['place_attributes']))
     Valid.prove(graph)                    # the file is refused at the door, as a graph
     return graph
 
@@ -99,14 +103,20 @@ def _json_for_node[N: Label, V: Place](graph: Graph[N, V], name: N, places: Plac
     return {'name': w.label(name), 'definition': w.node(graph[name])}
 
 
-def check_places_carry_nothing[N: Label, V: Place](graph: Graph[N, V], implementations: bool) -> Iterator[Violation]:
-    '''No place carries an attribute: none is spelled yet, and one left out would come back
-    missing.'''
+def check_places_write[N: Label, V: Place](graph: Graph[N, V], implementations: bool) -> Iterator[Violation]:
+    '''What each place carries writes, by the spelling registered for its kind: one with
+    none is refused, never left out.'''
+    if any(True for _ in check_codec(graph, implementations)):
+        return
+    places, labels = answer_for_places(PlaceCodec, graph), answer_for_labels(LabelCodec, graph)
     for place, attributes in graph.places.items():
-        yield Unexportable(place, ', '.join(k.__name__ for k in attributes), 'no spelling for what a place carries')
+        try:
+            NodeWriter(places, labels, implementations, place).attributes(place, attributes)
+        except _Refused as refused:
+            yield refused.violation
 
 
-@checked(check_codec, check_nodes_write, check_places_carry_nothing)
+@checked(check_codec, check_nodes_write, check_places_write)
 def write_json[N: Label, V: Place](graph: Graph[N, V], implementations: bool = True) -> dict:
     '''A graph written as JSON, ready for `json.dump`: each binding its name and its
     definition, places by the registered codecs. With `implementations=False`, the structure
@@ -116,7 +126,9 @@ def write_json[N: Label, V: Place](graph: Graph[N, V], implementations: bool = T
     return {'format': FORMAT, 'version': VERSION,
             'places': places.tag, 'labels': labels.tag,
             'nodes': [_json_for_node(graph, n, places, labels, implementations) for n in graph.nodes],
-            'within': [[label(i), label(o)] for i, o in graph.within.items()]}
+            'within': [[label(i), label(o)] for i, o in graph.within.items()],
+            'place_attributes': [NodeWriter(places, labels, implementations, p).attributes(p, a)
+                                 for p, a in graph.places.items()]}
 
 
 # ---------------------------------------------------------------- what a spelling writes and reads through
@@ -175,6 +187,17 @@ class NodeWriter[N: Label, V: Place](Frozen):
                               'registers one (a feature registers its own when its `consumers` '
                               'is imported)')
         return {'kind': spelling.kind, **spelling.write(subject, self)}
+
+    def attributes(self, place: V, attributes: Any) -> list:
+        '''A place and what it carries: each kind by its spelling's `key`, its value by the
+        spelling.'''
+        spelled = {}
+        for kind, value in attributes.items():
+            if (spelling := answer_for_class(AttributeSpelling, kind, None)) is None:
+                raise self.refuse(kind.__name__, 'no spelling is registered for this kind of '
+                                  'attribute: import the module that registers one')
+            spelled[spelling.key] = spelling.write(value, self)
+        return [self.place(place), spelled]
 
     def driver(self, node: NodeDefinition[V]) -> dict:
         '''A driven node: the condition without its driver, then the driver: its family by
@@ -244,6 +267,15 @@ class NodeReader[N: Label, V: Place](Frozen):
             raise Inconsistent(self.name, family.__name__).raised
         return dataclasses.replace(self.node(data['condition']), driver=Driver(
             family, OrderedMap((by_name[s['role']], self.places(s['places'])) for s in data['places'])))
+
+    def attributes(self, entry: list) -> tuple[V, OrderedMap]:
+        '''A place and what it carries, each kind found by the `key` its spelling is
+        registered under.'''
+        place, spelled = self.place(entry[0]), entry[1]
+        kinds = {a.key: (kind, a) for kind, a in answered().get(AttributeSpelling, {}).items()}
+        if stray := next((k for k in spelled if k not in kinds), None):
+            raise UnknownAttribute(place, stray).raised
+        return place, OrderedMap((kinds[k][0], kinds[k][1].read(v, self)) for k, v in spelled.items())
 
     def implementation(self, data: dict) -> object:
         return self.resolve(data['ref']) if 'ref' in data else self.value(data)

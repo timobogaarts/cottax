@@ -414,7 +414,7 @@ PLACE_INTERFACES = {'PlaceDrawing', 'PlaceCodec', 'LabelCodec', 'DataStructure',
                     'Minting', 'PlaceOfNode'}
 WRITTEN_INTERFACES = {'Written'}
 PURPOSE_INTERFACES = {'MintDrawing'}
-ATTRIBUTE_INTERFACES = {'Derivation', 'Wiring'}
+ATTRIBUTE_INTERFACES = {'Derivation', 'Wiring', 'AttributeSpelling'}
 '''Every interface a consumer registers answers under, by what it says it is about (`about`):
 a node, a place or a node name, anything a study writes, a purpose, or a kind of attribute
 (per kind, or per kind and purpose: plan's, `core/plan/places.py`).'''
@@ -461,7 +461,7 @@ from cottax.core import Condition, Label, Mint, NodeDefinition, Place
 from cottax.core.frozen import Pair
 def category(cls):
     about = cls.about
-    if isinstance(about, Pair) or cls.__module__ == 'cottax.core.plan.places':
+    if isinstance(about, Pair) or cls.__module__ == 'cottax.core.plan.places' or cls.__qualname__ == 'AttributeSpelling':
         return 'attribute'
     kinds = about if isinstance(about, tuple) else (about,)
     if all(isinstance(k, type) and issubclass(k, (NodeDefinition, Condition)) for k in kinds):
