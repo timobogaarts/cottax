@@ -1,4 +1,5 @@
-'''A tree of models declared: walked in written order, planned with the values and tags written beside it (`declare`, `Declared`).'''
+'''A tree of models declared: walked in written order, the values and facts written beside it
+on the graph, as the base of a plan (`declare`).'''
 
 from collections.abc import Callable, Iterator, Mapping
 import dataclasses
@@ -6,45 +7,17 @@ from typing import Any
 
 from ...core import (
     Condition, ConditionalNode, Label, NodeDefinition, Place, Violation,
-    Graph, GraphOp, Plan, Valid,
+    Graph, Plan, Valid,
 )
-from ...core.frozen import Frozen, OrderedMap, answer, answers, checked, converted, as_ordered_map
+from ...core.frozen import OrderedMap, answer, answers, checked
+from ...core.valued import Value
 from ..surface.interface import DerivedNames, Written
 from ..surface.interface_types import Field, Index, Key, Step
-from .interface_types import Declaration, Tagged, Tags, Wrapper, merged_tags, untagged
-from .refusals import HeldNotInModel, Nameless, NotAnInput, Unnamed
+from .interface_types import Declaration, Fact, NamedWhenBound, Wrapper, merged_facts, unwrapped
+from .refusals import HeldNotInModel, Nameless, Unnamed, ValuesDiffer
 
 
 type Steps = tuple[Step, ...]
-
-# ---------------------------------------------------------------- what the tree declares
-
-class Declared[N: Label, V: Place](Frozen):
-    '''
-    A plan, the values given at its boundary inputs, and the tags written on its places and
-    on its node names. An op edits the plan alone: a value or a tag at a place the plan
-    renames away is left where it was written, and a run takes no value nothing reads.
-    '''
-
-    plan       : Plan
-    given      : OrderedMap[V, Any] = converted(as_ordered_map, compare=False)
-    place_tags : Tags[V] = converted(as_ordered_map, default={}, compare=False)
-    node_tags  : Tags[N] = converted(as_ordered_map, default={}, compare=False)
-
-    @property
-    def graph(self) -> Graph[N, V]:
-        return self.plan.graph
-
-    def __add__(self, op: GraphOp) -> 'Declared[N, V]':
-        return dataclasses.replace(self, plan=self.plan + op)
-
-    def using(self, values: Mapping[V, Any]) -> 'Declared[N, V]':
-        '''The same, with a value given at each of `values`, replaced or added: each a
-        boundary input of the graph.'''
-        inputs = set(self.graph.boundary_inputs)
-        if stray := tuple(p for p in values if p not in inputs):
-            raise NotAnInput(stray).raised
-        return dataclasses.replace(self, given={**self.given, **values})
 
 # ---------------------------------------------------------------- a tree of models walked
 
@@ -59,10 +32,12 @@ def _check_held_in_model(*models: Any) -> Iterator[Violation]:
 
 
 @checked(_check_held_in_model)
-def declare(*models: Any) -> Declared:
+def declare(*models: Any) -> Plan:
     '''Everything the models declare, each at the node name its position in the tree gives,
-    as a plan, with the values and tags written beside it: `declare(d1, d2, {'opt': opt})`.
-    A declaration held by another keeps only `nodes_when_held`, a held node nothing.'''
+    as the base graph of a plan, carrying what is written beside it: a `Value` at each place
+    a value is written for, each `Fact` on its place, or on the node its model binds.
+    `declare(d1, d2, {'opt': opt})`. A declaration held by another keeps only
+    `nodes_when_held`, a held node nothing.'''
     found = _leaves(*models)
     held = {id(c) for _, leaf, _ in found if isinstance(leaf, Declaration) for c in leaf.holds}
     places = (p for _, leaf, _ in found for p in (
@@ -70,30 +45,66 @@ def declare(*models: Any) -> Declared:
     if (first := next(places, None)) is None:
         if found:
             raise Nameless(tuple(leaf for _, leaf, _ in found)).raised
-        return Declared(Plan(Graph({}, {})),
-                        {})
+        return Plan(Graph({}, {}))
     names = answer(DerivedNames, first)
-    nodes, node_tags = [], []
-    for steps, leaf, tags in found:
+    nodes, node_facts, bound = [], [], []
+    for steps, leaf, facts in found:
         at = names.node_in_tree(steps) if steps is not None else loose_at(leaf, names)
         if isinstance(leaf, Declaration):
-            nodes.extend(leaf.nodes_when_held(at) if id(leaf) in held else leaf.nodes(at))
+            renaming = leaf.renaming(at) if isinstance(leaf, NamedWhenBound) else {}
+            nodes.extend((n, d.relabel(renaming) if renaming else d) for n, d in
+                         (leaf.nodes_when_held(at) if id(leaf) in held else leaf.nodes(at)))
+            bound.append((leaf, renaming))
         elif id(leaf) not in held:
             nodes.append((at, ConditionalNode(leaf) if isinstance(leaf, Condition) else leaf))
-        node_tags.append((at, tags))
-    graph = Graph(OrderedMap(nodes))
+        node_facts.append((at, facts))
+    definitions = OrderedMap(nodes)
+    if facts := merged_facts(node_facts):
+        if unbound := tuple(at for at in facts if at not in definitions):
+            raise TypeError(f'facts are written around models binding no node at {unbound!r}: '
+                            f'a fact around a model goes on the node its slot binds')
+        definitions = OrderedMap((n, dataclasses.replace(d, attributes=d.attributes | facts[n])
+                                     if n in facts else d) for n, d in definitions.items())
+    graph = Graph(definitions, places=_entries(bound))
     Valid.prove(graph)                    # a declared model is well formed, or refused here
-    declarations = [leaf for _, leaf, _ in found if isinstance(leaf, Declaration)]
-    return Declared(Plan(graph),
-                    OrderedMap(p_v for leaf in declarations for p_v in leaf.given.items()),
-                    merged_tags(p_t for leaf in declarations for p_t in leaf.tags.items()),
-                    merged_tags(node_tags))
+    return Plan(graph)
+
+
+def _entries[V: Place](bound: list[tuple[Declaration, Mapping[V, V]]]
+                       ) -> OrderedMap[V, OrderedMap]:
+    '''What each place carries, each declaration's places renamed as it was bound: the value
+    written for it, then its facts. Two declarations giving one place different values, or
+    different facts of a kind, are refused.'''
+    values: dict[V, Any] = {}
+    for leaf, renaming in bound:
+        for p, v in leaf.given.items():
+            p = renaming.get(p, p)
+            if p in values and not _same(values[p], v):
+                raise ValuesDiffer(p).raised
+            values[p] = v
+    facts = merged_facts((renaming.get(p, p), tuple(kinds.values()))
+                         for leaf, renaming in bound for p, kinds in leaf.facts.items())
+    return OrderedMap((p, OrderedMap({**({Value: values[p]} if p in values else {}),
+                                      **facts.get(p, {})}))
+                      for p in dict.fromkeys((*values, *facts)))
+
+
+def _same(a: Any, b: Any) -> bool:
+    '''One value written twice: the same object, or equal plain values.'''
+    if a is b:
+        return True
+    try:
+        return bool(a == b)
+    except (TypeError, ValueError):                 # an array: only the same object is the same
+        return False
+
+
 # --------------------------------------------- internal helpers
 
 def _leaves(*models: Any
-           ) -> list[tuple[Steps | None, Declaration | NodeDefinition, tuple[Tagged, ...]]]:
+           ) -> list[tuple[Steps | None, Declaration | NodeDefinition, tuple[Fact, ...]]]:
     '''Every declaration and node the models hold, with the steps to it (`None` for one
-    handed over loose) and the tags written around it: each of their top-level entries
+    handed over loose) and the facts written around it: each of their top-level entries
     (`_join`) walked under its step. Anything else in a slot is refused.'''
     found = [(None if step is None else (step, *steps), leaf) for step, child in _join(*models)
              for steps, leaf in _walk(child, _is_model)]
@@ -101,7 +112,7 @@ def _leaves(*models: Any
         raise TypeError(f'{strays[0]!r} is not a model: a slot holds a wrapper, a node '
                         f'definition, None or a tree of those -- a setting is a place, read '
                         f'like any other')
-    return [(steps, *untagged(leaf)) for steps, leaf in found]
+    return [(steps, *unwrapped(leaf)) for steps, leaf in found]
 
 
 def _walk(tree: Any, is_leaf: Callable[[Any], bool]) -> list[tuple[Steps, Any]]:
@@ -158,9 +169,9 @@ def _children(x: Any, is_leaf: Callable[[Any], bool]) -> list[tuple[Step, Any]] 
 
 
 def _is_model(x: Any) -> bool:
-    '''A declaration, a node or a condition (declared as the node holding it), tagged or
+    '''A declaration, a node or a condition (declared as the node holding it), with facts or
     not.'''
-    return isinstance(untagged(x)[0], (Declaration, NodeDefinition, Condition))
+    return isinstance(unwrapped(x)[0], (Declaration, NodeDefinition, Condition))
 
 
 
@@ -197,10 +208,4 @@ class WrittenProblem(WrittenDeclaration):
         return None
 
 
-def tags_of[T: Tagged](declared: Declared, name: Any, kind: type[T]) -> tuple[T, ...]:
-    '''The tags of `kind` written on `name`, a place or a node name.'''
-    written = (*declared.place_tags.get(name, ()), *declared.node_tags.get(name, ()))
-    return tuple(t for t in written if isinstance(t, kind))
-
-
-__all__ = ['Declared', 'declare', 'loose_at', 'tags_of']
+__all__ = ['declare', 'loose_at']

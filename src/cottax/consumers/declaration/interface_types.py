@@ -1,6 +1,6 @@
 '''
-What a declaration is written with and built on: a term as written (`Side`), a tag or a value
-beside a place (`Tagged`, `PlaceWithValue`), a function described (`Description`), what a
+What a declaration is written with and built on: a term as written (`Side`), a fact or a value
+beside a place (`Fact`, `PlaceWithValue`), a function described (`Description`), what a
 vocabulary's kinds extend (`Declaration`, `Wrapper`, `Paired`) and cottax's own (`Explicit`),
 and a kind as a declaring part's method (`declares`, reading its `Keyword`s).
 '''
@@ -12,13 +12,13 @@ import inspect
 import sys
 from typing import TYPE_CHECKING, Any, overload
 
-from ...core import ConditionalNode, FunctionalNode, Label, Mint, NodeDefinition, Place, Violation, minted
+from ...core import Attributes, ConditionalNode, FunctionalNode, Label, Mint, NodeDefinition, Place, Violation, minted
 from ...core.frozen import (
     AbstractClassVar, AbstractVar, Frozen, OrderedMap, answer, as_ordered_map, converted, name_of,
 )
 from ...core.realisation import implemented
 from ..surface.interface_types import Given, Key, Named, Surface
-from .refusals import HeldByValue, NoOutputs, NotPositional, ReadsUnlike, Unnamed
+from .refusals import FactsDiffer, HeldByValue, NoOutputs, NotPositional, ReadsUnlike, Unnamed
 
 if TYPE_CHECKING:                       # the interface is built on this
     from ..surface.interface import DerivedNames
@@ -28,37 +28,38 @@ if TYPE_CHECKING:                       # the interface is built on this
 # ============================================================================ what is written
 
 type Side[P] = Named[P] | Any
-'''A term written where a place is due: a name, a path, or a value (a number, an array, a
-tagged one).'''
+'''A term written where a place is due: a name, a path, or a value (a number, an array, one
+written with facts).'''
 
 
-class Tagged(Frozen):
+class Fact(Frozen):
     '''
-    What is written (a name, a path, a value or a model in a slot) with a tag the
-    declarations carry but never read: the feature that gives the tag its meaning reads it
-    (`Static`: part of the compile key). Around a name or a path the place carries it,
-    around a value the place minted for it, around a model the node name its slot gives.
+    A kind of fact, written around what it is about (a name, a path, a value or a model in a
+    slot): `Unit('w', 'kg')`. The declarations carry it but never read it. Around a name or a
+    path the place carries it, around a value the place minted for it, around a model the
+    node its slot binds: as an attribute, the class its key and the fact, without what it
+    wraps, its value (`{Unit: Unit(None, 'kg')}`).
     '''
-    value : Any
+    of : Any
 
 
-def untagged(x: Any) -> tuple[Any, tuple[Tagged, ...]]:
-    '''What is written under its tags, and the tags, outermost first, each without what it
+def unwrapped(x: Any) -> tuple[Any, tuple[Fact, ...]]:
+    '''What is written under its facts, and the facts, outermost first, each without what it
     wraps.'''
-    tags = []
-    while isinstance(x, Tagged):
-        tags.append(dataclasses.replace(x, value=None))
-        x = x.value
-    return x, tuple(tags)
+    facts = []
+    while isinstance(x, Fact):
+        facts.append(dataclasses.replace(x, of=None))
+        x = x.of
+    return x, tuple(facts)
 
 
 class PlaceWithValue[V: Place](Frozen):
-    '''A place, the value written for it (`None` where none was), and the tags written on
+    '''A place, the value written for it (`None` where none was), and the facts written on
     the place.'''
 
     place : V
     value : Any | None = dataclasses.field(default=None, compare=False)
-    tags  : tuple[Tagged, ...] = dataclasses.field(default=(), compare=False)
+    facts : tuple[Fact, ...] = dataclasses.field(default=(), compare=False)
 
 
 def given_in[V: Place](*groups: Iterable[PlaceWithValue[V] | None]) -> OrderedMap[V, Any]:
@@ -67,17 +68,21 @@ def given_in[V: Place](*groups: Iterable[PlaceWithValue[V] | None]) -> OrderedMa
                       if x is not None and x.value is not None)
 
 
-type Tags[K] = OrderedMap[K, tuple[Tagged, ...]]
-'''The tags written on each place, or each node name.'''
+type Facts[K] = OrderedMap[K, Attributes]
+'''The facts written on each place, or each node name, by kind.'''
 
 
-def merged_tags[K](pairs: Iterable[tuple[K, tuple[Tagged, ...]]]) -> Tags[K]:
-    '''Each name's tags, once each, in the order written; a name with none left out.'''
-    out: dict[K, tuple[Tagged, ...]] = {}
-    for name, tags in pairs:
-        if tags:
-            out[name] = tuple(dict.fromkeys((*out.get(name, ()), *tags)))
-    return OrderedMap(out)
+def merged_facts[K](pairs: Iterable[tuple[K, Iterable[Fact]]]) -> Facts[K]:
+    '''Each name's facts by kind, in the order written; a name with none left out. A kind
+    written twice for one name with two different facts is refused.'''
+    out: dict[K, dict[type, Fact]] = {}
+    for name, facts in pairs:
+        for fact in facts:
+            kinds = out.setdefault(name, {})
+            if (was := kinds.get(type(fact), fact)) != fact:
+                raise FactsDiffer(name, type(fact).__name__, was, fact).raised
+            kinds[type(fact)] = fact
+    return OrderedMap((name, OrderedMap(kinds)) for name, kinds in out.items() if kinds)
 
 
 class Description(Frozen):
@@ -133,15 +138,15 @@ def check_outputs(wrapper: 'Wrapper') -> Iterator[Violation]:
 # ============================================================================ what a vocabulary's kinds extend
 
 class Declaration[N: Label, V: Place](Frozen):
-    '''What a model declares: the nodes it binds at a name, and the values and tags written
+    '''What a model declares: the nodes it binds at a name, and the values and facts written
     for its places.'''
 
     outputs : AbstractVar[tuple[V, ...]]
     '''The places it writes, as written: a residual's or a problem's unknowns.'''
     given   : AbstractVar[OrderedMap[V, Any]]
     '''Each value written, by the place minted for it.'''
-    tags    : AbstractVar[Tags[V]]
-    '''The tags written on each place it reads or writes.'''
+    facts   : AbstractVar[Facts[V]]
+    '''The facts written on each place it reads or writes.'''
     holds   : AbstractVar[tuple[Any, ...]]
     '''What it takes over: each keeps only `nodes_when_held` at its own name.'''
 
@@ -159,6 +164,17 @@ class Declaration[N: Label, V: Place](Frozen):
         `None` for none: then it goes in a slot.'''
 
 
+
+class NamedWhenBound[N: Label, V: Place](Frozen):
+    '''A declaration some of whose places are named only once it is bound: a rate's
+    per-problem places, named after its problem.'''
+
+    @abstractmethod
+    def renaming(self, at: N) -> Mapping[V, V]:
+        '''The places named once bound at `at`, from the names held until then: its nodes,
+        values and facts renamed alike.'''
+
+
 class Wrapper[N: Label, V: Place](Declaration[N, V]):
     '''
     A function, the place each parameter reads, by position, and the places it writes. It
@@ -172,9 +188,9 @@ class Wrapper[N: Label, V: Place](Declaration[N, V]):
     '''The place each parameter of `fn` reads, in signature order, with the value where one
     was written.'''
     outputs          : tuple[V, ...]
-    output_tags      : Tags[V] = converted(as_ordered_map, default={}, kw_only=True,
-                                             compare=False)
-    '''The tags written on its outputs.'''
+    output_facts     : tuple[tuple[V, tuple[Fact, ...]], ...] = dataclasses.field(
+                           default=(), kw_only=True, compare=False)
+    '''The facts written on its outputs.'''
     function_outputs : AbstractVar[tuple[V, ...]]
     '''The places its return values are written to, in order: a residual's are places of
     their own, not the unknowns'.'''
@@ -196,10 +212,10 @@ class Wrapper[N: Label, V: Place](Declaration[N, V]):
         return given_in(self.function_reads, self.terms)
 
     @property
-    def tags(self) -> Tags[V]:
-        return merged_tags((*((r.place, r.tags) for r in (*self.function_reads, *self.terms)
-                              if r is not None),
-                            *self.output_tags.items()))
+    def facts(self) -> Facts[V]:
+        return merged_facts((*((r.place, r.facts) for r in (*self.function_reads, *self.terms)
+                               if r is not None),
+                             *self.output_facts))
 
     def nodes_when_held(self, at: N) -> tuple[tuple[N, NodeDefinition[V]], ...]:
         '''Its function: what holds it takes its condition.'''
@@ -325,10 +341,10 @@ class BoundDeclares[W: Wrapper]:
         self.__qualname__, self.__module__ = declares.__qualname__, declares.__module__
 
     @overload
-    def __call__(self, fn: Body, /, *outputs: 'Named[Place] | Tagged | Any', reads: Any = ...,
+    def __call__(self, fn: Body, /, *outputs: 'Named[Place] | Fact | Any', reads: Any = ...,
                  read_in: Any = ..., **keywords: Any) -> W: ...
     @overload
-    def __call__(self, *outputs: 'Named[Place] | Tagged | Any', reads: Any = ..., read_in: Any = ...,
+    def __call__(self, *outputs: 'Named[Place] | Fact | Any', reads: Any = ..., read_in: Any = ...,
                  **keywords: Any) -> Callable[[Callable[..., Any]], W]: ...
     def __call__(self, *args: Any, reads: Any = OrderedMap(), read_in: Any = OrderedMap(),
                  **written: Any) -> Any:
@@ -337,20 +353,21 @@ class BoundDeclares[W: Wrapper]:
             raise TypeError(f'{self.__qualname__}() got an unexpected keyword argument '
                             f'{stray[0]!r}')
         def build(fn: Body, outputs: tuple) -> W:
-            fn, function_reads, places, tags = built_from(surface, fn, outputs, reads, read_in)
+            fn, function_reads, places, facts = built_from(surface, fn, outputs, reads, read_in)
             own = {field: read(surface, fn, places, written.get(k))
                    for k, (field, read) in by_keyword.items()}
-            return self.declares.__declares__(fn, function_reads, places, output_tags=tags, **own)
+            return self.declares.__declares__(fn, function_reads, places, output_facts=facts, **own)
         return now_or_as_decorator(args, build)
 
 
 def built_from[V: Place](surface: 'Declaring', fn: Body, outputs: tuple, reads: Any = OrderedMap(),
                          read_in: Mapping[Surface, str | tuple[str, ...]] = OrderedMap()
-                         ) -> tuple[Body, tuple[PlaceWithValue[V], ...], tuple[V, ...], Tags[V]]:
+                         ) -> tuple[Body, tuple[PlaceWithValue[V], ...], tuple[V, ...],
+                                    tuple[tuple[V, tuple[Fact, ...]], ...]]:
     '''What a wrapper is built from: `fn`, a place per parameter (the surface's
     `parameter_reads`, each `read_in` surface's `place` its rule, a value minted beside the
-    first output), the outputs as places, and the tags written on them.'''
-    bare, tags = zip(*map(untagged, outputs)) if outputs else ((), ())
+    first output), the outputs as places, and the facts written on them.'''
+    bare, facts = zip(*map(unwrapped, outputs)) if outputs else ((), ())
     places = surface.places(bare, role='an output')
     rules = {}
     for other, names in read_in.items():
@@ -361,7 +378,7 @@ def built_from[V: Place](surface: 'Declaring', fn: Body, outputs: tuple, reads: 
     beside = surface.derived.beside
     function_reads = surface.parameter_reads(fn, reads, rules,
                                              given=lambda p: minted(Given(), beside(places[0], p)))
-    return fn, function_reads, places, OrderedMap((p, t) for p, t in zip(places, tags) if t)
+    return fn, function_reads, places, tuple((p, f) for p, f in zip(places, facts) if f)
 
 
 def declares[W: Wrapper](kind: type[W], doc: str, **keywords: Keyword) -> Declares[W]:
@@ -392,8 +409,8 @@ def now_or_as_decorator(args: tuple, build: Callable[[Body, tuple], Any]) -> Any
 
 
 __all__ = [
-    'Side', 'Tagged', 'untagged', 'PlaceWithValue', 'given_in', 'Tags', 'merged_tags',
+    'Side', 'Fact', 'unwrapped', 'PlaceWithValue', 'given_in', 'Facts', 'merged_facts',
     'Description', 'Unimplemented', 'Body', 'parameters_of', 'check_outputs', 'check_signature',
-    'Declaration', 'Wrapper', 'Explicit', 'Solve', 'Paired', 'Keyword', 'built_from', 'declares', 'Declares',
+    'Declaration', 'NamedWhenBound', 'Wrapper', 'Explicit', 'Solve', 'Paired', 'Keyword', 'built_from', 'declares', 'Declares',
     'BoundDeclares', 'now_or_as_decorator',
 ]

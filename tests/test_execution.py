@@ -269,16 +269,6 @@ def test_a_run_leaves_the_graph_and_its_values_as_they_were():
     assert run(carrying)[T] == 5.0 and dict(values_of(carrying)) == given
 
 
-def test_no_value_on_the_graph_reaches_a_backend():
-    '''A backend's problem is static: an interior carrying a value would be no cache key.'''
-    spy   = Spy()
-    given = {X: 1.0, **INNER}
-    run(with_values(Graph(definitions(close=spy), {}), given))
-    ((posed, *_),) = spy.seen
-    assert posed.interior.places == OrderedMap()
-    hash(posed)
-
-
 def test_a_run_proves_the_graph_callable_itself():
     '''A run asks of the graph what it needs: a graph proved only to a lower level runs once
     it is callable, the proof remembered on it, and one that is not is refused by name,
@@ -297,8 +287,7 @@ def test_what_a_run_proves_is_read_off_it():
     """Declared with the function, not inside it: a run proves the graph callable, a trace
     the same, and the steps are of a graph proved executable."""
     from cottax.core import Executable, Schedule
-    from cottax.consumers.execution.engines.jax import Traced
-    assert run.checks == (Runnable.check, Valued.check) == Traced.checks[:2]
+    assert run.checks == (Runnable.check, Valued.check)
     assert Schedule.checks == (Executable.check,)
 
 

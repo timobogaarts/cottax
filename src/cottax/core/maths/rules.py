@@ -46,7 +46,7 @@ class Rules:
     @classmethod
     def check(cls, graph: Graph | HasGraph) -> Iterator[Violation]:
         '''Every violation of this group and the groups it implies, as data, implied groups
-        first. Takes a graph, or a value holding one (a view, `Traced`). A group implying one
+        first. Takes a graph, or a value holding one (a view, a `Plan`). A group implying one
         that fails is not asked: its rules may read what the groups it implies make true.'''
         graph = graph if isinstance(graph, Graph) else graph.graph
         for g in cls.implied():

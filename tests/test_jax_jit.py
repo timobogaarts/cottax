@@ -1,12 +1,10 @@
 '''
-`execution.engines.jax.Jittable`: every node a jit cache key -- hashable, and comparing by value
--- at every depth a solver is handed.
+`execution.engines.jax`: a graph as a pytree, its arrays traced at every depth a solver is handed,
+and `Jittable`, a graph that built again is the same jit cache key.
 '''
 
-from cottax.consumers.execution.engines.jax import JitKeyNodes
-from cottax.core import Schedule
+from cottax.core import Plan
 
-import dataclasses
 import functools
 
 import equinox as eqx
@@ -14,16 +12,15 @@ import jax
 import jax.numpy as jnp
 import pytest
 
-from cottax.core.realisation import Implementation, implementation_of, implemented
+from cottax.core.realisation import implementation_of
 from cottax.core.conditional import Start
-from cottax.core.frozen import OrderedMap, violations
-from cottax.core.maths.steps import Enclosed
-from cottax.consumers.execution.interface_types import Posed
+from cottax.core.frozen import OrderedMap
 import cottax.assemblies.jax as cx
 from cottax.consumers.execution import write_back
-from cottax.core.valued import with_values
-from cottax.consumers.execution.refusals import BodyByIdentity, PartialBody, Unhashable
+from cottax.core.valued import WithValues, values_of, with_values
+from cottax.consumers.execution.refusals import BodyByIdentity, PartialBody
 from cottax.consumers.execution.engines.jax import Jittable
+import purposes as PURPOSES
 from graphs import graph_of
 from test_execution_jax import NESTED, SQUARE, N, V, call
 from cottax.consumers.execution import run
@@ -62,24 +59,6 @@ def test_a_graph_of_module_functions_and_frozen_solvers_is_a_jit_graph():
     assert kinds(NESTED) == []
 
 
-def test_an_array_in_the_graph_is_refused_naming_its_leaves():
-    found = list(Jittable.check(graph_with(Scaled(jnp.asarray(2.0)))))
-    assert [type(v) for v in found] == [Unhashable]
-    assert found[0].count == 1 and 'Array' in found[0].leaves
-    with pytest.raises(TypeError, match='cannot be a jit cache key'):
-        Jittable.prove(graph_with(Scaled(jnp.asarray(2.0))))
-
-
-def test_an_array_in_a_solver_setting_is_named_by_its_leaf():
-    '''The leaves are found under every field, a solver's settings included.'''
-    h     = SQUARE[N('h')]
-    held  = implemented(dataclasses.replace(h, attributes={}), dataclasses.replace(
-        implementation_of(h), atol=jnp.asarray(1e-8)))
-    found = list(Jittable.check(graph_of(dict(SQUARE.definitions) | {N('h'): held})))
-    assert [type(v) for v in found] == [Unhashable]
-    assert found[0].count == 1 and 'Array' in found[0].leaves
-
-
 def test_a_bound_method_is_refused():
     assert kinds(graph_with(Times().by)) == [BodyByIdentity]
 
@@ -88,16 +67,72 @@ def test_a_partial_is_refused():
     assert kinds(graph_with(functools.partial(lambda u, k: u * k, k=1.0))) == [PartialBody]
 
 
-def test_what_a_solver_is_posed_hashes_at_every_depth():
-    # A solver compiles keyed on its `Posed`, which holds the interior.
-    graph = NESTED
-    Jittable.prove(graph)
-    (outer,)  = [s for s in Schedule.of(graph).steps if isinstance(s, Enclosed)]
-    (inner,)  = [s for s in outer.interior.steps if isinstance(s, Enclosed)]
-    for step, holder in ((outer, graph), (inner, outer.interior.graph)):
-        JitKeyNodes.prove(step.interior)
-        node = holder[step.encloser]
-        hash(Posed(node.condition, tuple(node.driver.reports), step.interior.graph))
+def test_a_partial_jax_sees_inside_is_the_same_key_built_again():
+    traces = []
+
+    @eqx.filter_jit
+    def go(graph):
+        traces.append(1)
+        return run(graph)[V('r')]
+
+    for k in (1.0, 2.0):
+        graph = with_values(graph_with(jax.tree_util.Partial(jnp.multiply, jnp.asarray(k))), GIVEN)
+        Jittable.prove(graph)
+        assert float(go(graph)) == pytest.approx(0.0, abs=1e-8)
+    assert len(traces) == 1
+
+
+# ---------------------------------------------------------------- a graph as a pytree
+
+GIVEN = OrderedMap({V('z'): jnp.asarray(9.0), PURPOSES.Start()(V('u')): jnp.asarray(1.0)})
+
+
+def test_what_crosses_is_the_values_and_the_arrays_in_an_implementation():
+    graph  = with_values(graph_with(Scaled(jnp.asarray(2.0))), GIVEN)
+    leaves, tree = jax.tree.flatten(graph)
+    assert [float(x) for x in leaves] == [2.0, 9.0, 1.0]
+    back = jax.tree.unflatten(tree, leaves)
+    assert [*back.nodes] == [*graph.nodes] and back.places.keys() == graph.places.keys()
+    assert values_of(back) == values_of(graph) and jax.tree.structure(back) == tree
+    assert jax.tree.leaves(SQUARE) == [] and jax.tree.unflatten(jax.tree.structure(SQUARE), []) == SQUARE
+
+
+def test_one_trace_serves_every_value_and_every_weight_in_a_solve():
+    '''`w = k u` and `w^2 = z`, so `u = sqrt(z) / k`: the weight `k` is inside a Newton solve.'''
+    traces = []
+
+    @eqx.filter_jit
+    def go(graph):
+        traces.append(1)
+        return run(graph)[V('u')]
+
+    for k, z in ((1.0, 9.0), (2.0, 9.0), (2.0, 16.0)):
+        graph = with_values(graph_with(Scaled(jnp.asarray(k))), GIVEN | {V('z'): jnp.asarray(z)})
+        assert float(run(graph)[V('u')]) == pytest.approx(z ** 0.5 / k, rel=1e-8)
+        assert float(go(graph)) == pytest.approx(z ** 0.5 / k, rel=1e-8)
+    assert len(traces) == 1
+
+
+def test_a_gradient_comes_back_as_a_graph():
+    graph = with_values(graph_with(Scaled(jnp.asarray(2.0))), GIVEN)
+    slope = eqx.filter_grad(lambda g: run(g)[V('u')])(graph)
+    assert float(values_of(slope)[V('z')]) == pytest.approx(1 / (2 * 3.0 * 2.0), rel=1e-6)
+    assert float(implementation_of(slope[N('mid')]).factor) == pytest.approx(-3.0 / 4.0, rel=1e-6)
+
+
+def test_every_shape_and_the_jaxpr_without_computing_anything():
+    graph = with_values(graph_with(Scaled(jnp.asarray(2.0))), GIVEN)
+    shapes = eqx.filter_eval_shape(run, graph)
+    assert shapes[V('u')] == jax.ShapeDtypeStruct((), jnp.float64)
+    jaxpr, *_ = eqx.filter_make_jaxpr(run)(graph)
+    assert len(jaxpr.jaxpr.invars) == 3
+
+
+def test_a_plan_crosses_as_the_graph_it_made():
+    plan = Plan(SQUARE) + WithValues(GIVEN)
+    back = jax.tree.unflatten(*reversed(jax.tree.flatten(plan)))
+    assert back.ops == () and back.graph.definitions == plan.graph.definitions
+    assert float(eqx.filter_jit(lambda p: run(p.graph)[V('u')])(plan)) == pytest.approx(3.0, rel=1e-8)
 
 
 def test_a_jit_graph_runs_on_a_structure():

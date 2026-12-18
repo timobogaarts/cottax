@@ -217,6 +217,27 @@ def test_a_role_declared_and_not_asked_does_not_come_back():
     assert set(Judging()(posed((Verdict,)), (), data)[1]) == {Verdict}
 
 
+def test_an_array_in_the_model_reaches_the_solver_eager_and_traced_compiled_once():
+    class Off(eqx.Module):
+        at : jnp.ndarray
+        def __call__(self, x):  return (x - self.at) ** 2
+
+    traces = []
+
+    @eqx.filter_jit
+    def go(g):
+        traces.append(1)
+        return run(g)[V('x')]
+
+    for at in (3.0, 4.0):
+        nodes = {N('m'): call(['x'], ['f'], Off(jnp.asarray(at))),
+                 N('opt'): optimise('f', ['x'], (), ScipyMinimize(), family=ConstrainedMinimisation)}
+        g = with_values(graph(nodes), {STARTS(V('x')): jnp.asarray(0.0)})
+        assert float(run(g)[V('x')]) == pytest.approx(at, abs=1e-5)
+        assert float(go(g)) == pytest.approx(at, abs=1e-5)
+    assert len(traces) == 1
+
+
 # ---------------------------------------------------------------- a Jacobian is each call's
 
 class Asks(HostMinimiser):

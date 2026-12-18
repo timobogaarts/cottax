@@ -1,13 +1,15 @@
 '''The ODE declarations, `OdeDeclaring`, chosen as a part of a study's surface, and its one kind, `Rate`.'''
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from typing import Any
 
-from ...core import ConditionalNode, Label, Mint, Place, PlaceToPlace, Violation, minted
-from ...core.frozen import OrderedMap, choice, name_of, converted, as_ordered_map
+from ...core import ConditionalNode, Label, Mint, Place, PlaceOfNode, PlaceToPlace, Violation, minted
+from ...core.frozen import OrderedMap, answer, choice, name_of, converted, as_ordered_map
 from ...core.conditional import Driver
 from ...consumers.declaration.interface import Declaring
-from ...consumers.declaration.interface_types import Keyword, Paired, PlaceWithValue, Solve, declares
+from ...consumers.declaration.interface_types import (
+    Keyword, NamedWhenBound, Paired, PlaceWithValue, Solve, declares,
+)
 from ...consumers.surface.interface import Part
 from .. import mints
 from ..contracts import Integration, Times, Trajectory
@@ -25,7 +27,7 @@ def check_named(rate: 'Rate') -> Iterator[Violation]:
                              'times' if rate.record else 'record')
 
 
-class Rate[N: Label, V: Place](Paired[N, V]):
+class Rate[N: Label, V: Place](Paired[N, V], NamedWhenBound[N, V]):
     '''A function writing `^rate.x` per state (its `outputs`), in that order, and at
     `^solve.at` the ODE determining the states from their initial values (`initial`, else
     `^initial.x`) over the span (`span`, else `^span` of the first state), giving its time
@@ -83,6 +85,19 @@ class Rate[N: Label, V: Place](Paired[N, V]):
         return ConditionalNode(self.condition, driver=Driver(
             Integration, {Trajectory: histories, Times: (self.times.place,)}))
 
+    def renaming(self, at: N) -> Mapping[V, V]:
+        '''The places minted for a per-problem value written inline (`times=`, `span=`,
+        `kinks=`, `jumps=` given a value) named after the problem they belong to, once bound:
+        `^times.<problem>`, as `Drive` names a per-problem role. Until bound they are named
+        after the first state. A place a study gives by name (one it named, the default span
+        `^span.<first state>`) stays as it is: it must stay nameable from the surface.'''
+        first, problem = self.outputs[0], self.condition_at(at)
+        of = answer(PlaceOfNode, problem).place_of(problem)
+        written = {t.place for t in (self.times, self.span, self.kinks, self.jumps)
+                   if t is not None and t.value is not None}
+        return {src: minted(purpose, of) for purpose in PER_PROBLEM
+                if (src := minted(purpose, first)) in written}
+
     @property
     def problem(self) -> N:
         '''Where its ODE binds, the rate handed to `declare` loose: `^solve.<fn>`.'''
@@ -116,9 +131,13 @@ def initial_of[V](surface: Declaring, fn: Any, outputs: tuple[V, ...], initial: 
                       for x, w in written.items())
 
 
+PER_PROBLEM = (Times(), mints.Span(), mints.Kinks(), mints.Jumps())
+'''The purposes a rate names a place for per problem, not per state.'''
+
+
 def per_problem(purpose: Mint):
     '''`times=`, `span=`, `kinks=` or `jumps=`: a place, or a value given at `purpose`'s name
-    of the first state.'''
+    of the first state until the rate is bound, then of its problem (`Rate.renaming`).'''
     def read[V](surface: Declaring, fn: Any, outputs: tuple[V, ...], written: Any
                 ) -> PlaceWithValue[V] | None:
         if written is None:

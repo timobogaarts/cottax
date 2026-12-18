@@ -11,7 +11,7 @@ from ...core import (
     Place, per_node_check, Rules, Run, Schedule, Step, Violation)
 from ...core.frozen import OrderedMap, checked
 from ...core.realisation import Realised, implementation_of, is_implemented
-from ...core.valued import Valued, values_of, without_values
+from ...core.valued import Valued, values_of
 from .interface import DriverImplementation
 from .interface_types import Posed
 from .refusals import (
@@ -64,7 +64,7 @@ def run[N: Label, V: Place](graph: Graph[N, V]) -> OrderedMap[V, Any]:
     everything it computes but what is inside an encloser and not readable outside it
     (`inside_readable_outside`), which has no one value.'''
     env = Env(values_of(graph))
-    walk(without_values(graph), env)        # an interior is a static key: no array on its places
+    walk(graph, env)
     return OrderedMap.trusted(tuple(env.values), env.values.values())
 
 

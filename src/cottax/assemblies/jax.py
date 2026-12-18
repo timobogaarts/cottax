@@ -20,12 +20,11 @@ from ..consumers.architectures import (
     MultidisciplinaryFeasible, Resolution, Simultaneous, Solves,
 )
 from ..consumers.execution import Runnable, Drive, Inputs, Results
-from ..consumers.execution.engines.jax import Jittable, Traced
+from ..consumers.execution.engines.jax import Jittable
 from ..consumers.execution.part import Driving, Running
 from ..consumers.architectures.interface import Closing
 from ..pytree.path import DictKey, GetAttrKey, SequenceKey
 from ..pytree.consumers.execution import completed
-from ..pytree.consumers.declaration import Static
 from ..pytree.consumers.surface import InFull, N, PytreeLocator, Under, V, Var
 from ..relational import (
     Eq, FixedPointCut, Le, Max, Min, Objective, Relation, RelationalCondition, Scaling,
@@ -53,10 +52,10 @@ from ..relational.consumers.execution.jax_solvers.canonical_nlp import (
     Box, NotSquare, box, canonical, scaled, scaled_unknowns, unscaled_unknowns,
 )
 from ..consumers.declaration import (
-    Conventions, Declared, Description, Explicit, Shipped, Unimplemented, tags_of,
+    Conventions, Description, Explicit, Shipped, Unimplemented,
 )
 from ..consumers.declaration.interface import Declaring
-from ..consumers.declaration.interface_types import PlaceWithValue, Tagged
+from ..consumers.declaration.interface_types import Fact, PlaceWithValue
 from ..consumers.surface import Purpose, Surface
 from ..consumers.surface import interface_types as _surface_mints
 from ..consumers.declaration.interface_types import Solve as _Solve
@@ -114,16 +113,14 @@ rate, initial, span, kinks, jumps, times, trajectory = (
 
 
 def _drawn(model: Any, kw: Mapping[str, Any]) -> tuple[Any, dict]:
-    '''What a drawing draws of `model` (a `Declared`'s plan), and its arguments with the
-    plain formatter unless one is given.'''
-    return (model.plan if isinstance(model, Declared) else model,
-            {'formatter': PlainFormat(), **kw})
+    '''What a drawing draws of `model`, and its arguments with the plain formatter unless one
+    is given.'''
+    return model, {'formatter': PlainFormat(), **kw}
 
 
 def render_html(model, **kw):
-    '''Visualization's `render_html` of a graph, a proof, a `Plan` or a `Declared` (its plan,
-    stepped op by op), written plainly unless `formatter=` says otherwise
-    (`LatexFormatter(names)`).'''
+    '''Visualization's `render_html` of a graph, a proof or a `Plan` (stepped op by op),
+    written plainly unless `formatter=` says otherwise (`LatexFormatter(names)`).'''
     model, kw = _drawn(model, kw)
     return _render_html(model, **kw)
 
@@ -161,15 +158,15 @@ def render(model, **kw):
 __all__ = [
     'V', 'N', 'Description', 'Unimplemented',
     'Explicit', 'Implicit', 'Residual', 'FixedPoint', 'PlaceWithValue', 'InequalityConstraint',
-    'EqualityConstraint', 'Problem', 'Tagged',
+    'EqualityConstraint', 'Problem', 'Fact',
     'Surface', 'Part', 'Declaring', 'Editing', 'RelationalDeclaring', 'RelationalEditing',
     'Architecting', 'Driving', 'ShippedSurface', 'Drive',
     'Mint', 'Copy', 'Closure', 'Purpose',
     'copy', 'closure', 'given', 'start', 'steps', 'solve', 'cond', 'require', 'lower', 'upper',
     'target', 'scales', 'rate', 'initial', 'span', 'kinks', 'jumps', 'times', 'trajectory',
     'Locator', 'Conventions', 'Shipped', 'PytreeLocator', 'Under', 'InFull',
-    'Scope', 'flat', 'absolute', 'Declared', 'tags_of',
-    'Static', 'DictKey', 'GetAttrKey', 'SequenceKey',
+    'Scope', 'flat', 'absolute',
+    'DictKey', 'GetAttrKey', 'SequenceKey',
     'FixedPointClosing', 'FixedPointCut', 'AtFirstMember', 'Combine',
     'GaussSeidel', 'GaussSeidelMinimal', 'GaussSeidelOrdered', 'Jacobi', 'NoCuts', 'ByName',
     'CloseFunctionalCycles', 'Architecture', 'Monolithic', 'Coupled', 'MultidisciplinaryFeasible',
@@ -182,7 +179,7 @@ __all__ = [
     'Times', 'Trajectory',
     'Newton', 'Picard', 'BFGS', 'ScipyMinimize', 'HostMinimiser', 'HostProblem',
     'canonical', 'box', 'Box', 'NotSquare', 'Jittable',
-    'Running', 'Results', 'Inputs', 'Traced', 'Start', 'Runnable', 'completed',
+    'Running', 'Results', 'Inputs', 'Start', 'Runnable', 'completed',
     'PlainFormat', 'LatexFormatter', 'render_xdsm_svg', 'render_matrix_svg', 'by_namespace',
     'render_html', 'draw', 'render', 'to_dot', 'Style', 'STYLES', 'TERRACOTTA', 'PYXDSM', 'DARK',
 ]

@@ -18,8 +18,8 @@ walk <----------'                 refusals: every refusal kind)
  ||                               Env. No library's: the same under any engine)
  ||
  ||==> engines/                  (what one library needs of a graph it runs. jax: Jittable,
- ||                               every node a jit cache key; Traced, the run traced once: the
- ||                               graph's jaxpr, every place's shape)
+ ||                               the same jit cache key built again; and a graph, a plan and a
+ ||                               Posed as jax pytrees)
  \/
 structures                       (Inputs, the key of a variable's own value; slots, each place
  ||                               a run takes a value at and what the caller calls it;

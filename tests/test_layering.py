@@ -148,6 +148,8 @@ REMEMBERED = {
     ('cottax.core.maths.rules', '_satisfies'),
     ('cottax.core.maths.graph', '_view'),
     ('cottax.core.valued', 'without_values'),
+    ('cottax.consumers.execution.engines.jax', '_split'),
+    ('cottax.consumers.execution.engines.jax', '_split_definitions'),
 }
 '''Every function `remembered` on a value, by module: what a value keeps besides its fields
 and its own `cached_property`s, written from outside its class. One added is added here.'''
@@ -478,18 +480,15 @@ RUNS = tuple(f'cottax.{f}.consumers.execution' for f in FEATURES)
 '''What runs numerics: a feature's answer to the run.'''
 
 NUMERICS = {
-    'jax':           (*RUNS, *SHARED, 'cottax.pytree.consumers.declaration',
-                      'cottax.consumers.execution.engines.jax'),
+    'jax':           (*RUNS, *SHARED, 'cottax.consumers.execution.engines.jax'),
     'optimistix':    RUNS,
     'diffrax':       RUNS,
     'scipy':         RUNS,
     'jax.tree_util': (*RUNS, *SHARED, 'cottax.pytree', 'cottax.consumers.execution.engines'),
 }
 '''Where each library may be imported. jax also by the support a feature's answers share
-(`SHARED`) and by a declared model crossing a
-trace (`traced`, each given value an array) and the abstract walk (`engines.jax.Traced`);
-`jax.tree_util`, jax as a pytree library, also
-by the pytree place and the jax engine (the jit proof).'''
+(`SHARED`) and by the jax engine; `jax.tree_util`, jax as a pytree library, also by the
+pytree place.'''
 
 
 def _numerics_import(module: str, name: str) -> bool:

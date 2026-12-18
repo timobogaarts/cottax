@@ -1,72 +1,99 @@
 '''
-`Jittable`: a callable graph that can be a jit cache key. `Traced`: the run traced once by
-jax, nothing computed: the graph's jaxpr and every place's shape.
+A graph, a plan and what a solver is posed, as jax pytrees: registered on importing this. What may
+hold arrays is handed to jax, the values a graph carries and each implementation that is a pytree
+(an `eqx.Module`, a network); the rest is the static key, compared by value. Under `eqx.filter_jit`
+every array is then traced, and anything else is a setting another value of which compiles again.
+
+`Jittable`: a callable graph that, built again, is the same key.
 '''
 
 import dataclasses
 import functools
 import types
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator
 from typing import Any
 
-import jax
-import numpy as np
-from jax.tree_util import tree_leaves
+from jax.tree_util import all_leaves, register_pytree_node
 
-from ....core import Label, Graph, NodeDefinition, Place, Violation, per_node_check
-from ....core.frozen import Frozen, OrderedMap
-from ....core.valued import Valued, values_of, with_values, without_values
-from ....core.realisation import RealisedNodes, implementation_of, is_implemented
-from ..refusals import BodyByIdentity, PartialBody, TraceFailed, Unhashable
-from ..walk import Runnable, blamed, run
-
-
-@per_node_check
-def check_hashable[N: Label, V: Place](name: N, node: NodeDefinition[V]
-                                       ) -> Iterator[Violation]:
-    '''
-    The node hashes. An array in the graph does not, and is refused: opaque to every
-    query, it is an input the graph does not name. The leaves that fail are named.
-    '''
-    try:
-        hash(node)
-    except TypeError:
-        bad = list(_unhashable(node))
-        yield Unhashable(name, type(node).__name__, len(bad), ', '.join(sorted(set(bad))))
+from ....core import Graph, Label, NodeDefinition, Place, Plan, Violation, per_node_check
+from ....core.frozen import Marker, OrderedMap, remembered
+from ....core.realisation import Implementation, RealisedNodes, implementation_of, is_implemented
+from ....core.valued import Value
+from ..interface_types import Posed
+from ..refusals import BodyByIdentity, PartialBody
+from ..walk import Runnable
 
 
-def _unhashable(x: object) -> Iterator[str]:
-    '''The kind of every leaf under `x` that does not hash: a dataclass (a node, its
-    driver, its implementation) walked by its fields, anything else by its pytree leaves.'''
-    if dataclasses.is_dataclass(x) and not isinstance(x, type):
-        for f in dataclasses.fields(x):
-            yield from _unhashable(getattr(x, f.name))
-        return
-    if isinstance(x, Mapping):                    # a node's attributes, whether or not a pytree
-        for value in x.values():
-            yield from _unhashable(value)
-        return
-    for leaf in tree_leaves(x):
-        if leaf is not x and dataclasses.is_dataclass(leaf) and not isinstance(leaf, type):
-            yield from _unhashable(leaf)
-            continue
-        try:
-            hash(leaf)
-        except TypeError:
-            yield type(leaf).__name__
+# ============================================================================ pytrees
 
+class Handed(Marker):
+    '''In a static key, where what was handed to jax goes back.'''
+
+
+def _opaque(implementation: Any) -> bool:
+    '''Whether jax sees nothing inside it: a plain function, a solver and its settings.'''
+    return all_leaves((implementation,))
+
+
+@remembered
+def _split_definitions(definitions: OrderedMap) -> tuple[tuple[Any, ...], OrderedMap]:
+    '''The implementations that are pytrees, and the definitions with `Handed` at each. Kept on
+    the definitions, which a graph shares with the same one on other values.'''
+    handed, static = [], []
+    for node in definitions.values():
+        if is_implemented(node) and not _opaque(implementation_of(node)):
+            handed.append(implementation_of(node))
+            node = _implemented_by(node, Handed)
+        static.append(node)
+    return tuple(handed), OrderedMap.trusted(definitions.keys(), static)
+
+
+def _implemented_by(node: NodeDefinition, implementation: Any) -> NodeDefinition:
+    return dataclasses.replace(node, attributes={**node.attributes, Implementation: implementation})
+
+
+@remembered
+def _split(graph: Graph) -> tuple[tuple[Any, ...], Graph]:
+    '''What of `graph` is handed to jax, its implementations then its values, and the static key:
+    the graph with `Handed` at each.'''
+    implementations, definitions = _split_definitions(graph.definitions)
+    values = tuple(entry[Value] for entry in graph.places.values() if Value in entry)
+    places = OrderedMap.trusted(graph.places.keys(), (
+        entry | {Value: Handed} if Value in entry else entry for entry in graph.places.values()))
+    return (implementations, values), Graph(definitions, graph.within, places)
+
+
+def _joined(static: Graph, handed: tuple[Any, ...]) -> Graph:
+    '''`_split` undone, on whatever jax hands back.'''
+    implementations, values = map(iter, handed)
+    definitions = OrderedMap.trusted(static.definitions.keys(), (
+        _implemented_by(node, next(implementations)) if node.attributes.get(Implementation) is Handed else node
+        for node in static.definitions.values()))
+    places = OrderedMap.trusted(static.places.keys(), (
+        entry | {Value: next(values)} if Value in entry else entry for entry in static.places.values()))
+    return Graph(definitions, static.within, places)
+
+
+register_pytree_node(Graph, _split, _joined)
+# A plan crosses as the graph it made: the ops are how it was made.
+register_pytree_node(Plan, lambda plan: ((plan.graph,), plan.keeps),
+                     lambda keeps, graph: Plan(*graph, keeps=keeps))
+register_pytree_node(Posed, lambda posed: ((posed.interior,), (posed.condition, posed.reports)),
+                     lambda static, interior: Posed(*static, *interior))
+
+
+# ============================================================================ one key, built again
 
 @per_node_check
 def check_reassembles[N: Label, V: Place](name: N, node: NodeDefinition[V]
                                           ) -> Iterator[Violation]:
     '''
-    The implementation compares by value, so the same graph built twice is one cache
-    key. A bound method compares its receiver by identity, and a `functools.partial`
-    (`jax.tree_util.Partial` is one) defines no `__eq__`.
+    The implementation compares by value, so the same graph built twice is one cache key. A bound
+    method compares its receiver by identity, and a `functools.partial` defines no `__eq__`; one
+    jax sees inside (`jax.tree_util.Partial`) is compared by what it holds.
     '''
-    if not is_implemented(node):
+    if not is_implemented(node) or not _opaque(implementation := implementation_of(node)):
         return
-    implementation = implementation_of(node)
     if isinstance(implementation, types.MethodType):
         yield BodyByIdentity(name, implementation)
     if isinstance(implementation, functools.partial):
@@ -74,75 +101,10 @@ def check_reassembles[N: Label, V: Place](name: N, node: NodeDefinition[V]
 
 
 class JitKeyNodes(RealisedNodes):
-    '''Every node a jit cache key: it hashes, and what runs it compares by value. Asks only
-    that what runs it is there, not that it is callable.'''
-    rules = (check_hashable, check_reassembles)
+    '''Every node the same key built again. Asks only that what runs it is there, not that it is
+    callable.'''
+    rules = (check_reassembles,)
 
 
 class Jittable(Runnable, JitKeyNodes):
-    '''A callable graph whose every node is a jit cache key.'''
-
-
-# ============================================================================ traced
-
-def _shaped(leaf: Any) -> Any:
-    '''An array leaf as its shape and dtype; any other leaf as it is.'''
-    if isinstance(leaf, (jax.Array, np.ndarray, np.generic)):
-        return jax.ShapeDtypeStruct(np.shape(leaf), leaf.dtype)
-    return leaf
-
-
-def check_traces(traced: 'Traced') -> Iterator[Violation]:
-    '''The run traces: the first refusal it raised, or the node whose body failed. Asked of a
-    runnable, valued graph only: its siblings refuse the rest.'''
-    if any(next(iter(group.check(traced)), None) is not None for group in (Runnable, Valued)):
-        return
-    try:
-        traced._traced
-    except Exception as e:                                      # noqa: BLE001  any trace failure
-        refused = getattr(e, 'violation', None)
-        yield refused if refused is not None else TraceFailed(blamed(e), f'{type(e).__name__}: {e}')
-
-
-class Traced[N: Label, V: Place](Frozen):
-    '''
-    The run of a graph on its values traced once by jax, nothing computed: the whole graph as
-    one jaxpr, and every place's shape. Refused: the first refusal the run raises (a body's miscount,
-    `ReturnedUnlike`), or a body failing at these shapes (`TraceFailed`), by node. A value
-    it carries may be an array or a `jax.ShapeDtypeStruct`; any other value reaches the bodies
-    as it is, so a setting stays a setting.
-
-        traced = Traced(with_values(graph, values))
-        traced.shapes, traced.jaxpr
-    '''
-
-    graph : Graph[N, V]
-
-    checks = (Runnable.check, Valued.check, check_traces)
-
-    @functools.cached_property
-    def _traced(self) -> tuple[Any, OrderedMap[V, Any]]:
-        bare, given = without_values(self.graph), values_of(self.graph)
-        values = OrderedMap.trusted(tuple(given), (jax.tree.map(_shaped, v) for v in given.values()))
-        leaves, tree = jax.tree.flatten(values)
-        at = [i for i, leaf in enumerate(leaves) if isinstance(leaf, jax.ShapeDtypeStruct)]
-
-        def traced(*shapes: Any) -> OrderedMap[V, Any]:
-            filled = list(leaves)
-            for i, shape in zip(at, shapes):
-                filled[i] = shape
-            filled = jax.tree.unflatten(tree, filled)
-            return run(with_values(bare, filled) if filled else bare)
-
-        return jax.make_jaxpr(traced, return_shape=True)(*(leaves[i] for i in at))
-
-    @property
-    def jaxpr(self) -> Any:
-        '''The whole graph as one closed jaxpr, its inputs the shapes handed in.'''
-        return self._traced[0]
-
-    @property
-    def shapes(self) -> OrderedMap[V, Any]:
-        '''Every place's shape and dtype (a pytree of them where its value is one): the inputs,
-        then what the graph computes.'''
-        return self._traced[1]
+    '''A callable graph that, built again, is the same jit cache key.'''

@@ -33,6 +33,7 @@ from cottax.core.maths.executable import SeveralOutermost
 from cottax.core.refusal_kinds import OwnsInsideNotAChoice
 from cottax.relational.rewrites import Determine, Undetermine
 from cottax.core.frozen import OrderedMap, choice, violations
+from cottax.core.valued import Value, without_values
 from cottax.core.plan import Nest, Plan
 from graphs import refusals
 from cottax.core.conditional import AssignDriver, Driven, Start, Driver, DriverChoice
@@ -87,6 +88,11 @@ CLOSING = cx.flat.closing
 def solve_at(at):
     '''Where the ODE beside `at` binds: `^solve.at`.'''
     return cx.absolute.node(cx.solve(at))
+
+
+def of_problem(purpose, at: str) -> VarPath:
+    '''Where a per-problem value written inline for the ODE beside `at` sits: `^kinks.^solve.at`.'''
+    return s.place(purpose(VarPath(solve_at(at).segments)))
 
 
 def close(var: str, reader: str) -> FixedPointCut:
@@ -601,8 +607,8 @@ def test_kinks_are_read_as_a_parameter_where_named_or_given_as_a_value():
     assert ode.kinks == (s.place('tk'),)
     assert ode.reads_outside[-2:] == (s.place('span'), s.place('tk'))
     d = declare(pushed(kinks=KNOTS))
-    assert d.graph[solve_at('pushing')].condition.kinks == (s.place(cx.kinks('x')),)
-    assert d.given[s.place(cx.kinks('x'))] is KNOTS
+    assert d.graph[solve_at('pushing')].condition.kinks == (of_problem(cx.kinks, 'pushing'),)
+    assert d.graph.places[of_problem(cx.kinks, 'pushing')][Value] is KNOTS
     assert declare(pushed()).graph[solve_at('pushing')].condition.kinks == ()
 
 
@@ -639,9 +645,9 @@ def test_the_knots_are_values_of_the_run_differentiated_like_any():
 
 
 def test_an_ode_with_kinks_is_written_to_json_and_read_back():
-    g = (declare(pushed(kinks='tk')) + drive(diffrax_run())).graph
+    g = without_values((declare(pushed(kinks='tk')) + drive(diffrax_run())).graph)   # JSON takes no value
     assert read_json(write_json(g)) == g
-    plain = write_json(declare(pushed()).graph)
+    plain = write_json(without_values(declare(pushed()).graph))
     assert not any('kinks' in n['definition'] for n in plain['nodes'])
 
 
@@ -708,5 +714,5 @@ def test_a_held_control_read_at_the_solvers_time_steps_on_its_jumps_exactly():
 def test_an_ode_with_a_time_and_jumps_is_written_to_json_and_read_back():
     ode = declare(held(jumps='tk', kinks='tk2')).graph[solve_at('holding')].condition
     assert (ode.time, ode.jumps, ode.kinks) == (s.place('t'), (s.place('tk'),), (s.place('tk2'),))
-    g = (declare(held(jumps='tk', kinks='tk2')) + drive(diffrax_run())).graph
+    g = without_values((declare(held(jumps='tk', kinks='tk2')) + drive(diffrax_run())).graph)
     assert read_json(write_json(g)) == g

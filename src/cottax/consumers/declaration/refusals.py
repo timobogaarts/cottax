@@ -62,12 +62,21 @@ class Unnamed(Violation):
                 'write that name where its node name is due')
 
 
-class NotAnInput(Violation):
-    places : tuple
-    error    = KeyError
-    template = ('a value given at {places!r}, which the graph does not read from outside: only a '
-                'boundary input takes a value')
+class FactsDiffer(Violation):
+    name  : object
+    kind  : str
+    first : object
+    other : object
+    error    = ValueError
+    template = ('{name!r} is written with two different {kind}s, {first!r} and {other!r}: a '
+                'place or a node carries one of each kind')
+
+
+class ValuesDiffer(Violation):
+    place : object
+    error    = ValueError
+    template = ('two declarations give {place!r} different values: a place carries one')
 
 
 __all__ = ['NoOutputs', 'NotPositional', 'HeldByValue', 'ReadsUnlike', 'HeldNotInModel', 'Nameless',
-           'Unnamed', 'NotAnInput']
+           'Unnamed', 'FactsDiffer', 'ValuesDiffer']

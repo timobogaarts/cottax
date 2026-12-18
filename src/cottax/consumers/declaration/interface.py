@@ -6,11 +6,11 @@ from collections.abc import Callable, Mapping
 from typing import Any, Self
 import dataclasses
 
-from ...core import Place, PlaceToPlace
+from ...core import Place, PlaceToPlace, Plan
 from ...core.frozen import choice, name_of
 from ..surface.interface import Part
 from .conventions import Conventions, Shipped
-from .declared import Declared, declare
+from .declared import declare
 from .interface_types import Body, Explicit, PlaceWithValue, declares, parameters_of
 
 
@@ -36,8 +36,9 @@ class Declaring(Part):
         where `reads` says, else by name under the surface `read_in` names it in, else by name
         in this one.''')
 
-    def declare(self, *models: Any) -> Declared:
-        '''Walk a model tree yielding a `Declared`: the graph plus already given values and tags.'''
+    def declare(self, *models: Any) -> Plan:
+        '''Walk a model tree yielding a plan whose base graph carries the values and facts
+        written beside it.'''
         return declare(*models)
 
     def reading(self, conventions: Conventions) -> Self:

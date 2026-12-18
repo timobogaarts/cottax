@@ -22,16 +22,16 @@ from cottax.core.conditional import DriverFamily, PerUnknown, Side
 from cottax.core.conditional import Start
 from cottax.relational.contracts import FixedPointIteration
 from cottax.consumers.execution import Runnable, Drive
-from cottax.core.valued import with_values
+from cottax.core.valued import Value, WithValues, WithoutValues, values_of, with_values
 from cottax.consumers.execution.interface import DriverImplementation
 from cottax.consumers.declaration import (
-    Conventions, Shipped, declare, loose_at, tags_of, term_of,
+    Conventions, Shipped, declare, loose_at, term_of,
 )
 from cottax.consumers.surface import Purpose
-from cottax.consumers.declaration.refusals import NotAnInput, Unnamed
+from cottax.consumers.declaration.refusals import Unnamed
 from cottax.consumers.declaration.interface import Declaring
 from cottax.consumers.declaration.interface_types import (
-    Keyword, Paired, PlaceWithValue, Tagged, Wrapper, declares,
+    Fact, Keyword, Paired, PlaceWithValue, Wrapper, declares,
 )
 from cottax.consumers.surface.interface import DerivedNames, Part
 from cottax.assemblies.jax import Scope, ShippedSurface, V, absolute
@@ -77,7 +77,7 @@ def test_the_surface_declares_over_a_place_of_its_own():
     assert top.objectives == (Objective(T('u'), Max),)
     assert Relation(T('g'), T('^upper.g'), Le) in top.relations
     assert Relation(None, T('x'), Le) in top.relations
-    assert dict(d.given) == {T('^upper.x'): 10, T('^upper.g'): 5.0}
+    assert dict(values_of(d.graph)) == {T('^upper.x'): 10, T('^upper.g'): 5.0}
     assert d.graph[T('balance')].owns == (T('^cond.u'),)
 
 
@@ -136,29 +136,28 @@ def test_a_model_handed_over_loose_takes_the_name_it_says_and_stands_for_it_as_a
             loose(nameless)
 
 
-class Marked(Tagged):
-    '''A toy tag on a node, read by no one but this test.'''
+class Marked(Fact):
+    '''A toy fact on a node, read by no one but this test.'''
 
 
-def test_a_tag_around_a_model_in_a_slot_is_on_the_node_name_it_takes():
+def test_a_fact_around_a_model_in_a_slot_is_an_attribute_of_the_node_it_binds():
     s = toy()
     d = declare({'coils': Marked(s.function(lambda x: x, 'y')),
                  'r': s.residual(lambda u, y: y - u, 'u')})
     assert d.graph.nodes == (T('coils'), T('r'), T('^solve.r'))
-    assert d.node_tags == OrderedMap({T('coils'): (Marked(None),)})
-    assert tags_of(d, T('coils'), Marked) == (Marked(None),)
-    assert tags_of(d, T('r'), Marked) == ()
+    assert d.graph[T('coils')].attributes[Marked] == Marked(None)
+    assert Marked not in d.graph[T('r')].attributes
 
 
-def test_using_gives_a_boundary_input_its_value_and_refuses_anything_else():
+def test_a_value_written_is_on_the_graph_and_replaced_by_taking_it_off_first():
     s = toy()
     d = declare({'f': s.function(lambda x: x, 'y', reads={'x': 2.0})})
     k = s.place(Purpose(purposes.Given()).beside('y', 'x'))
-    assert dict(d.given) == {k: 2.0}
-    assert dict(d.using({k: 3.0}).given) == {k: 3.0} and d.using({k: 3.0}) == d
-    with pytest.raises(KeyError) as refused:
-        d.using({T('y'): 1.0})
-    assert refused.value.args[0] == NotAnInput((T('y'),)).message
+    assert dict(values_of(d.graph)) == {k: 2.0}
+    replaced = d + WithoutValues((k,)) + WithValues({k: 3.0})
+    assert dict(values_of(replaced.graph)) == {k: 3.0}
+    with pytest.raises(TypeError, match='already carry a Value'):
+        d + WithValues({k: 3.0})                                      # nothing replaced in silence
 
 
 # ---------------------------------------------------------------- a vocabulary of its own

@@ -1,23 +1,16 @@
 '''
-What a run takes, a `Model`; what a driver's implementation is handed and returns: the problem
-`Posed`, and the values it is written against.
+What a driver's implementation is handed and returns: the problem `Posed`, and the values it is
+written against.
 '''
 
 from collections.abc import Iterator, Mapping
 from functools import cached_property
-from typing import Any, Protocol
+from typing import Any
 
 from ...core import Condition, Graph, Place
 from ...core.frozen import Frozen, Violation
 from ...core.conditional import Role
 from .refusals import SupportsWhatIsNotOptional, SupportsWithoutNeeds
-
-
-class Model(Protocol):
-    '''A declared model as a run takes it: its plan's graph and the values given with it.'''
-
-    graph : Graph
-    given : Mapping[Place, Any]
 
 
 type Unknowns = tuple[Any, ...]
@@ -107,4 +100,4 @@ def check_supports(cls: type) -> Iterator[Violation]:
         yield SupportsWithoutNeeds(cls.__name__, unread)
 
 
-__all__ = ['Model', 'Unknowns', 'Answered', 'ConditionValues', 'Context', 'ByRole', 'Posed']
+__all__ = ['Unknowns', 'Answered', 'ConditionValues', 'Context', 'ByRole', 'Posed']

@@ -66,8 +66,8 @@ def test_the_body_is_the_function_and_not_its_wrapper():
 
 
 def test_a_re_assembled_graph_traces_once():
-    '''The consequence that is paid for: a graph with no array leaf filters to static, so
-    it is the cache key rather than a structure to flatten.'''
+    '''The consequence that is paid for: a graph with no array in it is all static key,
+    and one built again compares equal.'''
     traces = []
 
     @eqx.filter_jit
@@ -110,16 +110,9 @@ def _proved(implementation):
     return graph
 
 
-def test_a_jtu_partial_is_refused():
-    '''`jtu.Partial` is a pytree, so its arrays are visible -- but it defines no `__eq__`,
-    so it compares by identity and re-assembly is a fresh cache key regardless.'''
-    with pytest.raises(TypeError, match='identity'):
-        _proved(jtu.Partial(lambda a, z: z, 1.0))
-
-
-def test_the_ratchet_is_asked_before_the_array_ban():
-    '''A plain bound method is one opaque leaf, so `check_hashable` cannot see the arrays
-    behind it. Refusing it first is what closes that hole rather than leaving it.'''
+def test_arrays_behind_a_bound_method_are_refused():
+    '''A plain bound method is one opaque leaf, so jax cannot see the arrays
+    behind it: they would be constants of the trace.'''
     class Hides:
         def __init__(self):  self.v = jnp.ones(3)
         def body(self, z):   return self.v * z

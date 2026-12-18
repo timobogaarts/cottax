@@ -120,26 +120,6 @@ class AnsweredUnlike(Violation):
                 '`posed.answered`, in order')
 
 
-class TraceFailed(Violation):
-    node   : object
-    reason : str
-    error    = TypeError
-    template = ('{node!r} fails when traced at these shapes ({reason}): a body jax cannot '
-                'trace, or shapes that do not match')
-
-
-class Unhashable(Violation):
-    node   : object
-    kind   : str
-    count  : int
-    leaves : str
-    error    = TypeError
-    template = ('{node!r}: a {kind} holding {count} unhashable leaf/leaves ({leaves}) cannot '
-                'be a jit cache key. A value carried in the graph is an input the graph does '
-                'not name -- give it an output on a node of its own, so it can be supplied '
-                'without rebuilding')
-
-
 class BodyByIdentity(Violation):
     node : object
     fn   : object
@@ -240,7 +220,7 @@ __all__ = [
     'ForeignPlace', 'NotCallable', 'NotADriverImplementation',
     'ImplementsAnother', 'NotSupported', 'SupportsWhatIsNotOptional', 'SupportsWithoutNeeds', 'NoneAccepts', 'NoneImplements',
     'NotOptionalAnywhere',
-    'ReturnedUnlike', 'AnsweredUnlike', 'TraceFailed', 'Unhashable',
+    'ReturnedUnlike', 'AnsweredUnlike',
     'BodyByIdentity', 'PartialBody',
     'NotDriverData', 'NotAnUnknown', 'TakesNoValue', 'NotAnInput', 'ValuedTwice', 'Unvalued', 'NoSlotFor', 'InsideOnly', 'NoRoleAt',
     'NoneTakes',

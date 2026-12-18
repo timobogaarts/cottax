@@ -28,11 +28,12 @@ from .canonical_nlp import Canonical, scaled, scaled_unknowns, unscaled_unknowns
 
 
 @eqx.filter_jit
-def _values(posed: Posed, unravel: Callable, context: Context, scaling: Scaling, y: jax.Array
+def _values(unravel: Callable, problem: tuple[Posed, Context], scaling: Scaling, y: jax.Array
             ) -> tuple[Canonical, jax.Array]:
     '''The groups at `y`, each one vector, and the box parallel to `y` as `(2, n)`: lower then
     upper, `-inf` / `inf` where unbounded, all read in `scaling`, which `y` is in too. One walk
     of the model for both.'''
+    posed, context = problem
     solved   = unravel(y)
     unknowns = unscaled_unknowns(posed.condition, solved, scaling)
     form, (lower, upper) = scaled(posed.condition, unknowns, posed.conditions(unknowns, context),
@@ -45,11 +46,11 @@ def _values(posed: Posed, unravel: Callable, context: Context, scaling: Scaling,
 
 
 @eqx.filter_jit
-def _jacobian(transform: Callable, posed: Posed, unravel: Callable, context: Context,
+def _jacobian(transform: Callable, unravel: Callable, problem: tuple[Posed, Context],
               scaling: Scaling, y: jax.Array) -> tuple[Canonical, jax.Array, jax.Array]:
     '''`_values` and one Jacobian row per entry of the groups, in order, off one trace.'''
     def vector(y: jax.Array) -> tuple[jax.Array, tuple[Canonical, jax.Array]]:
-        groups, limits = _values(posed, unravel, context, scaling, y)
+        groups, limits = _values(unravel, problem, scaling, y)
         return jnp.concatenate(groups), (groups, limits)
 
     jacobian, (groups, limits) = transform(vector, has_aux=True)(y)
@@ -153,7 +154,7 @@ class HostMinimiser(DriverImplementation):
     '''Each role `minimise` returns a value for, and the dtype it comes back in.'''
     asks = frozenset({'values', 'jacobians'})
     '''The programs `minimise` calls, compiled with the graph under a trace, so a trace that
-    computes nothing, such as `Traced`, compiles them too. `jacobians` gives the values at its
+    computes nothing, such as `jax.eval_shape`, compiles them too. `jacobians` gives the values at its
     point as well, so a solver wanting both at every point names it alone.'''
     jacobian = staticmethod(jax.jacfwd)
     '''How a Jacobian is taken: any hashable function of a function, taking `has_aux=True` as
@@ -170,7 +171,8 @@ class HostMinimiser(DriverImplementation):
         start, unravel = ravel_pytree(scaled_unknowns(posed.condition, tuple(data[Start]), scaling))
         magnitudes, _ = ravel_pytree(unscaled_unknowns(posed.condition, unravel(jnp.ones_like(start)),
                                                        scaling))
-        arrays, fixed = eqx.partition(context, eqx.is_array)
+        # What is posed may hold arrays too, a network's weights: they cross into the callback.
+        arrays, fixed = eqx.partition((posed, context), eqx.is_array)
         traced = any(isinstance(leaf, jax.core.Tracer) for leaf in jax.tree.leaves((arrays, scaling, start)))
 
         def program(name: str, fn: Callable, *static: Any) -> Callable:
@@ -179,16 +181,16 @@ class HostMinimiser(DriverImplementation):
             return (_compiled(fn, static, fixed, (arrays, scaling, start)) if name in self.asks
                     else functools.partial(_not_asked, name))
 
-        values    = program('values', _values, posed, unravel)
-        jacobians = program('jacobians', _jacobian, self.jacobian, posed, unravel)
+        values    = program('values', _values, unravel)
+        jacobians = program('jacobians', _jacobian, self.jacobian, unravel)
         dtypes    = {role: jax.dtypes.canonicalize_dtype(dtype) for role, dtype in self.reported.items()}
         device    = jax.devices()[0]    # asked here: in the callback it is the CPU
 
         def host(arrays: Any, scaling: Scaling, start: Any, magnitudes: Any) -> tuple[np.ndarray, ...]:
             '''One solve: `y` in the start's dtype, then each of `reported` in its own, the model
             evaluated on `device`.'''
-            context, scaling = eqx.combine(jax.device_put(arrays, device), fixed), jax.device_put(scaling, device)
-            at = lambda program: lambda y: program(context, scaling,
+            problem, scaling = eqx.combine(jax.device_put(arrays, device), fixed), jax.device_put(scaling, device)
+            at = lambda program: lambda y: program(problem, scaling,
                                                    jax.device_put(np.asarray(y, start.dtype), device))
             y, reports = self.minimise(HostProblem(at(values), at(jacobians), start, np.asarray(magnitudes),
                                                    'jacobians' in self.asks))

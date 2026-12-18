@@ -33,7 +33,7 @@ from cottax.consumers.architectures import IDF, MDF, SAND, AtFirstMember
 from cottax.consumers.architectures.refusals import NotCombinable
 from cottax.consumers.declaration import declare
 from cottax.consumers.execution import Runnable, Drive
-from cottax.core.valued import with_values
+from cottax.core.valued import Value, with_values
 from cottax.consumers.execution.interface import DriverImplementation
 from cottax.consumers.execution.refusals import NoneImplements, NotSupported
 from cottax.consumers.json import read_json, write_json
@@ -157,16 +157,21 @@ def test_a_renamed_ode_keeps_its_driver_and_what_it_carries():
     assert moved.reads_outside == moved.condition.reads_outside + (s.place('ts'),)
 
 
+def valued(graph) -> list:
+    '''The places carrying a value, in the order they were written.'''
+    return [p for p, entry in graph.places.items() if Value in entry]
+
+
 def test_a_value_written_for_a_place_of_the_driver_is_given_zero_too():
     rate = s.rate(bare.fn, 'x', record='xs', times=jnp.linspace(0.0, 1.0, 3), initial=0.0,
                   span=jnp.array([0.0, 1.0]))
     d = declare(rate)
-    assert list(d.given) == [s.place(cx.times('x')), s.place(cx.span('x')),
-                             s.place(cx.initial('x'))]
-    assert d.given[s.place(cx.initial('x'))] == 0.0
+    times, span = per_condition(cx.times, 'bare'), per_condition(cx.span, 'bare')
+    assert valued(d.graph) == [times, span, s.place(cx.initial('x'))]
+    assert d.graph.places[s.place(cx.initial('x'))][Value] == 0.0
     ode = d.graph[problem('bare')]
-    assert ode.driver.data == OrderedMap({Times: (s.place(cx.times('x')),)})
-    assert ode.condition.reads_outside == (s.place(cx.initial('x')), s.place(cx.span('x')))
+    assert ode.driver.data == OrderedMap({Times: (times,)})
+    assert ode.condition.reads_outside == (s.place(cx.initial('x')), span)
 
 
 def test_a_record_without_times_or_a_place_not_a_state_is_refused_by_its_kind():
@@ -244,7 +249,7 @@ def test_3_times_written_as_an_array_are_given():
     d = declare(s.rate(bare.fn, 'x', record={'x': 'xs'}, times=ts, initial='x0', span='span'))
     tree = s.run(d + drive(diffrax_run()),
                  read_from={cx.Inputs: {'k': 0.5, 'x0': 1.0, 'span': (0.0, 2.0)}})
-    assert list(d.given) == [s.place(cx.times('x'))]
+    assert valued(d.graph) == [per_condition(cx.times, 'bare')]
     assert jnp.allclose(tree['xs'], jnp.exp(-0.5 * ts), rtol=1e-9)
 
 

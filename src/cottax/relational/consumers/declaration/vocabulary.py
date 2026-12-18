@@ -24,7 +24,7 @@ from .declarations import (
 
 
 type Pair[P]    = tuple[Side[P] | None, Side[P] | None]
-# A lower and upper side, each a name, a place, a value (possibly tagged), or None for no bound
+# A lower and upper side, each a name, a place, a value (possibly with facts), or None for no bound
 
 type Within[P]  = Pair[P] | Mapping[Named[P], Pair[P]] | None
 # Lower and upper bounds, either one pair for the one place there is, or a mapping of each place to its pair, or None for no bounds.

@@ -10,7 +10,7 @@ from ....core.frozen import AbstractVar, Frozen, OrderedMap, violations, name_of
 from ....consumers.surface.interface import DerivedNames
 from ...mints import Cond, Require
 from ....consumers.declaration.interface_types import (
-    Declaration, Paired, PlaceWithValue, Solve, Tags, given_in, merged_tags,
+    Declaration, Facts, Paired, PlaceWithValue, Solve, given_in, merged_facts,
 )
 from ... import Eq, Le, Objective, Relation, RelationalCondition
 
@@ -243,8 +243,8 @@ class Problem[N: Label, V: Place](Declaration[N, V]):
         return given_in(self.bounds.terms)
 
     @property
-    def tags(self) -> Tags[V]:
-        return merged_tags((t.place, t.tags) for t in self.bounds.terms if t is not None)
+    def facts(self) -> Facts[V]:
+        return merged_facts((t.place, t.facts) for t in self.bounds.terms if t is not None)
 
     def nodes(self, at: N) -> tuple[tuple[N, NodeDefinition[V]], ...]:
         return ((at, ConditionalNode(self.condition)),)
