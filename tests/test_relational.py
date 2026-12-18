@@ -361,7 +361,7 @@ def test_a_shape_predicate_answers_false_off_a_relational_condition():
 
 def test_a_driven_nodes_shape_is_its_conditions():
     """A shape is read off a condition, and a driven node keeps its condition as it was, so
-    its shape is the same before and after `Assign`: a drawing asks the node's condition."""
+    its shape is the same before and after `AssignDriver`: a drawing asks the node's condition."""
     driven = with_driver(ConditionalNode(root_find((v('r'),), (v('u'),))), RootFinding,
                          {Start: (purposes.Start()(v('u')),)})
     assert is_root_find(driven.condition)

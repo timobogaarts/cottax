@@ -5,7 +5,7 @@ from collections.abc import Callable, Collection, Iterator, Mapping
 from typing import Any
 
 from ...core import Label, Minting, Graph, Place, PlaceToPlace, Rules, owns_inside, Dependencies
-from ...core.conditional import AssignByRule, DriverChoice, role_placements
+from ...core.conditional import AssignDriver, DriverChoice, role_placements
 from ...core.conditional import ConditionItself, DriverFamily, Role
 from ...core.frozen import AbstractVar, OrderedMap, answer, choice
 from ..surface.interface import Part
@@ -25,11 +25,11 @@ class Driving(Part):
     implementations accepting it (`drive`); each role's places named by the role.'''
 
     def assign(self, problem: Label, family: type[DriverFamily], optional: Collection[type[Role]] = ()
-               ) -> AssignByRule:
+               ) -> AssignDriver:
         '''The problem driven by `family`, each of its roles' places named by the role, read
         off the problem when the op is applied; `optional` the optional roles wired, a report
         asked for (`Steps`) or a datum given (`Scales`).'''
-        return AssignByRule(problem, DriverChoice(family, tuple(optional)))
+        return AssignDriver(problem, DriverChoice(family, tuple(optional)))
 
     def drive(self, *implementations: Any, optional: Collection[type[Role]] = ()) -> Drive:
         '''Every undriven problem driven by the family of the first of `implementations`

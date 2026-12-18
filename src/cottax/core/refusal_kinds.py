@@ -15,7 +15,7 @@ from .maths.valid import (
 )
 from .maths.kinds import OwnsNothing, ReadOnBothSides, StatesNothing
 from .maths.valid import EndOwnsNothingInside, NestingLoop, SelfNested, Unbound
-from .plan.primitive_ops import Stranded
+from .plan.primitive_ops import MadeNotHeld, Stranded
 from .plan.composite_ops import (
     AlreadyCut, AttributeAlreadySet, AttributeNotSet,
     DoesNotRead, NoAttributeNamed, NoReaders, NotProduced, NotRenamed,
@@ -41,7 +41,7 @@ __all__ = [
     'OwnsNothing', 'ReadOnBothSides', 'StatesNothing',
     'BlockTooSmall', 'NestingLoop', 'NodeInTwoBlocks', 'EndOwnsNothingInside',
     'SelfNested', 'Unbound', 'Unreachable',
-    'AlreadyCut', 'Stranded', 'DoesNotRead', 'NoReaders', 'NotProduced', 'NotRenamed',
+    'AlreadyCut', 'Stranded', 'MadeNotHeld', 'DoesNotRead', 'NoReaders', 'NotProduced', 'NotRenamed',
     'OwnsInsideDriven', 'OwnsInsideNotAChoice',
     'DataNeeds', 'IndexRepeats', 'NeedsNotData', 'NotAccepted', 'NotNamed',
     'NeedNotListed', 'RoleListedTwice', 'RoleMisplaced', 'RoleMissing', 'RoleNotHeld', 'RoleUnfinished', 'RequiresAReport',

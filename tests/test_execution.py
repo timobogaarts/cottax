@@ -151,7 +151,7 @@ def call(reads, owns, fn) -> 'FunctionalNode':
 
 
 def places(problem: Word, unknown: Word, optional_chosen=(Steps,)) -> OrderedMap:
-    '''Where the driver's data and the roles `optional_chosen` names sit: `Assign`'s last field, an
+    '''Where the driver's data and the roles `optional_chosen` names sit: `AssignDriver`'s last field, an
     asked role at its namespace.'''
     return OrderedMap({Start: (W(f'^start.{unknown}'),), Budget: (W(f'^budget.{problem}'),),
                        **{role: (W(f'^{role.__name__.lower()}.{problem}'),) for role in optional_chosen}})

@@ -16,7 +16,7 @@ from cottax.relational import Min, Objective
 from cottax.core.plan import Cut, Insert, Plan
 from graphs import refusals, driven as with_driver
 from cottax.core import Condition, ConditionalNode, FunctionalNode, body, AbstractConditionalNode, Dependencies
-from cottax.core.conditional import Assign, Driver
+from cottax.core.conditional import AssignDriver, Driver, DriverChoice
 from cottax.core.conditional import DriverFamily
 from cottax.core.conditional import Start
 from cottax.assemblies.jax import absolute
@@ -29,7 +29,7 @@ from cottax.relational import (
 from cottax.consumers.architectures import Combine
 from cottax.relational.rewrites import Determine, FixedPointCut, Undetermine
 from cottax.relational.contracts import RootFinding
-from cottax.core.conditional import Undrive
+from cottax.core.conditional import UnassignDriver
 from cottax.core.maths.graph import Graph
 from cottax.consumers.visualization.kinds import problem_type_of
 from cottax.pytree.path import NodePath, VarPath
@@ -444,13 +444,13 @@ def test_assign_derives_nothing_for_a_driver_requiring_nothing(sellar):
 
 def test_assign_refuses_a_body_and_a_second_time(sellar):
     # A body answers nothing, so there is no condition node to attach an algorithm to; and
-    # replacing one algorithm with another silently is not a rewrite -- `Undrive` says it.
+    # replacing one algorithm with another silently is not a rewrite -- `UnassignDriver` says it.
     with pytest.raises(TypeError, match='not a condition node'):
-        Plan(sellar) + Assign(N('d2'), Driver(Picard, {Start: (START(Y2),)}))
+        Plan(sellar) + AssignDriver(N('d2'), DriverChoice(Picard))
     cut  = closure(sellar, Y2)
     plan = assigned(Plan(sellar) + cut, cut.at, Picard)
     with pytest.raises(TypeError, match='already carries a'):
-        plan + Assign(cut.at, Driver(Picard, {Start: (START(Y2),)}))
+        plan + AssignDriver(cut.at, DriverChoice(Picard))
 
 
 def test_assign_refuses_a_driver_that_answers_another_shape(sellar):
@@ -566,14 +566,14 @@ def test_what_a_driven_statement_determines_cannot_be_edited():
     '''The algorithm was chosen for the problem as it stands and its data is derived
     from the unknowns it had: a driven node derives what it owns inside, so both ops refuse.'''
     p = driven()
-    with pytest.raises(TypeError, match='`Undrive` it, set what it owns inside'):
+    with pytest.raises(TypeError, match='`UnassignDriver` it, set what it owns inside'):
         p + Determine(N('c'), (Z,))
-    with pytest.raises(TypeError, match='`Undrive` it, set what it owns inside'):
+    with pytest.raises(TypeError, match='`UnassignDriver` it, set what it owns inside'):
         p + Undetermine(N('c'))
 
 
 def test_undriving_first_is_what_makes_it_editable():
-    p = driven() + Undrive(N('c')) + Undetermine(N('c'))
+    p = driven() + UnassignDriver(N('c')) + Undetermine(N('c'))
     assert p.graph[N('c')].condition.unknowns == ()
     assert (p + Determine(N('c'), (U,))).graph[N('c')] == ConditionalNode(driven().graph[N('c')].condition)
 

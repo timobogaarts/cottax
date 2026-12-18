@@ -1,7 +1,7 @@
 '''
 MDAO architectures as one op each, over the cut rules and a `Closing` handed in:
 
-    Plan(g) + MDF(GaussSeidel(), cx.closing, opt) + Assign(...)
+    Plan(g) + MDF(GaussSeidel(), cx.closing, opt) + AssignDriver(...)
     Plan(g) + MDA(GaussSeidel(), cx.closing)                       # no optimiser: an analysis
     Plan(g) + CloseFunctionalCycles(GaussSeidel(), cx.closing)     # a bare cut, no architecture
 '''

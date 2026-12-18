@@ -30,7 +30,7 @@ from cottax.core.realisation.implemented import ImplementationWithoutDriver
 from cottax.relational.rewrites import Undetermine
 from cottax.core import Minting, PlaceOfNode
 from cottax.core.frozen import OrderedMap, answers
-from cottax.core.conditional import Assign, AssignByRule, Driven, Undrive, Driver, DriverChoice
+from cottax.core.conditional import AssignDriver, Driven, UnassignDriver, Driver, DriverChoice
 from cottax.core.conditional import ConditionItself, DriverFamily, PerCondition, PerUnknown, Role, Side
 from cottax.core.conditional.driver import (
     NotNamed, RoleListedTwice, RoleMissing, RoleUnfinished, RequiresAReport,
@@ -260,7 +260,7 @@ def test_a_driver_holds_the_roles_of_one_choice():
     times, history = by_role((Times, (W('^times'),))), by_role((History, (W('^history'),)))
     assert kinds(raised(with_driver, Holds((r,), (u,)), Recording, times)) == []
     assert kinds(raised(with_driver, Holds((r,), (u,)), Recording, history)) == [RoleMissing]
-    assert kinds(violations(AssignByRule, W('solve'), DriverChoice(Recording, (Times,)))) == []
+    assert kinds(violations(AssignDriver, W('solve'), DriverChoice(Recording, (Times,)))) == []
 
 
 def test_a_family_holds_together_or_is_never_made():
@@ -369,7 +369,7 @@ def test_the_predicates_and_the_reprs():
 def test_a_rename_moves_the_place_and_keeps_the_role():
     '''A warm start pointed at another model's output is an ordinary rewire, and the
     slot it sits in is still `Start`.'''
-    driven = Assign(W('solve'), Driver(Solo, placed())).apply(graph())
+    driven = AssignDriver(W('solve'), DriverChoice(Solo, (Steps,))).apply(graph())
     moved  = Rename(W('solve'), ((W('^start.u'), g),)).apply(driven)[W('solve')]
     assert moved.driver.data == by_role((Start, (g,)), (Budget, (W('^budget.solve'),)))
 
@@ -384,9 +384,9 @@ def test_renaming_an_unknown_moves_that_place_and_no_other():
 
 def test_undrive_after_a_rename_takes_every_edge_with_it():
     g0     = graph()
-    driven = Assign(W('solve'), Driver(Solo, placed())).apply(g0)
+    driven = AssignDriver(W('solve'), DriverChoice(Solo, (Steps,))).apply(g0)
     moved  = Rename(W('solve'), ((W('^start.u'), g),)).apply(driven)
-    assert Undrive(W('solve')).apply(moved)[W('solve')] == g0[W('solve')]
+    assert UnassignDriver(W('solve')).apply(moved)[W('solve')] == g0[W('solve')]
 
 
 def driven_graph() -> Graph:
@@ -417,9 +417,9 @@ def test_replace_and_rename_refuse_an_unbound_node():
 
 def test_assign_then_undrive_is_the_statement_again():
     g0     = graph()
-    driven = Assign(W('solve'), Driver(Solo, placed())).apply(g0)
+    driven = AssignDriver(W('solve'), DriverChoice(Solo, (Steps,))).apply(g0)
     assert driven[W('solve')] == with_driver(g0[W('solve')], Solo, placed())
-    assert Undrive(W('solve')).apply(driven)[W('solve')] == g0[W('solve')]
+    assert UnassignDriver(W('solve')).apply(driven)[W('solve')] == g0[W('solve')]
 
 
 def test_implement_then_unimplement_is_the_function_again():
@@ -431,9 +431,8 @@ def test_implement_then_unimplement_is_the_function_again():
 
 
 @pytest.mark.parametrize('op, found', [
-    (lambda: Assign(W('body'), Driver(Bare, NONE)),           [NotAConditionalNode]),
-    (lambda: Assign(W('solve'), Driver(Solo, NONE)),          [RoleMissing]),
-    (lambda: Undrive(W('solve')),                        [NotDriven]),
+    (lambda: AssignDriver(W('body'), DriverChoice(Bare)),     [NotAConditionalNode]),
+    (lambda: UnassignDriver(W('solve')),                        [NotDriven]),
     (lambda: Implement({W('solve'): print}), [ImplementationWithoutDriver]),
     (lambda: Unimplement((W('body'),)),                  [AttributeNotSet]),
 ])
@@ -446,15 +445,15 @@ def test_a_requirement_is_refused_by_the_driver_before_the_graph_is_touched():
     '''What `apply` would raise from the driven node's constructor, `refusals` already says --
     and a node determining nothing is refused by the driver's own `accepts`.'''
     g0 = Graph({W('req'): Holds((r,), ())}, {})
-    assert kinds(refusals(Assign(W('req'), Driver(Solo, placed(()))), g0)) == [NotAccepted]
+    assert kinds(refusals(AssignDriver(W('req'), DriverChoice(Solo)), g0)) == [NotAccepted]
 
 
 def test_a_driver_is_not_put_on_twice():
     '''The node's own rule, which the op asks before the graph is touched.'''
-    driven = Assign(W('solve'), Driver(Bare, NONE)).apply(graph())
-    assert kinds(refusals(Assign(W('solve'), Driver(Bare, NONE)), driven)) == [DrivenTwice]
+    driven = AssignDriver(W('solve'), DriverChoice(Bare)).apply(graph())
+    assert kinds(refusals(AssignDriver(W('solve'), DriverChoice(Bare)), driven)) == [DrivenTwice]
     # a driver with reports: the second driver is named, not its reports owned twice
-    solo = Assign(W('solve'), Driver(Solo, placed()))
+    solo = AssignDriver(W('solve'), DriverChoice(Solo, (Steps,)))
     assert kinds(refusals(solo, solo.apply(graph()))) == [DrivenTwice]
     with pytest.raises(TypeError, match='already carries an algorithm'):
         solo.apply(solo.apply(graph()))
@@ -467,7 +466,7 @@ def test_a_driver_is_not_put_on_twice():
 def test_a_driven_node_is_implemented_like_a_function():
     '''One op at both levels: a body on a function, what runs the driver on a driven
     node -- and `Unimplement` takes either off.'''
-    driven = Assign(W('solve'), Driver(Solo, placed())).apply(graph())
+    driven = AssignDriver(W('solve'), DriverChoice(Solo, (Steps,))).apply(graph())
     done   = Implement({W('solve'): print}).apply(driven)
     node   = done[W('solve')]
     assert node == implemented(driven[W('solve')], print)
@@ -482,12 +481,12 @@ def test_the_outer_layer_comes_off_first():
     each would change what the implementation was chosen for. Undriving it is the driven
     layer's op, which cannot ask the realised layer's rule: the node it leaves is refused
     where that rule is asked, by a realised graph.'''
-    driven = Assign(W('solve'), Driver(Bare, NONE)).apply(graph())
+    driven = AssignDriver(W('solve'), DriverChoice(Bare)).apply(graph())
     done   = Implement({W('solve'): print}).apply(driven)
     again  = Implement({W('solve'): print})
-    undriven = Undrive(W('solve')).apply(done)
+    undriven = UnassignDriver(W('solve')).apply(done)
     assert ImplementationWithoutDriver in kinds(Realised.check(undriven))
-    assert kinds(refusals(Assign(W('solve'), Driver(Bare, NONE)), done)) == [DrivenTwice]
+    assert kinds(refusals(AssignDriver(W('solve'), DriverChoice(Bare)), done)) == [DrivenTwice]
     assert kinds(refusals(again, done))                              == [AttributeAlreadySet]
     assert kinds(refusals(Undetermine(W('solve')), done)) == [OwnsInsideDriven]
 
@@ -515,7 +514,7 @@ def test_an_implemented_driven_node_keeps_what_runs_it_through_a_rename():
     '''`Holds.relabel` builds a fresh node and never mentions what it carries:
     `relabel` puts the driver and the attributes back, and the implementation holds, the
     family being the same.'''
-    driven = Assign(W('solve'), Driver(Solo, placed())).apply(graph())
+    driven = AssignDriver(W('solve'), DriverChoice(Solo, (Steps,))).apply(graph())
     done   = Implement({W('solve'): print}).apply(driven)
     moved  = Rename(W('solve'), ((W('^start.u'), g),)).apply(done)[W('solve')]
     assert is_implemented(moved) and moved.driver.data[Start] == (g,)
@@ -523,7 +522,7 @@ def test_an_implemented_driven_node_keeps_what_runs_it_through_a_rename():
 
 def test_one_op_implements_several_nodes_and_takes_them_off():
     '''A backend chosen is one decision: one op, one rebuild.'''
-    driven = Assign(W('solve'), Driver(Solo, placed())).apply(graph())
+    driven = AssignDriver(W('solve'), DriverChoice(Solo, (Steps,))).apply(graph())
     done   = Implement({W('body'): len, W('solve'): print}).apply(driven)
     assert (implementation_of(done[W('body')]), implementation_of(done[W('solve')])) == (len, print)
     assert Unimplement((W('body'), W('solve'))).apply(done) == driven
@@ -540,7 +539,7 @@ def test_driven_then_realised():
     '''A driver on every problem, then what runs every node -- each level refusing
     what it adds, by kind, and nothing a backend asks.'''
     g0     = graph()
-    driven = Assign(W('solve'), Driver(Solo, placed())).apply(g0)
+    driven = AssignDriver(W('solve'), DriverChoice(Solo, (Steps,))).apply(g0)
     done   = Implement({W('body'): len, W('solve'): print}).apply(driven)
     assert kinds(Driven.check(g0)) == [Undriven]
     assert kinds(Realised.check(driven)) == [NoImplementation, NoImplementation]
@@ -551,8 +550,8 @@ def test_driven_then_realised():
 def test_assign_by_rule_places_what_is_asked_and_what_it_needs():
     '''Each role names its places, off each unknown or off the problem; `asks` wires a report,
     and a report the family does not list as optional is refused before anything is placed.'''
-    driven = AssignByRule(W('solve'), DriverChoice(Solo, (Steps,))).apply(graph())[W('solve')]
+    driven = AssignDriver(W('solve'), DriverChoice(Solo, (Steps,))).apply(graph())[W('solve')]
     assert driven.driver.places == placed()
-    plain = AssignByRule(W('solve'), DriverChoice(Solo)).apply(graph())[W('solve')]
+    plain = AssignDriver(W('solve'), DriverChoice(Solo)).apply(graph())[W('solve')]
     assert plain.driver.reports == by_role() and plain.driver.places == placed(steps=False)
     assert kinds(raised(DriverChoice, Solo, (History,))) == [NotNamed]

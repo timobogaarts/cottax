@@ -21,4 +21,4 @@ class Driven(Executable, DrivenNodes):
 class Undriven(Violation):
     node : object
     error    = ValueError
-    template = ('{node!r} carries no driver, so nothing answers it -- `Assign` one')
+    template = ('{node!r} carries no driver, so nothing answers it -- `AssignDriver` one')

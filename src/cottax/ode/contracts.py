@@ -10,7 +10,7 @@ from .ode_condition import is_ode
 class Times(PerCondition):
     '''The times a trajectory is saved at: one array, within the span and monotone in the
     direction of integration; its length is the trajectory's. At `^times.<the problem>` when
-    `AssignByRule` names it; a declaration's `times=` names it off the first state.'''
+    `AssignDriver` names it; a declaration's `times=` names it off the first state.'''
     side = Side.IN
 
 

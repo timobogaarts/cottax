@@ -9,7 +9,6 @@ import pytest
 from cottax.core import Copy, Graph, Mint, Minting, NodeDefinition
 from cottax.core.frozen import OrderedMap, answer_for_pair, answers
 from cottax.core.plan import Derivation, Derived, Edit, Wired, Wiring, resolved, unresolved
-from cottax.core.plan import edit as edit_module
 from cottax.core.plan.edit import FactsUnaccounted, SetAndFresh
 from cottax.core.plan.places import WiredDiffer
 from toy_places import Segmented
@@ -159,12 +158,7 @@ def test_a_place_both_set_and_fresh_is_refused():
     assert refused.value.violation == SetAndFresh((c,))
 
 
-@pytest.fixture
-def accounting(monkeypatch):
-    monkeypatch.setattr(edit_module, 'ACCOUNT_FOR_PLACES', True)
-
-
-def test_a_new_place_an_edit_says_nothing_of_is_refused(accounting):
+def test_a_new_place_an_edit_says_nothing_of_is_refused():
     g = carrying()
     made = {W('b'): node(['y'], ['z'])}
     with pytest.raises(ValueError, match='derived, wired or fresh') as refused:
@@ -174,16 +168,10 @@ def test_a_new_place_an_edit_says_nothing_of_is_refused(accounting):
     assert W('z') in Edit(insert=made, set_places={W('z'): {Unit: 'm'}}).applied(g).places
 
 
-def test_a_place_the_graph_names_or_holds_an_entry_for_is_not_new(accounting):
+def test_a_place_the_graph_names_or_holds_an_entry_for_is_not_new():
     '''Reading `x` again names nothing new; a place no node names but with an entry is known.'''
     g = carrying(w={Note: 'kept'})
     assert Edit(insert={W('b'): node(['x', 'w'], ['v'])}, fresh=frozenset({W('v')})).applied(g)
-
-
-def test_off_until_the_ops_state_their_places():
-    '''The check is off until every op making places states them (phase 1, steps 3 to 5).'''
-    assert edit_module.ACCOUNT_FOR_PLACES is False
-    assert Edit(insert={W('b'): node(['y'], ['z'])}).applied(carrying()).nodes == (W('a'), W('b'))
 
 
 # ---------------------------------------------------------------- an op states its places once
@@ -206,7 +194,7 @@ class WiredOnto(PrimitiveOp):
     def _fresh(self, graph):  return frozenset({W('z')})
 
 
-def test_an_op_states_its_places_and_the_base_fills_the_edit(accounting):
+def test_an_op_states_its_places_and_the_base_fills_the_edit():
     '''The op says how its places came about; the base resolves them into the Edit, which
     then accounts for every new place.'''
     g = carrying(x={Unit: 'm', Note: 'n'})
@@ -228,7 +216,7 @@ def test_an_op_whose_places_do_not_resolve_is_refused_before_its_edit():
 from cottax.core import Cut, Rename
 
 
-def test_a_cuts_copy_carries_what_each_kind_keeps_on_a_copy(accounting):
+def test_a_cuts_copy_carries_what_each_kind_keeps_on_a_copy():
     '''`x` computed by `a`, read by `b`: `b` reads a copy carrying the unit (`(Unit, Copy)`),
     not the note (no answer).'''
     g = Graph({W('a'): node([], ['x']), W('b'): node(['x'], ['y'])}, places={x: {Unit: 'm', Note: 'n'}})
@@ -236,7 +224,7 @@ def test_a_cuts_copy_carries_what_each_kind_keeps_on_a_copy(accounting):
     assert cut.apply(g).places[cut.copy] == OrderedMap({Unit: 'm'})
 
 
-def test_a_rename_onto_a_new_place_copies_and_onto_an_existing_one_wires(accounting):
+def test_a_rename_onto_a_new_place_copies_and_onto_an_existing_one_wires():
     g = Graph({W('a'): node(['x'], ['z']), W('b'): node(['y'], ['v'])},
               places={x: {Unit: 'm', Note: 'n'}, y: {Unit: 'km'}})
     fresh = Rename(W('a'), ((x, c),)).apply(g)

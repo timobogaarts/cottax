@@ -25,9 +25,9 @@ from cottax.core import ConditionalNode, Executable
 from cottax.consumers.architectures.cut_rules import GaussSeidel
 from cottax.consumers.architectures import Combine
 from cottax.core.frozen import OrderedMap, answer, choice, violations
-from cottax.core.plan import Plan
+from cottax.core.plan import Plan, Rename
 from graphs import refusals, driven as with_driver
-from cottax.core.conditional import Assign, Driven, Start, Driver, DriverChoice
+from cottax.core.conditional import AssignDriver, Driven, Start, Driver, DriverChoice
 from cottax.core.realisation import Implement
 from cottax.consumers.architectures import IDF, MDF, SAND, AtFirstMember
 from cottax.consumers.architectures.refusals import NotCombinable
@@ -436,15 +436,18 @@ def test_9_two_odes_recording_alike_join_as_one_driven_problem():
     join, driven by that family, is one integration recording both. A fold is of
     conditions, so the drivers come off first and the fold is driven after: at the one
     times both take, recording each state where it was recorded.'''
-    from cottax.core.conditional import Undrive
+    from cottax.core.conditional import UnassignDriver
     at, other = problem('position'), problem('velocity')
     declared = declare(position, velocity).graph
     one, two = declared[at].driver, declared[other].driver
     assert one.family is two.family and one.data == two.data
-    g = (Plan(declared) + Undrive(at) + Undrive(other)
-         + Combine(at, (at, other), OdeCondition)
-         + Assign(at, Driver(one.family, {**one.data, **{
-                  role: one.reports[role] + two.reports[role] for role in one.reports}}))).graph
+    folded = (Plan(declared) + UnassignDriver(at) + UnassignDriver(other)
+              + Combine(at, (at, other), OdeCondition)
+              + AssignDriver(at, DriverChoice(one.family, (Trajectory, Times)))).graph
+    named = folded[at].driver                       # each role's own names, then moved back
+    g = (Plan(folded) + Rename(at, (*zip(named.data[Times], one.data[Times]),
+                                    *zip(named.reports[Trajectory],
+                                         one.reports[Trajectory] + two.reports[Trajectory])))).graph
     assert g[at].driver.data == OrderedMap({Times: (s.place('times'),)})
     assert g[at].driver.reports == OrderedMap({Trajectory: (s.place('xs'), s.place('vs'))})
     ts = jnp.linspace(0.0, 1.5, 7)

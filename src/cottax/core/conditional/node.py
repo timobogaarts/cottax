@@ -104,7 +104,7 @@ class NotAccepted(Violation):
     predicate : str
     error    = ValueError
     template = ('{driver} does not answer {problem!r}: its `accepts` is `{predicate}` -- the '
-                'family is a recorded choice; `Undrive` the node and `Assign` another to change it')
+                'family is a recorded choice; `UnassignDriver` the node and `AssignDriver` another to change it')
 
 class IndexRepeats(Violation):
     role     : str

@@ -14,7 +14,7 @@ from jax.tree_util import GetAttrKey
 from cottax.core import maths as core
 from cottax.relational import Min, Objective
 from cottax.core.maths.executable import Executable
-from cottax.core.conditional import Assign, Driver
+from cottax.core.conditional import AssignDriver, Driver, DriverChoice
 from cottax.core.conditional import DriverFamily
 from cottax.consumers.execution import Runnable, run
 from cottax.consumers.execution.interface import DriverImplementation
@@ -214,15 +214,15 @@ class Subtract(DriverImplementation):
         return u, {}
 
 
-def solving(problem, family=SelfStarting) -> Assign:
+def solving(problem, family=SelfStarting) -> AssignDriver:
     '''`family` on `problem`, taking no data and reporting nothing.'''
-    return Assign(problem, Driver(family))
+    return AssignDriver(problem, DriverChoice(family))
 
 
 def driven(graph, *ops, implementations=(Subtract(),)) -> Graph:
     '''
     The graph these ops leave, every driven node then implemented by its family. A driver is part
-    of the problem it answers, so an algorithm is chosen with `Assign` and recorded in
+    of the problem it answers, so an algorithm is chosen with `AssignDriver` and recorded in
     `Plan.ops` like every other modelling decision -- a run is handed no drivers at all.
     '''
     plan = Plan(graph)
@@ -530,7 +530,7 @@ def test_a_condition_produced_off_the_cycle_is_a_constant():
         N('c'): call([], ['x']),
     }))
     with pytest.raises(ValueError, match="a constant is not a condition"):
-        Executable.prove(Assign(N('p'), Driver(SelfStarting)).apply(g))
+        Executable.prove(AssignDriver(N('p'), DriverChoice(SelfStarting)).apply(g))
 
 
 def test_a_parameter_is_a_read_held_fixed_off_the_cycle():
@@ -543,9 +543,9 @@ def test_a_parameter_is_a_read_held_fixed_off_the_cycle():
                                         (V('x'),)),
             N('c'): call(limit_from, ['x']),
         }))
-    Executable.prove(Assign(N('p'), Driver(SelfStarting)).apply(with_limit([])))
+    Executable.prove(AssignDriver(N('p'), DriverChoice(SelfStarting)).apply(with_limit([])))
     with pytest.raises(ValueError, match='produced inside the block it encloses'):
-        Executable.prove(Assign(N('p'), Driver(SelfStarting)).apply(with_limit(['u'])))
+        Executable.prove(AssignDriver(N('p'), DriverChoice(SelfStarting)).apply(with_limit(['u'])))
 
 
 # ---------------------------------------------------------------- the proof a run takes

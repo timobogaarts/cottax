@@ -93,18 +93,37 @@ class Unnest[N: Label](PrimitiveOp[N, Place]):
         return f'unnest({self.inner})'
 
 # ---------------------------------------------------------------- a definition replaced
+def check_made_mentioned(op: 'Replace') -> Iterator[Violation]:
+    '''Each place `made` states is one a new definition holds.'''
+    held = {v for node in op.nodes.values() for v in (*node.reads, *node.owns)}
+    if stray := tuple(p for p in op.made if p not in held):
+        yield MadeNotHeld(stray)
+
 class Replace[N: Label, V: Place](PrimitiveOp[N, V]):
-    '''Redefine nodes in place (Edit refuses a name not bound).'''
+    '''Redefine nodes in place (Edit refuses a name not bound). A place the new definitions
+    introduce is stated in `made`: made from a place for a purpose (`Derived`), wired onto one
+    (`Wired`), or `None` for made from nothing. One not stated is unaccounted for.'''
     nodes : OrderedMap[N, NodeDefinition[V]] = converted(as_ordered_map)
+    made  : OrderedMap[V, Relation[V] | None] = converted(as_ordered_map, default={}, kw_only=True)
+    checks = (check_made_mentioned,)
     def _edit(self, graph: Graph[N, V]) -> Edit[N, V]:
         return Edit(redefine=self.nodes)
-    def _places(self, graph: Graph[N, V]) -> dict[V, Relation[V]]:  return {}
-    def _fresh(self, graph: Graph[N, V]) -> frozenset[V]:             return frozenset()
+    def _places(self, graph: Graph[N, V]) -> dict[V, Relation[V]]:
+        return {p: r for p, r in self.made.items() if r is not None}
+    def _fresh(self, graph: Graph[N, V]) -> frozenset[V]:
+        return frozenset(p for p, r in self.made.items() if r is None)
     def __repr__(self) -> str:
         return f'replace({", ".join(str(n) for n in self.nodes)})'
 
 
 # ----------------------------------------------------------------- violation finals
+
+class MadeNotHeld(Violation):
+    places : tuple
+    error    = ValueError
+    template = ('{places!r} are stated made, but no new definition holds them: a `Replace` '
+                'states only the places it introduces')
+
 
 class Stranded(Violation):
     inner : tuple[Label, ...]

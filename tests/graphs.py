@@ -80,7 +80,7 @@ def functional(members, reads, owns) -> FunctionalNode:
 
 def driven(node: ConditionalNode, family, places=()) -> ConditionalNode:
     '''`node` with a `family` driver, its roles at `places`: a fixture's driven node, built by
-    hand rather than by `Assign`.'''
+    hand rather than by `AssignDriver`.'''
     return dataclasses.replace(node, driver=Driver(family, places))
 
 

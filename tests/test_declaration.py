@@ -17,7 +17,7 @@ from cottax.core import ConditionalNode,  Mint, minted
 import purposes
 from cottax.core.frozen import OrderedMap, answer, choice
 from cottax.core.plan import Plan
-from cottax.core.conditional import Assign, AssignByRule
+from cottax.core.conditional import AssignDriver
 from cottax.core.conditional import DriverFamily, PerUnknown, Side
 from cottax.core.conditional import Start
 from cottax.relational.contracts import FixedPointIteration
@@ -276,8 +276,8 @@ def test_a_second_vocabulary_joins_and_its_problems_are_driven_by_its_own_family
     assert d.graph[T('root')].owns == (T('^gap.x'),)
 
     drive = Drive((Picard(), Bisection()))
-    assigned = [op for op in drive._ops(d.graph) if isinstance(op, AssignByRule)]
-    assert [(op.problem, op.family) for op in assigned] == [
+    assigned = [op for op in drive._ops(d.graph) if isinstance(op, AssignDriver)]
+    assert [(op.problem, op.choice.family) for op in assigned] == [
         (T('^bracket.root'), Bisect), (T('^solve.iterate'), FixedPointIteration)]
 
     graph = (Plan(d.graph) + drive).graph

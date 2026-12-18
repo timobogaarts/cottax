@@ -35,6 +35,7 @@ from cottax.core import (
 from cottax.core.plan import Edit, Wired, unresolved
 from cottax.core.plan.edit import _misfits as misfits, unaccounted
 from cottax.core.plan.primitive_ops import Nest, Unnest
+from cottax.core.refusal_kinds import MadeNotHeld
 from cottax.core.refusal_kinds import DoesNotRead, ReadOnBothSides
 from cottax.core.maths.executable import Executable
 from cottax.core.frozen import Answer, OrderedMap, answers
@@ -42,7 +43,7 @@ from cottax.core.maths.valid import EndOwnsNothingInside, Unbound
 from cottax.pytree.path import VarPath
 from cottax.core import Mint, Minting
 from cottax.core.conditional import (
-    Assign, AssignByRule, Driver, DriverChoice, DriverFamily, PerCondition, Role, Side, Undrive,
+    AssignDriver, Driver, DriverChoice, DriverFamily, PerCondition, Role, Side, UnassignDriver,
 )
 from cottax.consumers.execution import GraphWithValues
 import purposes
@@ -140,7 +141,7 @@ class Anything(DriverFamily):
 
 class Elsewhere(Role):
     '''A datum standing for something neither an unknown nor the problem: no place of its
-    own to name, so `AssignByRule` refuses it.'''
+    own to name, so `AssignDriver` refuses it.'''
     side = Side.IN
     @classmethod
     def index(cls, condition): return ('elsewhere',)
@@ -414,8 +415,13 @@ def test_a_replaced_definition_is_handed_over_attributes_and_all():
     """`Replace` hands a definition over, attributes and all: what the old one carried goes."""
     a = Word('a')
     g = G({a: dataclasses.replace(toy(['p'], ['q']), attributes=OrderedMap({Note: 'n'}))})
-    replaced = Replace({a: toy(['p', 's'], ['q'])}).apply(g)
+    replaced = Replace({a: toy(['p', 's'], ['q'])}, made={Word('s'): None}).apply(g)
     assert replaced[a].reads == places(['p', 's']) and replaced[a].attributes == OrderedMap()
+
+
+def test_a_replace_states_only_the_places_it_introduces():
+    a = Word('a')
+    assert [type(v) for v in violations(Replace, {a: toy(['p'], ['q'])}, made={Word('z'): None})] == [MadeNotHeld]
 
 
 def test_the_maths_asks_an_attribute_nothing():
@@ -468,6 +474,7 @@ def test_every_case_a_rule_can_name_has_wording():
     seen(violations(Insert, OrderedMap({})))                                   # nothing inserted
     seen(violations(Delete, ()))                                            # nothing deleted
     seen(violations(Cut, Word('x'), ()))                                    # a copy nothing reads
+    seen(violations(Replace, {a: toy(['p'], ['q'])}, made={Word('z'): None}))    # states a place it does not hold
     seen(violations(SetNote, OrderedMap()))                                            # names no node
 
     # `checks_graph`: what an op needs of the graph, asked before it computes anything --
@@ -477,10 +484,10 @@ def test_every_case_a_rule_can_name_has_wording():
     seen(refusals(SetOwnsInside(a, ()), G({a: driven(['y'], ['u'])})))  # a driven node derives it: not a choice
     attached = dataclasses.replace(states(['y'], ['u']), driver=ported())
     seen(refusals(SetOwnsInside(a, ()), G({a: attached})))                   # it carries a driver
-    seen(refusals(Assign(b, ported()), g))                                   # not a condition node
-    seen(refusals(Assign(a, ported()), G({a: attached})))                    # a driver on it already
-    seen(refusals(AssignByRule(a, DriverChoice(Stray)), g))                  # a place standing for neither
-    seen(refusals(Undrive(a), g))                                            # no driver to take off
+    seen(refusals(AssignDriver(b, DriverChoice(Anything)), g))               # not a condition node
+    seen(refusals(AssignDriver(a, DriverChoice(Anything)), G({a: attached})))  # a driver on it already
+    seen(refusals(AssignDriver(a, DriverChoice(Stray)), g))                  # a place standing for neither
+    seen(refusals(UnassignDriver(a), g))                                            # no driver to take off
     seen(refusals(Rename(b, ((Word('nope'), Word('q')),)), g))          # a place it has not got
     seen(refusals(Cut(Word('free'), (b,)), g))                     # nothing produces it
     taken = G({a: toy(['x'], ['u']), b: toy([], ['x']), Word('c'): Toy((hat(Word('x')),), (Word('w'),))})

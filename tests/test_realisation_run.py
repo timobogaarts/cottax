@@ -6,7 +6,7 @@ The model is one implicit discipline, exact to
 `u = (k + sqrt(k^2 + 4k)) / 2` with `k = 1 + x` -- and the Newton is a driver family taking a
 start per unknown and a step budget per condition and reporting the steps it took,
 implemented here in plain Python. Its data arrives keyed by role, and its places are the
-ones `Assign` recorded, so a rename moves a start and the Newton never notices.
+ones `AssignDriver` recorded, so a rename moves a start and the Newton never notices.
 '''
 
 import math

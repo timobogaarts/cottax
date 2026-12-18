@@ -77,4 +77,4 @@ class ImplementationWithoutDriver(Violation):
     kind : str
     error    = TypeError
     template = ('{node!r}: Implementation does not fit a {kind} with no driver -- nothing says '
-                'what it would run. `Assign` a driver first, or take the Implementation off')
+                'what it would run. `AssignDriver` a driver first, or take the Implementation off')

@@ -90,7 +90,7 @@ class FoldsDriven(Violation):
     nodes : tuple
     error    = TypeError
     template = ('{nodes} carry a driver: which algorithm answers a join is not read off the two, '
-                'so a fold is of conditions -- `Undrive` them, combine, then drive the fold')
+                'so a fold is of conditions -- `UnassignDriver` them, combine, then drive the fold')
 
 
 class OrderMismatch(Violation):

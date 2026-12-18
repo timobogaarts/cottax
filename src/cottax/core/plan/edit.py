@@ -19,10 +19,6 @@ from ..maths.definition import Attribute, Attributes, NodeDefinition
 from ..maths.graph import Graph, NameTaken, NotBound
 from ..maths.places import Label, Place
 
-ACCOUNT_FOR_PLACES = False
-'''Whether `applied` refuses a new place its Edit says nothing of (`FactsUnaccounted`). Off
-until every op making places states them (handoff section 6, phase 1 steps 3 to 5).'''
-
 
 def as_entries[V: Place](entries: Mapping[V, Mapping[Attribute, object]]
                                   | Iterable[tuple[V, Mapping[Attribute, object]]]
@@ -65,7 +61,7 @@ class Edit[N: Label, V: Place](Frozen):
         places = OrderedMap({p: a for p, a in graph.places.items() if p not in self.set_places}
                             | dict(self.set_places))
         result = replace(graph, definitions=definitions, within=within | self.nest, places=places)
-        if ACCOUNT_FOR_PLACES and (self.insert or self.redefine):
+        if self.insert or self.redefine:
             first(unaccounted(self, graph, result))
         return result
 
