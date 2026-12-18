@@ -84,3 +84,8 @@ class Copy(Mint):
 
 class Closure(Mint):
     '''Where a closure of cuts binds: `^closure.<the cycle's first member>`.'''
+
+
+class Initial(Mint):
+    '''Where a state's initial value is read, an ODE's or a recurrence's, unless it is named:
+    `^initial.x`.'''

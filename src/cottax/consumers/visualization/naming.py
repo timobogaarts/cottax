@@ -6,7 +6,7 @@ import html
 import re
 from collections.abc import Mapping
 
-from ...core import Copy, Label, Mint
+from ...core import Copy, Initial, Label, Mint
 from ...core.frozen import answer, answers, choice
 from .interface import Formatter, MintDrawing
 from .interface_types import Accent, Around, Notation, Text
@@ -34,6 +34,14 @@ class CopyDrawing(MintDrawing):
 
     plain = Around('hat({})')
     latex = Accent('hat', r'\hat{{}}')
+
+
+@answers(Initial)
+class InitialDrawing(MintDrawing):
+    '''A state's initial value: `x₀`.'''
+
+    plain = Around('{}₀')
+    latex = Around(r'{{{}}}_0')
 
 
 @choice(Formatter)

@@ -13,3 +13,5 @@ Examples
    examples/coupled_ode
    examples/non_jax
    examples/optimal_control
+   examples/switch_doe
+   examples/supervisory_control

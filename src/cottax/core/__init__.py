@@ -26,7 +26,7 @@ from .maths import (
     Dependencies, Valid, ValidDependencies, ValidNesting, Nesting, Executable, body, outline,
     Enclosed, Run, Schedule, Step,
 )
-from .maths.mints import Closure, Copy, Mint, Minting, mint_of, minted, unminted
+from .maths.mints import Closure, Copy, Initial, Mint, Minting, mint_of, minted, unminted
 from .maths.answers import answer_for_labels, answer_for_places
 from .plan import (
     Plan, GraphOp, PrimitiveOp, Composite, Edit, in_turn,

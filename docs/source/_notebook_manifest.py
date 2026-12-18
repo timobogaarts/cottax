@@ -23,6 +23,8 @@ NOTEBOOKS = {
     "examples/coupled_ode.ipynb": {"source": "docs/source/examples/coupled_ode_i.ipynb", "ci": True},
     "examples/non_jax.ipynb": {"source": "docs/source/examples/non_jax_i.ipynb", "ci": True},
     "examples/optimal_control.ipynb": {"source": "docs/source/examples/optimal_control_i.ipynb", "ci": True},
+    "examples/switch_doe.ipynb": {"source": "docs/source/examples/switch_doe_i.ipynb", "ci": True},
+    "examples/supervisory_control.ipynb": {"source": "docs/source/examples/supervisory_control_i.ipynb", "ci": True},
 }
 
 NON_CI_NOTEBOOKS = [docs_path for docs_path, meta in NOTEBOOKS.items() if not meta["ci"]]

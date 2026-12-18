@@ -21,8 +21,8 @@ from cottax.consumers.execution import Drive, run
 from cottax.consumers.visualization.sequencing import sequence
 from cottax.consumers.visualization.xdsm_struct import key_entries, xdsm_struct
 from cottax.consumers.visualization.style import TERRACOTTA
-from cottax.doe import AddDoE, Sampled, Samples
-from cottax.doe.consumers.execution import LaxMap, Vmap
+from cottax.recurrence import AddDoE, All
+from cottax.recurrence.consumers.execution import LaxMap, Vmap
 from cottax.algebraic import Eq, Relation, AlgebraicCondition
 from cottax.switch import AddSwitch, Arm, Chosen, Handed, SwitchCondition
 from cottax.switch.consumers.execution import LaxSwitch, PythonSwitch
@@ -318,9 +318,9 @@ def test_a_selector_is_swept(each, runs):
     plan = Plan(counted(seen)) + PICK + AddDoE(W('doe'), (I,), (Y, W('z')))
     assert dict(plan.graph.within) == {SW: W('doe')}
     Executable.prove(plan.graph)
-    out = ran(plan, {X: 3., Samples()(I): jnp.array([0, 1, 1])}, each, LaxSwitch())
+    out = ran(plan, {X: 3., All()(I): jnp.array([0, 1, 1])}, each, LaxSwitch())
     jax.effects_barrier()
-    np.testing.assert_allclose(out[Sampled()(Y)], [4., 30., 30.])
+    np.testing.assert_allclose(out[All()(Y)], [4., 30., 30.])
     if isinstance(each, LaxMap):
         assert sorted(seen) == runs
     else:
@@ -336,8 +336,8 @@ def test_it_is_added_inside_a_doe():
     for p in (plan, late):
         Executable.prove(p.graph)
         assert dict(p.graph.within) == {SW: W('doe')}
-        out = ran(p, {I: 1, Samples()(X): jnp.array([1., 2.])}, Vmap(), LaxSwitch())
-        np.testing.assert_allclose(out[Sampled()(W('z'))], [20., 40.])
+        out = ran(p, {I: 1, All()(X): jnp.array([1., 2.])}, Vmap(), LaxSwitch())
+        np.testing.assert_allclose(out[All()(W('z'))], [20., 40.])
 
 
 # ================================================================ a drawing

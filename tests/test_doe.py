@@ -22,13 +22,13 @@ from cottax.core.implementation import implemented
 from cottax.consumers.execution import Drive, Inputs, run
 from cottax.core.valued import with_values
 from cottax.consumers.execution.refusals import InsideOnly
-from cottax.doe import AddDoE, Collected, DoeCondition, Sampled, Samples, Swept
-from cottax.doe.consumers.execution import LaxMap, Vmap
+from cottax.recurrence import AddDoE, All, Collected, RecurrenceCondition, Swept
+from cottax.recurrence.consumers.execution import LaxMap, Vmap
 from cottax.algebraic import Eq, Relation, AlgebraicCondition
 from graphs import refusals
 from test_core import Word as W
 
-X, Y, XS, YS = W('x'), W('y'), Samples()(W('x')), Sampled()(W('y'))
+X, Y, XS, YS = W('x'), W('y'), All()(W('x')), All()(W('y'))
 DOE = W('doe')
 BOTH = pytest.mark.parametrize('backend', [Vmap(), LaxMap()], ids=repr)
 
@@ -65,17 +65,18 @@ def solved():
 # ================================================================ the condition
 
 def test_it_gives_what_is_swept_and_reads_back_what_is_collected():
-    c = DoeCondition((Swept(X, XS),), (Collected(Y, YS),))
+    c = RecurrenceCondition((Swept(X, XS),), (Collected(Y, YS),))
     assert (c.owns_inside, c.reads_inside, c.reads_outside, c.owns_outside) == (
         (X,), (Y,), (XS,), (YS,))
     assert not ConditionalNode(c).inside_readable_outside
-    assert c.relabel({X: W('a'), YS: W('b')}) == DoeCondition(
+    assert c.relabel({X: W('a'), YS: W('b')}) == RecurrenceCondition(
         (Swept(W('a'), XS),), (Collected(Y, W('b')),))
 
 
 def test_it_sweeps_and_collects_something():
-    assert [v.lacking for v in violations(DoeCondition, (), (Collected(Y, YS),))] == ['sweeps']
-    assert [v.lacking for v in violations(DoeCondition, (Swept(X, XS),), ())] == ['collects']
+    kinds = lambda *args: [type(v).__name__ for v in violations(RecurrenceCondition, *args)]
+    assert kinds((), (Collected(Y, YS),)) == ['NothingVaries']
+    assert kinds((Swept(X, XS),), ()) == ['NothingComesOut']
 
 
 # ================================================================ the op
@@ -84,7 +85,7 @@ def test_the_op_adds_one_node_and_changes_no_other():
     before = line()
     after = AddDoE(DOE, (X,), (Y,)).apply(before)
     assert {n: d for n, d in after.definitions.items() if n != DOE} == dict(before.definitions)
-    assert after[DOE].condition == DoeCondition((Swept(X, XS),), (Collected(Y, YS),))
+    assert after[DOE].condition == RecurrenceCondition((Swept(X, XS),), (Collected(Y, YS),))
     assert after.boundary_inputs == (W('p'), XS) and YS in after.boundary_outputs
     Executable.prove(after)
     assert Nesting.of(after).interior(DOE).nodes == (W('f'),)       # `q` is run once, outside
@@ -111,7 +112,7 @@ def test_a_solve_the_sweep_does_not_reach_stays_outside():
 class Metre:
     '''A kind a table keeps: a table of lengths is in metres.'''
 
-@answers((Metre, Samples), (Metre, Sampled))
+@answers((Metre, All))
 class _(Derivation):
     def derived(self, value, mint):
         return value
@@ -156,8 +157,8 @@ def test_a_place_computed_is_not_swept():
 @pytest.mark.parametrize('op, kind', [
     (AddDoE(DOE, (W('no'),), (Y,)), 'SweepsUnread'),
     (AddDoE(DOE, (X,), (W('p'),)), 'CollectsUncomputed'),
-    (AddDoE(DOE, (), (Y,)), 'NothingToSample'),
-    (AddDoE(DOE, (X,), ()), 'NothingToSample'),
+    (AddDoE(DOE, (), (Y,)), 'NothingVaries'),
+    (AddDoE(DOE, (X,), ()), 'NothingComesOut'),
 ])
 def test_what_is_no_input_or_not_computed_is_refused(op, kind):
     assert [type(v).__name__ for v in refusals(op, line())] == [kind]
@@ -209,10 +210,10 @@ def test_an_output_not_wanted_is_pruned_first():
 def test_the_model_is_run_per_sample_and_the_tables_paired(backend):
     g = graph(f=call(lambda x, z, p: (x + p * z, x * z), ['x', 'z', 'p'], ['y', 'w']))
     plan = Plan(g) + AddDoE(DOE, (X, W('z')), (Y, W('w')))
-    out = ran(plan, {XS: jnp.array([1., 2., 3.]), Samples()(W('z')): jnp.array([10., 20., 30.]),
+    out = ran(plan, {XS: jnp.array([1., 2., 3.]), All()(W('z')): jnp.array([10., 20., 30.]),
                      W('p'): 2.}, backend)
     np.testing.assert_allclose(out[YS], [21., 42., 63.])
-    np.testing.assert_allclose(out[Sampled()(W('w'))], [10., 40., 90.])
+    np.testing.assert_allclose(out[All()(W('w'))], [10., 40., 90.])
     assert X not in out and Y not in out
 
 
@@ -240,12 +241,12 @@ def test_a_solve_goes_around_by_hand(backend):
 
 @BOTH
 def test_one_doe_in_another_is_a_grid(backend):
-    z, zs = W('z'), Samples()(W('z'))
+    z, zs = W('z'), All()(W('z'))
     g = graph(f=call(lambda x, z: x + z, ['x', 'z'], ['y']))
     plan = Plan(g) + AddDoE(DOE, (z,), (Y,)) + AddDoE(W('outer'), (X,), (YS,))
     assert dict(plan.graph.within) == {DOE: W('outer')}
     out = ran(plan, {XS: jnp.array([1., 2.]), zs: jnp.array([10., 20., 30.])}, backend)
-    np.testing.assert_allclose(out[Sampled()(YS)], [[11., 21., 31.], [12., 22., 32.]])
+    np.testing.assert_allclose(out[All()(YS)], [[11., 21., 31.], [12., 22., 32.]])
 
 
 @BOTH
@@ -259,8 +260,8 @@ def test_a_result_inside_is_refused_saying_where():
     f = cx.flat.function('y')(lambda x: 2. * x)
     at = cx.flat.place
     plan = Plan(cx.flat.declare({'f': f}).graph) + AddDoE(DOE, (at('x'),), (at('y'),)) + Drive((Vmap(),))
-    out = cx.flat.run(plan.graph, {Inputs: {Samples()(at('x')): jnp.array([1., 2.])}})
-    np.testing.assert_allclose(out[Sampled()(at('y'))], [2., 4.])
+    out = cx.flat.run(plan.graph, {Inputs: {All()(at('x')): jnp.array([1., 2.])}})
+    np.testing.assert_allclose(out[All()(at('y'))], [2., 4.])
     for inside in ('x', 'y'):
         with pytest.raises(InsideOnly.error, match='only inside'):
             out[inside]

@@ -1,15 +1,11 @@
 '''The purposes the ODE's declarations derive names for; its roles (`Times`, `Trajectory`,
-`contracts.py`) are purposes of their own.'''
+`contracts.py`) are purposes of their own, and a state's initial value is at core's `Initial`.'''
 
 from ..core import Mint
 
 
 class Rate(Mint):
     '''What a rate's function writes per state, the state's rate: `^rate.x`.'''
-
-
-class Initial(Mint):
-    '''Where a state's initial value is read unless `initial=` names it: `^initial.x`.'''
 
 
 class Span(Mint):

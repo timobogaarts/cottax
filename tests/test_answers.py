@@ -435,7 +435,7 @@ SHIPPED = {
     'PlaceOfNode':      {'NodePath': 'PytreePlaceOfNode'},
     'Minting':          {'VarPath': 'PathMinting', 'NodePath': 'PathMinting'},
     'Written':          {'Keys': 'WrittenKeys'},
-    'MintDrawing':      {'Cond': 'CondDrawing', 'Rate': 'RateDrawing', 'Initial': 'InitialDrawing'},
+    'MintDrawing':      {'Cond': 'CondDrawing', 'Rate': 'RateDrawing'},
 }
 '''What `algebraic`, `ode` and `pytree` answer, per interface: the class answered for and
 the answer.'''

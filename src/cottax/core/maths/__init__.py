@@ -56,5 +56,5 @@ from .dependencies import Dependencies
 from .nesting import Nesting
 from .executable import Executable, body, outline
 from .steps import Enclosed, Run, Schedule, Step
-from .mints import Closure, Copy, Mint, Minting, mint_of, minted, unminted
+from .mints import Closure, Copy, Initial, Mint, Minting, mint_of, minted, unminted
 from .answers import answer_for_labels, answer_for_places

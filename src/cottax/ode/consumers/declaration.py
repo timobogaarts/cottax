@@ -3,7 +3,7 @@
 from collections.abc import Iterator, Mapping
 from typing import Any
 
-from ...core import ConditionalNode, Label, Mint, Place, PlaceOfNode, PlaceToPlace, Violation, minted
+from ...core import ConditionalNode, Initial, Label, Mint, Place, PlaceOfNode, PlaceToPlace, Violation, minted
 from ...core.frozen import OrderedMap, answer, choice, name_of, converted, as_ordered_map
 from ...core.conditional import Driver
 from ...consumers.declaration.interface import Declaring
@@ -66,7 +66,7 @@ class Rate[N: Label, V: Place](Paired[N, V], NamedWhenBound[N, V]):
     @property
     def condition(self) -> OdeCondition[V]:
         def initial(x: V) -> V:
-            return self.initial[x].place if x in self.initial else minted(mints.Initial(), x)
+            return self.initial[x].place if x in self.initial else minted(Initial(), x)
         first = self.outputs[0]
         span = self.span.place if self.span is not None else minted(mints.Span(), first)
         breaks = lambda at: () if at is None else (at.place,)
@@ -127,7 +127,7 @@ def initial_of[V](surface: Declaring, fn: Any, outputs: tuple[V, ...], initial: 
     if initial is None:
         return OrderedMap()
     written = surface.per_place(outputs, initial)
-    return OrderedMap((x, given_at(surface, x, w, mints.Initial()))
+    return OrderedMap((x, given_at(surface, x, w, Initial()))
                       for x, w in written.items())
 
 
