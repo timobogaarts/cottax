@@ -35,7 +35,7 @@ from cottax.relational.consumers.execution.jax_solvers import (
 )
 from cottax.relational.consumers.execution.jax_solvers.scipy_minimize import METHODS
 from cottax.relational.contracts import ConstrainedMinimisation, Scales
-from graphs import graph_of, driven
+from graphs import graph_of, interior, driven
 from cottax.consumers.execution import run
 
 
@@ -211,7 +211,7 @@ def test_each_role_asked_comes_back_in_its_dtype_eager_and_traced():
 
 def test_a_role_declared_and_not_asked_does_not_come_back():
     condition = RelationalCondition((), (Objective(V('f'), Min),), (V('x'),), ())
-    posed = lambda reports: Posed(condition, reports, lambda unknowns, context: (unknowns[0] ** 2,), ())
+    posed = lambda reports: Posed(condition, reports, interior([V('x')], [V('f')], lambda x: x ** 2))
     data = {Start: (jnp.asarray(0.0),)}
     assert Judging()(posed(()), (), data)[1] == {}
     assert set(Judging()(posed((Verdict,)), (), data)[1]) == {Verdict}
@@ -368,7 +368,7 @@ def asked_unknowns(start, scaling, points):
     def ask(p):
         seen.extend(p.unknowns(np.asarray(y)) for y in points)
 
-    posed = Posed(condition, (), lambda unknowns, context: (jnp.asarray(0.0),), ())
+    posed = Posed(condition, (), interior(design, [V('f')], lambda *design: jnp.asarray(0.0)))
     Asks(ask=ask)(posed, (), {Start: tuple(start.values()), cx.Scales: (scaling,)})
     flat_start, unravel = ravel_pytree(cx.scaled_unknowns(condition, tuple(start.values()), scaling))
     want = [np.asarray(ravel_pytree(cx.unscaled_unknowns(

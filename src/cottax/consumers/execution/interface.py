@@ -75,10 +75,10 @@ class DriverImplementation(Frozen, Choice):
         ----------
 
         posed : Posed
-            What the values mean, the reports asked back, and the condition map they are
-            tried through. Static.
+            What the values mean, the reports asked back, and the interior they are tried
+            through (`posed.conditions`). Static.
         context : Context
-            Values that the ConditionMap needs (e.g. boundary inputs of interior graph)
+            A value per place of `posed.context_places`: what the interior reads from outside.
         data  : ByRole
             Values that the driver needs (tolerance, initial guess) keyed by role: one entry
             per role the driver takes, so `role in data` says whether it takes that role.

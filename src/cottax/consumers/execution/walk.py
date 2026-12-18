@@ -8,13 +8,13 @@ from typing import Any
 
 from ...core import (
     ConditionalNode, FunctionalNode,  Label, Graph, NodeDefinition,
-    Place, per_node_check, Rules, Run, Schedule, Violation)
+    Place, per_node_check, Rules, Run, Schedule, Step, Violation)
 from ...core.conditional import DriverChoice
 from ...core.frozen import OrderedMap, checked
 from ...core.realisation import Realised, implementation_of, is_implemented
 from ...core.valued import Valued, values_of, without_values
 from .interface import DriverImplementation
-from .interface_types import ConditionMap, ConditionValues, Context, Posed, Unknowns
+from .interface_types import Posed
 from .refusals import (
     AnsweredUnlike, ImplementsAnother, NotADriverImplementation, NotCallable, NotSupported,
     ReturnedUnlike,
@@ -96,10 +96,11 @@ class Env[V]:
         self.values.update(zip(places, values, strict=True))
 
 
-def walk(graph: Graph, env: Env) -> None:
-    '''`graph`'s steps in order, each called on the values so far and writing what its node owns.
-    What a step raises names its node (`blamed`).'''
-    for step in Schedule.of(graph).steps:
+def walk[V: Place](graph: Graph[Any, V], env: Env[V], wanted: tuple[V, ...] | None = None) -> None:
+    '''`graph`'s steps in order, each called on the values so far and writing what its node owns:
+    every step, or only those `wanted` needs. What a step raises names its node (`blamed`).'''
+    steps = Schedule.of(graph).steps
+    for step in steps if wanted is None else _needed(graph, steps, wanted):
         name = step.node if isinstance(step, Run) else step.encloser
         try:
             if isinstance(step, Run):
@@ -109,6 +110,22 @@ def walk(graph: Graph, env: Env) -> None:
         except Exception as e:
             _blame(e, name)
             raise
+
+
+def _needed[V: Place](graph: Graph[Any, V], steps: tuple[Step, ...], wanted: Iterable[V]) -> list[Step]:
+    '''Those of `steps` that `wanted` needs, in order: from the last back, each writing a place
+    still needed, whose own reads are needed then.'''
+    needed, found = set(wanted), []
+    for step in reversed(steps):
+        node = graph[step.node if isinstance(step, Run) else step.encloser]
+        reads, owns = node.reads, node.owns
+        if not isinstance(step, Run):
+            inside = step.interior.graph
+            reads, owns = (*reads, *inside.boundary_inputs), (*owns, *inside.owned_variables)
+        if not needed.isdisjoint(owns):
+            found.append(step)
+            needed.update(reads)
+    return found[::-1]
 
 
 def blamed(e: BaseException) -> Any:
@@ -144,14 +161,13 @@ def _miscount(result: Any, count: int) -> str | None:
 def _call_enclosing(name: Label, node: ConditionalNode, interior: Graph, env: Env) -> None:
     '''`_call` for a node that takes a function, its interior, besides values: its backend
     evaluates the interior as it likes, and what the node owns is written.'''
-    conditions = InteriorConditionMap.posing(node, interior)
     driver = node.driver
-    posed = Posed(node.condition, driver.reports.keys(), conditions, conditions.context_places)
+    posed  = Posed(node.condition, tuple(driver.reports), interior)
 
     # Call: posed what the values mean and what is asked back, nothing of the graph
     values, reports = implementation_of(node)(
         posed,
-        env.read(conditions.context_places),
+        env.read(posed.context_places),
         {role: env.read(places) for role, places in driver.data.items()})
 
     # Write what is answered, and the reports
@@ -165,37 +181,3 @@ def _call_enclosing(name: Label, node: ConditionalNode, interior: Graph, env: En
     # one value inside to give them at.
     if node.inside_readable_outside:
         walk(interior, env)
-
-
-class InteriorConditionMap[N: Label, V: Place](ConditionMap):
-    '''A condition map by one walk of a solve's interior. It holds a graph and places, so
-    it hashes and compares by value.'''
-
-    interior       : Graph[N, V]
-    unknowns       : tuple[V, ...]
-    '''Where the unknowns' values go.'''
-    context_places : tuple[V, ...]
-    '''What the interior reads from outside, the unknowns aside: where `context` goes,
-    in order. Fixed while the solve iterates.'''
-    conditions     : tuple[V, ...]
-    '''Where the answer is read: the condition's reads, its conditions then its parameters.'''
-
-    @classmethod
-    def posing(cls, node: ConditionalNode[V], interior: Graph[N, V]
-               ) -> 'InteriorConditionMap[N, V]':
-        '''The map `run` hands `node`'s driver, `interior` its `Enclosed`'s. Fixed: what the
-        interior reads from outside, and what the condition reads that the interior does not
-        produce (a parameter); the map answers at every condition read.'''
-        solved   = set(node.owns_inside)
-        stated   = node.condition.reads
-        produced = set(interior.owned_variables)
-        fixed    = tuple(dict.fromkeys(
-            p for p in (*interior.boundary_inputs, *stated)
-            if p not in solved and p not in produced))
-        return cls(interior, node.owns_inside, fixed, stated)
-
-    def __call__(self, unknowns: Unknowns, context: Context) -> ConditionValues:
-        env = Env(zip(self.context_places, context, strict=True))
-        env.write(self.unknowns, unknowns)
-        walk(self.interior, env)
-        return env.read(self.conditions)

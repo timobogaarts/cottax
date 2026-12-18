@@ -20,6 +20,12 @@ def node_of(definition):
     return ConditionalNode(definition) if isinstance(definition, Condition) else definition
 
 
+def interior(reads, owns, fn) -> Graph:
+    '''An interior of one node, `fn` of `reads`: what a problem written in closed form is posed with.'''
+    return Graph(OrderedMap({NodePath((GetAttrKey('body'),)):
+                             implemented(FunctionalNode(tuple(reads), tuple(owns)), fn)}))
+
+
 def graph_of(definitions, within=()) -> Graph:
     '''A nesting graph over its bindings and its pairs, each a mapping or pairs; a bare
     condition is bound as the node holding it (`node_of`).'''

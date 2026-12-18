@@ -22,7 +22,6 @@ from cottax.consumers.execution.interface_types import Posed
 import cottax.assemblies.jax as cx
 from cottax.consumers.execution import write_back
 from cottax.core.valued import with_values
-from cottax.consumers.execution.walk import InteriorConditionMap
 from cottax.consumers.execution.refusals import BodyByIdentity, PartialBody, Unhashable
 from cottax.consumers.execution.engines.jax import Jittable
 from graphs import graph_of
@@ -90,7 +89,7 @@ def test_a_partial_is_refused():
 
 
 def test_what_a_solver_is_posed_hashes_at_every_depth():
-    # A solver compiles keyed on its `Posed`, whose condition map holds the interior.
+    # A solver compiles keyed on its `Posed`, which holds the interior.
     graph = NESTED
     Jittable.prove(graph)
     (outer,)  = [s for s in Schedule.of(graph).steps if isinstance(s, Enclosed)]
@@ -98,9 +97,7 @@ def test_what_a_solver_is_posed_hashes_at_every_depth():
     for step, holder in ((outer, graph), (inner, outer.interior.graph)):
         JitKeyNodes.prove(step.interior)
         node = holder[step.encloser]
-        conditions = InteriorConditionMap.posing(node, step.interior.graph)
-        hash(Posed(node.condition, tuple(node.driver.reports), conditions,
-                   conditions.context_places))
+        hash(Posed(node.condition, tuple(node.driver.reports), step.interior.graph))
 
 
 def test_a_jit_graph_runs_on_a_structure():

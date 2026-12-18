@@ -16,7 +16,6 @@ from proofs import recalled
 import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any
 
 import pytest
 
@@ -29,16 +28,15 @@ from cottax.core.conditional import Condition, Driven, DrivenNodes
 from cottax.core.conditional import DriverFamily, PerCondition, PerUnknown, Role, Side
 from cottax.consumers.execution import Runnable, run
 from cottax.consumers.execution.walk import RunnableNodes
-from cottax.consumers.execution.interface_types import ConditionMap, Context, Posed
+from cottax.consumers.execution.interface_types import Posed
 from cottax.consumers.execution.refusals import (
     AnsweredUnlike, ImplementsAnother, NotADriverImplementation, NotCallable, NotSupported, ReturnedUnlike,
 )
 from cottax.consumers.execution.interface import DriverImplementation
-from cottax.consumers.execution.walk import InteriorConditionMap
 from cottax.core.realisation import implemented, Realised, RealisedNodes, Unimplement
 from cottax.consumers.execution import Drive
 from cottax.relational import Eq, Relation, RelationalCondition, is_root_find
-from graphs import driven as with_driver, refusals
+from graphs import driven as with_driver, interior, refusals
 from cottax.core.refusal_kinds import PlaceUnknown
 
 
@@ -219,23 +217,20 @@ def test_the_data_arrives_one_tuple_per_role_and_the_conditions_as_values():
     Runnable.prove(graph)
     run(with_values(graph, {X: 1.0, W('^start.u'): 2.0, W('^budget.DiscA.close'): 7}))
     posed, context, data = spy.seen[0]
-    conditions = posed.conditions
     assert posed.condition == (graph[CLOSE]).condition and posed.reports == (Steps,)
     assert not isinstance(posed.condition, ConditionalNode)   # what the values mean, nothing of the graph
     assert data == {Start: (2.0,), Budget: (7,)}
-    assert isinstance(conditions, InteriorConditionMap) and isinstance(conditions, ConditionMap)
     step = next(s for s in Schedule.of(graph).steps if isinstance(s, Enclosed))
-    assert InteriorConditionMap.posing(graph[CLOSE], step.interior.graph) == conditions
-    assert conditions.unknowns == (U,) and conditions.context_places == (K,) and context == (2.0,)
-    assert conditions.conditions == posed.condition.reads_inside
-    assert conditions((2.0,), context) == (2.0 * 2.0 - 2.0 * 3.0,)
+    assert posed.interior == step.interior.graph
+    assert posed.context_places == (K,) and context == (2.0,)
+    assert posed.conditions((2.0,), context) == (2.0 * 2.0 - 2.0 * 3.0,)
     with pytest.raises(ValueError):
-        conditions((2.0, 3.0), context)
+        posed.conditions((2.0, 3.0), context)
     with pytest.raises(ValueError):
-        conditions((2.0,), ())
+        posed.conditions((2.0,), ())
 
 
-def test_the_condition_map_holds_no_value_and_one_serves_every_context():
+def test_what_is_posed_holds_no_value_and_one_serves_every_context():
     '''Places and a graph: it hashes, compares by value, and the context is an argument.
     A graph hashes when its mappings do, so this one is built of `OrderedMap`s.'''
     spy = Spy()
@@ -280,7 +275,7 @@ def test_no_value_on_the_graph_reaches_a_backend():
     given = {X: 1.0, **INNER}
     run(with_values(Graph(definitions(close=spy), {}), given))
     ((posed, *_),) = spy.seen
-    assert posed.conditions.interior.places == OrderedMap()
+    assert posed.interior.places == OrderedMap()
     hash(posed)
 
 
@@ -555,23 +550,43 @@ def test_a_report_the_driver_asks_for_lands_and_one_it_does_not_is_not_made():
     assert W('^history.DiscA.close') not in ran(flat())
 
 
-class Explicit(ConditionMap):
-    '''A condition map in closed form: an implementation tried without a graph.'''
-
-    fn : Callable[[tuple[Any, ...], Context], tuple[Any, ...]]
-
-    def __call__(self, unknowns: tuple[Any, ...], context: Context) -> tuple[Any, ...]:
-        return self.fn(unknowns, context)
-
-
-def test_an_implementation_runs_against_a_condition_map_in_closed_form():
-    '''`u^2 - k` with `k` in the context: no graph, no proof, no run.'''
+def test_an_implementation_runs_against_a_problem_posed_by_hand():
+    '''`u^2 - k` with `k` in the context: an interior of one node, and no run.'''
     condition = (definitions()[CLOSE]).condition
-    square    = Explicit(lambda u, context: (u[0] * u[0] - context[0],))
-    (u,), reports = newton(Posed(condition, (Steps, History), square, ()), (4.0,),
+    square    = interior([U, K], [R_U], lambda u, k: u * u - k)
+    (u,), reports = newton(Posed(condition, (Steps, History), square), (4.0,),
                            {Start: (1.0,), Budget: (50,)})
     assert math.isclose(u, 2.0, rel_tol=1e-12)
     assert reports[History][0][0] == 1.0 - 4.0 and len(reports[History][0]) > reports[Steps][0]
+
+
+def test_a_backend_wanting_some_of_the_conditions_runs_only_what_they_need():
+    '''Two conditions, each through a node of its own, the second through a whole solve beside
+    a node nothing wanted needs.'''
+    ran = []
+    def counted(name, reads, owns, fn):
+        return implemented(FunctionalNode(tuple(map(W, reads)), tuple(map(W, owns))),
+                           lambda *a: (ran.append(name), fn(*a))[1])
+    solve = with_driver(ConditionalNode(RelationalCondition((Relation(W('r'), None, Eq),), (), (W('v'),), ())),
+                        Newton, OrderedMap({Start: (W('v0'),), Budget: (W('n'),)}))
+    inside = Graph({W('A'): counted('A', ['x'], ['a'], lambda x: 2.0 * x),
+                    W('R'): counted('R', ['v', 'x'], ['r'], lambda v, x: v * v - x),
+                    W('S'): implemented(solve, newton),
+                    W('B'): counted('B', ['v', 'k'], ['b'], lambda v, k: v + k),
+                    W('C'): counted('C', ['b'], ['c'], lambda b: b)})
+    asked = RelationalCondition((Relation(W('a'), None, Eq), Relation(W('b'), None, Eq),
+                                 Relation(W('k'), None, Eq)), (), (X,), ())
+    posed   = Posed(asked, (), inside)
+    values  = {W('k'): 1.0, W('v0'): 1.0, W('n'): 50}
+    context = tuple(values[p] for p in posed.context_places)
+    every   = dict(zip(asked.reads, posed.conditions((9.0,), context), strict=True))
+    assert set(ran) == {'A', 'R', 'B', 'C'} and math.isclose(every[W('b')], 4.0)
+    for wanted, needs in (((W('a'),), {'A'}), ((W('b'),), {'R', 'B'}), ((W('k'),), set()), ((), set()),
+                          ((W('b'), W('a')), {'A', 'R', 'B'})):
+        ran.clear()
+        assert posed.conditions((9.0,), context, wanted) == tuple(every[p] for p in wanted)
+        assert set(ran) == needs
+
 
 # ---------------------------------------------------------------- what a backend supports
 

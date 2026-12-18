@@ -20,7 +20,7 @@ from cottax.core.conditional import Start, Steps
 from cottax.relational.contracts import FixedPointIteration, Minimisation, RootFinding
 from cottax.consumers.execution import Runnable
 from cottax.core.valued import with_values
-from cottax.consumers.execution.interface_types import ConditionMap, Posed
+from cottax.consumers.execution.interface_types import Posed
 import purposes
 from cottax.pytree.path import NodePath, VarPath
 from cottax.core.realisation import implemented
@@ -28,7 +28,7 @@ from cottax.relational import Eq, Le, Relation, RelationalCondition
 from cottax.relational.consumers.execution.jax_solvers.canonical_nlp import Canonical, canonical
 from cottax.relational.consumers.execution.jax_solvers import BFGS, Newton, Picard
 from cottax.relational.consumers.execution.jax_solvers.canonical_nlp import next_values
-from graphs import graph_of, driven as with_driver
+from graphs import graph_of, interior, driven as with_driver
 from cottax.consumers.execution import run
 
 
@@ -51,23 +51,18 @@ STARTS = purposes.Start()
 TIGHT = dict(rtol=1e-10, atol=1e-10)
 
 
-# ---------------------------------------------------------------- toy condition maps
+# ---------------------------------------------------------------- toy interiors
 
-class SquareGap(ConditionMap):
+def square_gap(u, z):
     '''`u * u - z` at the one condition, `z` the context.'''
-
-    def __call__(self, unknowns, context):
-        (u,), (z,) = unknowns, context
-        return (u * u - z,)
+    return u * u - z
 
 
-class TwoOfOne(ConditionMap):
+def two_of_one(u):
     '''Two scalar conditions of one unknown: `u0 * u0 - 4` and `u1 - 1` of a vector,
     or both of one scalar.'''
-
-    def __call__(self, unknowns, context):
-        u = jnp.atleast_1d(unknowns[0])
-        return (u[0] * u[0] - 4.0, u[-1] - 1.0)
+    u = jnp.atleast_1d(u)
+    return u[0] * u[0] - 4.0, u[-1] - 1.0
 
 
 # ---------------------------------------------------------------- the forms
@@ -108,9 +103,10 @@ def driven_node(condition, driver, reports=()):
                        | OrderedMap({Steps: tuple(reports)} if reports else {}))
 
 
-def posed(node, conditions) -> Posed:
-    '''What an implementation is posed for `node`, tried through `conditions`.'''
-    return Posed(node.condition, tuple(node.driver.reports), conditions, ())
+def posed(node, fn, *context) -> Posed:
+    '''What an implementation is posed for `node`, its interior `fn` of the unknowns and `context`.'''
+    return Posed(node.condition, tuple(node.driver.reports),
+                 interior((*node.condition.unknowns, *context), node.condition.reads_inside, fn))
 
 
 SQUARE_ROOT = RelationalCondition((Relation(V('r'), None, Eq),), (), (V('u'),), ())
@@ -122,10 +118,10 @@ def test_a_newton_reports_its_steps_only_when_asked():
     counts = driven_node(SQUARE_ROOT, RootFinding, [V('n')])
     start  = {Start: (jnp.asarray(1.0),)}
 
-    (u,), reports = Newton(**TIGHT)(posed(quiet, SquareGap()), (jnp.asarray(9.0),), start)
+    (u,), reports = Newton(**TIGHT)(posed(quiet, square_gap, V('z')), (jnp.asarray(9.0),), start)
     assert float(u) == pytest.approx(3.0, rel=1e-10) and reports == {}
 
-    (u,), reports = Newton(**TIGHT)(posed(counts, SquareGap()), (jnp.asarray(9.0),), start)
+    (u,), reports = Newton(**TIGHT)(posed(counts, square_gap, V('z')), (jnp.asarray(9.0),), start)
     ((steps,),) = reports.values()
     assert set(reports) == {Steps} and int(steps) > 1
 
@@ -133,22 +129,19 @@ def test_a_newton_reports_its_steps_only_when_asked():
 CALLS = []
 
 
-class CountedSquareGap(ConditionMap):
-    '''`SquareGap`, counting its calls: under optimistix's own jit, a call is a trace.'''
-
-    def __call__(self, unknowns, context):
-        CALLS.append(1)
-        (u,), (z,) = unknowns, context
-        return (u * u - z,)
+def counted_square_gap(u, z):
+    '''`square_gap`, counting its calls: under optimistix's own jit, a call is a trace.'''
+    CALLS.append(1)
+    return u * u - z
 
 
 def test_an_eager_newton_compiles_once_per_node_not_once_per_call():
-    '''What optimistix is handed is a module-level function, and the node and the map ride
-    in `args` as static keys, so a second solve of the same node is a cache hit.'''
+    '''What optimistix is handed is a module-level function, and what is posed rides in
+    `args` as a static key, so a second solve of the same node is a cache hit.'''
     node, start = driven_node(SQUARE_ROOT, RootFinding), 1.0
     CALLS.clear()
     for z in (4.0, 9.0, 16.0):
-        (u,), _ = Newton(**TIGHT)(posed(node, CountedSquareGap()), (jnp.asarray(z),),
+        (u,), _ = Newton(**TIGHT)(posed(node, counted_square_gap, V('z')), (jnp.asarray(z),),
                                   {Start: (jnp.asarray(start),)})
         assert float(u) == pytest.approx(math.sqrt(z), rel=1e-10)
         if z == 4.0:
@@ -161,11 +154,11 @@ def test_a_newton_counts_squareness_in_leaves_not_relations():
     node = driven_node(RelationalCondition((Relation(V('r1'), None, Eq),
                                             Relation(V('r2'), None, Eq)), (), (V('u'),), ()),
                        RootFinding)
-    (u,), _ = Newton(**TIGHT)(posed(node, TwoOfOne()), (), {Start: (jnp.asarray([1.0, 0.0]),)})
+    (u,), _ = Newton(**TIGHT)(posed(node, two_of_one), (), {Start: (jnp.asarray([1.0, 0.0]),)})
     assert u.tolist() == pytest.approx([2.0, 1.0], rel=1e-10)
 
     with pytest.raises(ValueError, match='gives 2 for 1'):
-        Newton(**TIGHT)(posed(node, TwoOfOne()), (), {Start: (jnp.asarray(1.0),)})
+        Newton(**TIGHT)(posed(node, two_of_one), (), {Start: (jnp.asarray(1.0),)})
 
 
 # ---------------------------------------------------------------- run through a graph

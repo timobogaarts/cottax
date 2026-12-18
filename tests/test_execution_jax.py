@@ -6,7 +6,7 @@ The map is `fn(y, args)` as it stands: the unknowns are optimistix's `y`, the co
 its `args`. A fixed point on a root finder is `test_solvers.py`'s.
 
 Run in float64 (`jax.enable_x64`, scoped to each test here), as a solve to a tight
-tolerance needs. What is pinned: the graph, its nodes and a condition map are static (hashable, compared
+tolerance needs. What is pinned: the graph, its nodes and what a solver is posed are static (hashable, compared
 by value), the inputs and the context are traced, so one trace serves every value.
 '''
 
@@ -27,7 +27,7 @@ from cottax.core.conditional import Start
 from cottax.relational.contracts import RootFinding
 from cottax.consumers.execution import Runnable
 from cottax.core.valued import with_values
-from cottax.consumers.execution.walk import InteriorConditionMap
+from cottax.consumers.execution.interface_types import Posed
 import purposes
 from cottax.pytree.path import NodePath, VarPath
 from cottax.core.realisation import implemented
@@ -144,34 +144,35 @@ def test_a_nested_solve_differentiates_through_the_inner_one_and_traces_once():
     assert len(traces) == 1
 
 
-# ---------------------------------------------------------------- the condition map
+# ---------------------------------------------------------------- the conditions as a function
 
-def condition_map(graph, problem):
-    '''The map `run` hands the driver of `problem`, outermost in `graph`.'''
+def posed_at(graph, problem):
+    '''What `run` hands the driver of `problem`, outermost in `graph`.'''
     (step,) = [s for s in Schedule.of(graph).steps if isinstance(s, Enclosed) and s.encloser == problem]
-    return InteriorConditionMap.posing(graph[problem], step.interior.graph)
+    node = graph[problem]
+    return Posed(node.condition, tuple(node.driver.reports), step.interior.graph)
 
 
-def test_the_condition_map_is_differentiable_in_the_unknowns():
-    cm = condition_map(SQUARE, N('h'))
-    assert cm.context_places == (V('z'),)
-    ((d,),) = jax.jacfwd(cm, argnums=0)((jnp.asarray(3.0),), (jnp.asarray(9.0),))
+def test_the_conditions_are_differentiable_in_the_unknowns():
+    posed = posed_at(SQUARE, N('h'))
+    assert posed.context_places == (V('z'),)
+    ((d,),) = jax.jacfwd(posed.conditions, argnums=0)((jnp.asarray(3.0),), (jnp.asarray(9.0),))
     assert float(d) == pytest.approx(6.0)          # d(u^2 - z)/du at u = 3
 
 
-def test_a_condition_map_is_a_static_key_and_its_context_is_traced():
-    '''Two maps built apart compare and hash alike, so a jit keyed on one serves the
+def test_what_is_posed_is_a_static_key_and_its_context_is_traced():
+    '''Two built apart compare and hash alike, so a jit keyed on one serves the
     other, and every context value, with one trace.'''
     traces = []
 
     @eqx.filter_jit
-    def at(cm, unknowns, context):
+    def at(posed, unknowns, context):
         traces.append(1)
-        return cm(unknowns, context)
+        return posed.conditions(unknowns, context)
 
-    first, second = condition_map(SQUARE, N('h')), condition_map(SQUARE, N('h'))
+    first, second = posed_at(SQUARE, N('h')), posed_at(SQUARE, N('h'))
     assert first is not second and first == second and hash(first) == hash(second)
-    for cm, z in ((first, 4.0), (second, 9.0)):
-        (r,) = at(cm, (jnp.asarray(2.0),), (jnp.asarray(z),))
+    for posed, z in ((first, 4.0), (second, 9.0)):
+        (r,) = at(posed, (jnp.asarray(2.0),), (jnp.asarray(z),))
         assert float(r) == pytest.approx(4.0 - z)
     assert len(traces) == 1

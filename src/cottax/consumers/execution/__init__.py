@@ -3,8 +3,9 @@ Running a realised graph in plain Python.
 
 Dependency:
 
-interface_types                  (what a driver's implementation is handed (Posed) and tries
- ||                               values through (ConditionMap))
+interface_types                  (what a driver's implementation is handed, Posed: the
+ ||                               condition, the reports asked back, and the interior as a
+ ||                               function of the unknowns)
  \/
 interface      refusals          (interface: what a feature registers, of a place, the
  ||             ||                DataStructure for its class; what a study chooses, what
@@ -13,9 +14,8 @@ walk <----------'                 refusals: every refusal kind)
  ||                              (walk: Runnable over realisation.Realised, every
  ||                               implementation callable, a driver's one of it; run, a graph
  ||                               proved that and core's Valued, on the values it carries: walk,
- ||                               the loop over the steps with an Env; InteriorConditionMap, a
- ||                               problem posed by its interior. No library's: the same under
- ||                               any engine)
+ ||                               the loop over the steps, or those some places need, with an
+ ||                               Env. No library's: the same under any engine)
  ||
  ||==> engines/                  (what one library needs of a graph it runs. jax: Jittable,
  ||                               every node a jit cache key; Traced, the run traced once: the
