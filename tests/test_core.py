@@ -538,6 +538,15 @@ def test_every_case_a_rule_can_name_has_wording():
     seen(unresolved(Graph({}, places={x: {Note: 1}, c: {Note: 2}}), {c: Wired(x)}))   # notes differ
     seen(violations(GraphWithValues, G({a: body(['k'], ['x'])}),
                     OrderedMap({Word('x'): 1.0, Word('z'): 2.0})))      # k missing, x owned, z none
+    from cottax.core.valued import Value, Valued, WithValues, WithoutValues
+    k, fed = Word('k'), G({a: toy(['k'], ['x'])})
+    seen(violations(WithValues, {}))                                     # names no place
+    seen(refusals(WithValues({Word('nowhere'): 1.0}), fed))             # a place the graph lacks
+    seen(refusals(WithValues({x: 1.0}), fed))                           # x computed
+    seen(refusals(WithValues({k: 2.0}), WithValues({k: 1.0}).apply(fed)))   # k valued already
+    seen(refusals(WithoutValues((k,)), fed))                            # k carries none
+    seen(Valued.check(fed))                                             # k unvalued
+    seen(Valued.check(Graph(fed.definitions, places={k: {Value: 1.0}, x: {Value: 2.0}})))  # x computed
 
     def finals(cls):
         return {s for c in cls.__subclasses__() for s in ({c} | finals(c))

@@ -1,14 +1,14 @@
 '''
 The plan's primitive ops, one per field of an `Edit`: `Insert`, `Delete`, `Replace`, `Nest`,
-`Unnest`. A primitive is any op that is one `Edit`, decided once off the graph; one change is one
+`Unnest`, and `SetPlaceAttribute` / `RemovePlaceAttribute` for `set_places`. A primitive is any op that is one `Edit`, decided once off the graph; one change is one
 `Edit` (lineage reads edits), so an op removing and rebuilding in place is a primitive too
 (`Contract`, `Combine`). Ops made of several changes are composites (`composite_ops.py`).
 '''
 
 from collections.abc import Collection, Iterator
 
-from ..maths.definition import NodeDefinition
-from ..frozen import OrderedMap, Violation, converted, as_ordered_map
+from ..maths.definition import Attribute, NodeDefinition
+from ..frozen import AbstractClassVar, OrderedMap, Violation, converted, as_ordered_map
 from ..maths.graph import Graph, NotBound
 from ..maths.places import Label, Place
 from .op import PrimitiveOp
@@ -114,6 +114,68 @@ class Replace[N: Label, V: Place](PrimitiveOp[N, V]):
         return f'replace({", ".join(str(n) for n in self.nodes)})'
 
 
+# ---------------------------------------------------------------- what a place carries
+
+def check_names_a_place(op: 'SetPlaceAttribute | RemovePlaceAttribute') -> Iterator[Violation]:
+    '''It names at least one place.'''
+    if not op.places:
+        yield NoPlaceNamed()
+
+
+def check_places_known(op: 'SetPlaceAttribute | RemovePlaceAttribute', graph: Graph) -> Iterator[Violation]:
+    '''Each place is one the graph names or holds an entry for.'''
+    known = {*graph.variables, *graph.places}
+    if unknown := tuple(p for p in op.places if p not in known):
+        yield PlaceUnknown(unknown)
+
+
+def check_place_settable(op: 'SetPlaceAttribute', graph: Graph) -> Iterator[Violation]:
+    '''No place carries one of the kind already.'''
+    if carrying := tuple(p for p in op.places if op.kind in graph.places.get(p, OrderedMap())):
+        yield PlaceAttributeAlreadySet(carrying, op.kind.__name__)
+
+
+class SetPlaceAttribute[N: Label, V: Place](PrimitiveOp[N, V]):
+    '''Set an attribute of one kind on some places, by place. A subclass names the kind.'''
+    kind   : AbstractClassVar[Attribute]
+    values : OrderedMap[V, object] = converted(as_ordered_map)
+    checks = (check_names_a_place,)
+    checks_graph = (check_places_known, check_place_settable)
+
+    @property
+    def places(self) -> tuple[V, ...]:
+        return tuple(self.values)
+
+    def _edit(self, graph: Graph[N, V]) -> Edit[N, V]:
+        return Edit(set_places={p: graph.places.get(p, OrderedMap()) | {self.kind: v}
+                                for p, v in self.values.items()})
+    def _places(self, graph: Graph[N, V]) -> dict[V, Relation[V]]:  return {}
+    def __repr__(self) -> str:
+        return (f'{type(self).__name__.lower()}('
+                + ', '.join(f'{p} <- {v!r}' for p, v in self.values.items()) + ')')
+
+
+def check_place_removable(op: 'RemovePlaceAttribute', graph: Graph) -> Iterator[Violation]:
+    '''Each place carries one of the kind to take off.'''
+    if bare := tuple(p for p in op.places if op.kind not in graph.places.get(p, OrderedMap())):
+        yield PlaceAttributeNotSet(bare, op.kind.__name__)
+
+
+class RemovePlaceAttribute[N: Label, V: Place](PrimitiveOp[N, V]):
+    '''The inverse of `SetPlaceAttribute`.'''
+    kind   : AbstractClassVar[Attribute]
+    places : tuple[V, ...]
+    checks = (check_names_a_place,)
+    checks_graph = (check_places_known, check_place_removable)
+
+    def _edit(self, graph: Graph[N, V]) -> Edit[N, V]:
+        return Edit(set_places={p: OrderedMap((k, a) for k, a in graph.places[p].items() if k is not self.kind)
+                                for p in self.places})
+    def _places(self, graph: Graph[N, V]) -> dict[V, Relation[V]]:  return {}
+    def __repr__(self) -> str:
+        return f'{type(self).__name__.lower()}({", ".join(map(str, self.places))})'
+
+
 # ----------------------------------------------------------------- violation finals
 
 class MadeNotHeld(Violation):
@@ -129,3 +191,30 @@ class Stranded(Violation):
     error    = ValueError
     template = ('{inner} in {outer} would lose one end and keep the other -- `Unnest` it first, '
                  'so a plan never quietly voids what an earlier op recorded')
+
+
+class NoPlaceNamed(Violation):
+    error    = ValueError
+    template = 'names no place, so there is no attribute to set or take off'
+
+
+class PlaceUnknown(Violation):
+    places : tuple
+    error    = KeyError
+    template = ('{places!r} are neither named by the graph nor hold an entry: an attribute is '
+                'set only on a place the graph has')
+
+
+class PlaceAttributeAlreadySet(Violation):
+    places    : tuple
+    attribute : str
+    error    = TypeError
+    template = ('{places!r} already carry a {attribute} -- replacing one with another in silence '
+                'is not an edit; take it off first')
+
+
+class PlaceAttributeNotSet(Violation):
+    places    : tuple
+    attribute : str
+    error    = TypeError
+    template = '{places!r} carry no {attribute}, so there is nothing to take off'

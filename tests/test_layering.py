@@ -101,10 +101,11 @@ CORE = (('cottax.core.maths', MATHS), ('cottax.core.frozen', ('cottax.core.froze
         ('cottax.core.plan', PLAN),
         ('cottax.core.conditional', (*PLAN, 'cottax.core.conditional')),
         ('cottax.core.refusal_kinds', (*DOOR, 'cottax.core.refusal_kinds')),
-        ('cottax.core.realisation', (*DOOR, 'cottax.core.realisation')))
+        ('cottax.core.realisation', (*DOOR, 'cottax.core.realisation')),
+        ('cottax.core.valued', (*DOOR, 'cottax.core.valued')))
 '''Each layer of core and what of cottax it may import, in order: the maths, its mints and
 answers in it; the plan over it; the condition node, its driver with it; `refusals`, their kinds. `realisation` may also take
-names from the front door `cottax.core`, which is `DOOR`.'''
+names from the front door `cottax.core`, which is `DOOR`. `valued` too.'''
 
 
 def _core_allows(module: str) -> tuple[str, ...]:
@@ -146,6 +147,7 @@ def test_core_refusals_holds_every_kind_the_maths_defines():
 REMEMBERED = {
     ('cottax.core.maths.rules', '_satisfies'),
     ('cottax.core.maths.graph', '_view'),
+    ('cottax.core.valued', 'without_values'),
 }
 '''Every function `remembered` on a value, by module: what a value keeps besides its fields
 and its own `cached_property`s, written from outside its class. One added is added here.'''

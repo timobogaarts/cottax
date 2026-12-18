@@ -15,7 +15,9 @@ from .maths.valid import (
 )
 from .maths.kinds import OwnsNothing, ReadOnBothSides, StatesNothing
 from .maths.valid import EndOwnsNothingInside, NestingLoop, SelfNested, Unbound
-from .plan.primitive_ops import MadeNotHeld, Stranded
+from .plan.primitive_ops import (
+    MadeNotHeld, NoPlaceNamed, PlaceAttributeAlreadySet, PlaceAttributeNotSet, PlaceUnknown, Stranded,
+)
 from .plan.composite_ops import (
     AlreadyCut, AttributeAlreadySet, AttributeNotSet,
     DoesNotRead, NoAttributeNamed, NoReaders, NotProduced, NotRenamed,
@@ -49,4 +51,5 @@ __all__ = [
     'AttributeAlreadySet', 'AttributeNotSet', 'NoAttributeNamed',
     'AlreadyNested', 'NameTaken', 'NamedTwice', 'NotBound', 'NotNested',
     'FactsUnaccounted', 'WiredDiffer',
+    'NoPlaceNamed', 'PlaceUnknown', 'PlaceAttributeAlreadySet', 'PlaceAttributeNotSet',
 ]
