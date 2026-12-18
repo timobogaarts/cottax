@@ -1,6 +1,6 @@
-'''`Drive`: every problem not yet implemented gets a backend -- an undriven one the first whose
-family accepts it, driven by that family at the places a rule gives; a driven one the first
-serving its family.'''
+'''
+Bulk assignment of drive from a Implementation that is accepted.
+'''
 
 from collections.abc import Iterator
 
@@ -42,12 +42,11 @@ def check_implementations_serve(op: 'Drive', graph: Graph) -> Iterator[Violation
 
 
 class Drive[N: Label, V: Place](Composite[N, V]):
-    '''Every problem not yet implemented, implemented by the first of `implementations`
-    serving it: an undriven one by the first whose family accepts it, and driven by that
-    family, each role's places named by the role (`AssignDriver`), each role of
-    `optional_chosen` wired where the family lists it optional; a driven one by the first serving its
-    family. The order of `implementations` is a priority: it decides, say, whether an
-    undriven fixed point is iterated or root-found. One already implemented is left alone.'''
+    '''
+    Assign a Driver to each unimplemented conditional node.
+
+    The first implementation that is accepted is chosen.
+    '''
 
     implementations : tuple[DriverImplementation, ...]
     optional_chosen : tuple[type[Role], ...] = ()

@@ -28,25 +28,26 @@ structures                       (Inputs, the key of a variable's own value; slo
  ||                               read_from, each read where a caller's structure holds it;
  ||                               unasked, what a structure holds that none reads; unvalued,
  ||                               valued_once, one value per input; Assessed, that lookup kept
- ||                               for asking; write_back, write_role)
+ ||                               for asking; write_back, write_role; Results, a run's values
+ ||                               asked for by name)
  \/
 drive                            (Drive: every undriven problem driven and implemented by the
  ||                               first implementation accepting it, its data and reports at
  ||                               the places a rule it is handed gives)
  \/
-part <-- declaration.interface   (part: Driving, `drive` as a surface's method, its role
-                                  places the field it holds; Running, a model valued and
-                                  run by name or from a caller's structures)
+part <-- surface.interface       (part: names read, and the above called on them, as a surface's
+                                  methods: Driving, `drive`; Running, a model valued and run by
+                                  name or from a caller's structures)
 
-Imported by name, not here: `engines.jax`; `walk`'s `blamed`.
+Imported by name, not here: `engines.jax`; `walk`'s `blamed`;
+`part`, what a surface joins: running a graph needs no surface.
 
 '''
 
 from .values import GraphWithValues, run
 from .walk import Runnable
-from .structures import Assessed, Inputs, read_from, slots, unasked, unvalued, valued_once, write_back, write_role
+from .structures import Assessed, Inputs, Results, read_from, slots, unasked, unvalued, valued_once, write_back, write_role
 from .drive import Drive
-from .part import Driving, Results, Running
 
-__all__ = ['GraphWithValues', 'Runnable', 'run', 'Inputs', 'read_from', 'slots', 'unasked', 'unvalued', 'valued_once', 'write_back', 'write_role', 'Drive', 'Driving',
-           'Running', 'Results', 'Assessed']
+__all__ = ['GraphWithValues', 'Runnable', 'run', 'Inputs', 'read_from', 'slots', 'unasked', 'unvalued', 'valued_once', 'write_back', 'write_role', 'Drive',
+           'Results', 'Assessed']

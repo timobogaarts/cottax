@@ -310,6 +310,15 @@ USES_NONE = ('cottax.consumers.surface',)
 declares, answers or runs a model, each a part of a surface.'''
 
 
+def test_running_a_graph_needs_no_surface():
+    '''Rule 4. Of execution, only `part`, what a surface joins, imports the surface, and nothing
+    else of execution imports `part`.'''
+    part = 'cottax.consumers.execution.part'
+    modules = [m for m in MODULES if _under(m, 'cottax.consumers.execution') and m != part]
+    assert _offences(modules, lambda m, n: not _under(n, 'cottax.consumers.surface', part),
+                     lazy_too=True) == {}
+
+
 def test_a_consumer_using_none_imports_no_other():
     '''Rule 4. A module of a consumer in `USES_NONE` imports, inside a function too, nothing
     of another consumer.'''

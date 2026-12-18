@@ -13,7 +13,8 @@ import pytest
 
 from cottax.core.frozen import OrderedMap, answers, violations
 from cottax.consumers.surface.interface import Locator
-from cottax.consumers.execution import Runnable, Inputs, Running, read_from, slots
+from cottax.consumers.execution import Runnable, Inputs
+from cottax.consumers.execution.part import Running
 from cottax.consumers.execution.interface import DataStructure
 from cottax.consumers.execution.refusals import ValuedTwice
 from cottax.core import FunctionalNode, Graph, answer_for_places
@@ -58,18 +59,7 @@ class Words(Locator):
     def node(self, s):  return W(s)
 
 
-@dataclass(frozen=True)
-class Hat:
-    '''A cut's copy of a word: `^hat.<word>`.'''
-
-    def __call__(self, word): return W(f'^hat.{word}')
-
-
-class OnWords(Running):
-    copies = Hat()
-
-
-s = OnWords(Words())
+s = Running(Words())
 
 
 START, BUDGET, STEPS = W('^start.u'), W('^budget.DiscA.close'), W('^steps.DiscA.close')
@@ -90,14 +80,6 @@ def test_only_what_is_read_from_a_structure_is_read():
     state = OrderedMap({X: 1.0, U: 2.0})
     assert dict(s.valued(flat(), BUDGETED | {Start: {U: 3.0}}, {Inputs: state}).values) \
         == {X: 1.0, BUDGET: 50, START: 3.0}
-
-
-def test_where_a_datum_is_read_is_the_at_handed_in():
-    state = OrderedMap({X: 1.0, U: 2.0, W('guess'): 5.0})
-    graph = flat()
-    found = read_from(graph, slots(graph, at=lambda unknown: W('guess')), {Start: state})
-    assert found == ((START, 5.0, "read_from[Start] at Word(segments=('guess',)), "
-                                  "for Word(segments=('u',))"),)
 
 
 def test_a_datum_the_graph_computes_is_not_read():

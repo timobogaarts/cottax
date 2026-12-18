@@ -22,6 +22,7 @@ import cottax.assemblies.jax as cx
 from cottax.consumers.execution import Runnable
 from cottax.consumers.execution.refusals import ForeignPlace, Unvalued, ValuedTwice
 from cottax.consumers.execution.interface import DataStructure
+from cottax.consumers.execution.structures import address
 from cottax.core import answer_for_places
 from cottax.pytree.consumers.execution import PytreeStructure, completed
 import purposes
@@ -213,6 +214,12 @@ def test_what_a_structure_holds_is_unread_or_overwritten_where_no_open_slot_read
     tree  = {'a': 1.0, 'b': 2.0, 'k': 3.0}                  # a copy reads what it copies
     cycle = cx.flat.assess(_cycle(), read_from={cx.Inputs: tree, Start: tree})
     assert (cycle.unread, cycle.overwritten) == ((), (V('a'),))
+
+
+def test_a_copy_is_addressed_at_what_it_copies_and_no_other_purpose_is_dropped():
+    u, copy = V('u'), purposes.Copy()
+    assert [address(x) for x in (u, copy(u), copy(copy(u)))] == [u, u, u]
+    assert address(START(u)) == START(u) and address(copy(START(u))) == START(u)
 
 
 def test_only_what_was_given_is_assessed():

@@ -7,7 +7,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from ..core import (
-    Closure, Copy, Mint, PlaceToPlace,
+    Closure, Copy, Mint,
 )
 from ..consumers.architectures.cut_rules import (
     ByName, GaussSeidel, GaussSeidelMinimal, GaussSeidelOrdered, Jacobi, NoCuts,
@@ -19,8 +19,9 @@ from ..consumers.architectures import (
     Architecting, CloseFunctionalCycles, Combine, Coupled, Disciplines, IndividualFeasible, Monolithic,
     MultidisciplinaryFeasible, Resolution, Simultaneous, Solves,
 )
-from ..consumers.execution import Runnable, Drive, Driving, Inputs, Results, Running
+from ..consumers.execution import Runnable, Drive, Inputs, Results
 from ..consumers.execution.engines.jax import Jittable, Traced
+from ..consumers.execution.part import Driving, Running
 from ..consumers.architectures.interface import Closing
 from ..pytree.path import DictKey, GetAttrKey, SequenceKey
 from ..pytree.consumers.execution import completed
@@ -74,8 +75,6 @@ from ..consumers.visualization.latex import LatexFormatter
 class ShippedSurface(RelationalDeclaring, OdeDeclaring, RelationalEditing, Architecting,
                      Driving, Running):
     '''The surface a study writes through: every shipped part, at the pair's defaults.'''
-
-    copies      : PlaceToPlace = Copy()
 
     @property
     def closing(self) -> Closing:
