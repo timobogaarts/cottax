@@ -385,12 +385,12 @@ CASES : list[Case] = [
 
 IDS = [c.id for c in CASES]
 
-QUERIES = ('nodes', 'owners', 'readers', 'owned_variables', 'read_variables',
+QUERIES = ('nodes', 'owner', 'owners', 'readers', 'owned_variables', 'read_variables',
            'variables', 'boundary_inputs', 'boundary_outputs')
 
 TUPLE_QUERIES = ('nodes', 'owned_variables', 'read_variables', 'variables', 'boundary_inputs', 'boundary_outputs')
 
-ON_THE_EDGES = {'owners'}
+ON_THE_EDGES = {'owner'}
 '''The queries the dependency view answers; the rest are read off the stored graph.'''
 
 

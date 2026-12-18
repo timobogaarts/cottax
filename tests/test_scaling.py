@@ -311,7 +311,7 @@ def test_a_scale_read_from_the_solve_itself_is_refused():
     def scaling_from(y2):
         return flat.scaling(unknowns={COPY: y2})
 
-    with pytest.raises(ValueError, match='driver'):
+    with pytest.raises(ValueError, match='read before the block runs'):
         flat.run(study(scaling_from, optional=(cx.Scales,)), {cx.Start: STARTS})
 
 
