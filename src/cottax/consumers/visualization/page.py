@@ -2,7 +2,9 @@
 The interactive page around pictures rendered in Python, one view per picture: pan, Ctrl+scroll
 zoom and **Fit**; hover (a tooltip and the row and column lit, read off a picture's `data-i`,
 `data-r`, `data-c`, `data-v`); CSS toggles; frames under a slider, the steps a frame changed
-haloed, a picture two frames share shipped once; the key a strip outside what pans.
+haloed if asked, a picture two frames share shipped once; a switch's arm picked, what only the
+others need faded (`data-of` the steps a shape is drawn for, `data-in` the first and last a
+ring holds); the key a strip outside what pans.
 '''
 
 from __future__ import annotations
@@ -69,6 +71,13 @@ _CSS = '''
   flex:0 0 auto;font-size:12px;color:__MUTED__}
 .key:empty{display:none}
 .key span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.picks{display:flex;flex-wrap:wrap;gap:4px 14px;padding:4px 8px;border-bottom:1px solid __RULE__;
+  flex:0 0 auto}
+.picks:empty{display:none}
+.picks label{display:inline-flex;align-items:center;gap:6px}
+.picks select{font:inherit;padding:1px 4px;border:1px solid __RULE__;border-radius:5px;
+  background:__SURFACE__;color:inherit;max-width:36ch}
+.faded{opacity:.18}
 .stage{position:relative;overflow:hidden;height:min(72vh,680px);cursor:grab;background:__SURFACE__}
 :host([data-fill]) .stage{flex:1 1 auto;height:auto;min-height:0}
 .stage.drag{cursor:grabbing}
@@ -76,7 +85,7 @@ _CSS = '''
 text{pointer-events:none}
 [data-i],[data-v]{cursor:default}
 .hl{filter:drop-shadow(0 0 2px __ACCENT__)}
-.changed{filter:drop-shadow(0 0 3px __ACCENT__) drop-shadow(0 0 1px __ACCENT__)}
+:host(:not([data-nochanges])) .changed{filter:drop-shadow(0 0 3px __ACCENT__) drop-shadow(0 0 1px __ACCENT__)}
 .tip{position:fixed;z-index:2147483647;pointer-events:none;background:__SURFACE__;color:__INK__;
   border:1px solid __RULE__;border-radius:6px;padding:6px 9px;font:13px __FACE__;
   white-space:pre;max-width:60ch;max-height:60vh;overflow:hidden;box-shadow:0 2px 10px #0003;
@@ -94,6 +103,7 @@ ROOT.innerHTML = __SHELL__;
 const SVGS = __SVGS__, FRAMES = __FRAMES__, VIEWS = __VIEWS__;
 const stage = ROOT.querySelector('.stage'), tip = ROOT.querySelector('.tip');
 let frame = FRAMES.length - 1, view = 0, tf = {s: 1, x: 0, y: 0}, svg = null;
+const picked = {};                      // the option picked, by the name of what it is picked in
 const current = () => FRAMES[frame].views[view];
 
 const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -112,9 +122,37 @@ function swatch(e){
           : e.shape === 'square' ? '<rect '+a+' x="3" y="1" width="11" height="11" rx="2"/>'
           : e.shape === 'open' ? '<rect fill="'+e.fill+'" x="1" y="1" width="17" height="11" rx="2"/>'
               + '<path fill="none" stroke="'+e.stroke+'" stroke-width="1.4" d="M7,1 H1 V12 H7 M12,1 H18 V12 H12"/>'
-          : '<rect '+a+' x="1" y="1" width="17" height="11" rx="2"/>';
+          : '<rect '+a+(e.shape === 'dashed' ? ' stroke-dasharray="3 2"' : '')+' x="1" y="1" width="17" height="11" rx="2"/>';
   const t = e.title ? ' title="' + esc(e.title).replace(/"/g,'&quot;') + '"' : '';
   return '<span'+t+'><svg width="20" height="13" viewBox="0 0 20 13">' + s + '</svg>' + esc(e.text) + '</span>';
+}
+// Pick one of a switch's arms: what only its others need is faded, and stays in its place.
+function pickers(){
+  const box = ROOT.querySelector('.picks');
+  box.innerHTML = '';
+  for (const p of (current().picks || [])){
+    const label = document.createElement('label'), sel = document.createElement('select');
+    label.textContent = p.name;
+    ['all', ...p.options].forEach((o, i) => sel.add(new Option(o, i ? i - 1 : '')));
+    sel.value = picked[p.name] ?? '';
+    sel.addEventListener('change', () => { picked[p.name] = sel.value; fade(); });
+    label.append(sel); box.append(label);
+  }
+}
+function fade(){
+  const on = (current().picks || []).filter(p => (picked[p.name] ?? '') !== '');
+  const off = i => on.some(p => p.needed[i] && !p.needed[i].includes(+picked[p.name]));
+  for (const el of svg.querySelectorAll('[data-of],[data-i],[data-r],[data-in]')){
+    const d = el.dataset;
+    let out;
+    if (d.in !== undefined){
+      const [lo, hi] = d.in.split(' ').map(Number);
+      out = Array.from({length: hi - lo + 1}, (_, k) => lo + k).every(off);
+    } else if (d.of !== undefined) out = d.of.split(' ').some(off);
+    else if (el.parentNode.closest('[data-of]')) continue;      // faded with what holds it
+    else out = [d.i, d.r, d.c].some(off);
+    el.classList.toggle('faded', out);
+  }
 }
 function show(i){
   frame = Math.max(0, Math.min(FRAMES.length - 1, i));
@@ -133,6 +171,7 @@ function show(i){
     ROOT.querySelector('[data-act="prev"]').disabled = frame === 0;
     ROOT.querySelector('[data-act="next"]').disabled = frame === FRAMES.length - 1;
   }
+  pickers(); fade();
   apply();
 }
 
@@ -269,8 +308,8 @@ def page(svgs: Sequence[str], frames: Sequence[dict], *, style: Style,
     The page. `svgs` are the pictures, `frames` what the slider steps through, each
     `{'label', 'tip', 'views'}` -- one view per name in `views` (the XDSM and the N2 of
     one graph, say, swapped by a button), each `{'svg': index, 'rows', 'changed',
-    'legend'}`: `legend` the key, drawn in a strip the pictures pan and zoom under, each
-    entry `{'shape': 'hex' | 'band' | 'open' | 'square', 'fill', 'stroke', 'text'}` and
+    'picks', 'legend'}`: `picks` what can be picked (`kinds.picks`), `legend` the key, drawn in a strip the pictures pan and zoom under, each
+    entry `{'shape': 'hex' | 'band' | 'open' | 'dashed' | 'square', 'fill', 'stroke', 'text'}` and
     an optional `title`, what hovering it says; `rows`
     a list per step of `{'name', 'group', 'kind', 'driven', 'reads', 'nr', 'writes',
     'nw'}` in that picture's order, `changed` the step indices to halo. `toggles` are
@@ -304,7 +343,7 @@ def page(svgs: Sequence[str], frames: Sequence[dict], *, style: Style,
     shell = (f'<style>{css}</style>'
              f'<div class="bar"><button type="button" data-act="fit">Fit</button>{buttons}'
              f'<span class="note">{attr(note)}</span></div>{slider}'
-             f'<div class="key"></div><div class="stage"></div><div class="tip"></div>')
+             f'<div class="picks"></div><div class="key"></div><div class="stage"></div><div class="tip"></div>')
     script = _JS
     for token, value in (('__UID__', _js(uid)), ('__SHELL__', _js(shell)),
                          ('__SVGS__', _js(list(svgs))), ('__FRAMES__', _js(list(frames))),

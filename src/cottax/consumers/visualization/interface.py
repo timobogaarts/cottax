@@ -34,6 +34,9 @@ class InsideDrawing(Answer):
 
     about = (Condition, AbstractConditionalNode)
 
+    legend : AbstractVar[str]
+    '''What a key says of one part, whichever it is.'''
+
     @abstractmethod
     def sections(self, node: Any, interior: Graph) -> tuple[Section, ...]:
         '''The parts of `interior`: every node in one, a part reading only those before it.'''

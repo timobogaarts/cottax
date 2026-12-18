@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 765 165" width="765" height="165" font-family="ui-sans-serif,system-ui,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" fill="#3d3330">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#3d3330"/></marker></defs>
+<rect width="765" height="165" rx="8" fill="#ffffff"/>
+<rect x="90" y="62" width="120" height="56" rx="28" fill="#d9e7f8" stroke="#2a78d6" stroke-width="1.5"/><text x="150" y="86" text-anchor="middle" font-weight="600">cruise</text><text x="150" y="104" text-anchor="middle" font-size="12" fill="#7d716c">PID</text>
+<rect x="345" y="62" width="120" height="56" rx="28" fill="#fbe2d8" stroke="#eb6834" stroke-width="1.5"/><text x="405" y="86" text-anchor="middle" font-weight="600">dock</text><text x="405" y="104" text-anchor="middle" font-size="12" fill="#7d716c">MPC</text>
+<rect x="600" y="62" width="120" height="56" rx="28" fill="#dfe8da" stroke="#4f7a37" stroke-width="1.5"/><text x="660" y="86" text-anchor="middle" font-weight="600">hold</text><text x="660" y="104" text-anchor="middle" font-size="12" fill="#7d716c">LQR</text>
+<path d="M200,72 Q277.5,32 355,72" fill="none" stroke="#3d3330" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="277" y="40" text-anchor="middle" font-size="13" fill="#3d3330" font-style="italic">x &gt; −3</text>
+<path d="M355,108 Q277.5,148 200,108" fill="none" stroke="#3d3330" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="277" y="148" text-anchor="middle" font-size="13" fill="#3d3330" font-style="italic">x &lt; −4</text>
+<path d="M455,72 Q532.5,32 610,72" fill="none" stroke="#3d3330" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="532" y="40" text-anchor="middle" font-size="13" fill="#3d3330" font-style="italic">|x| &lt; 0.1 and |v| &lt; 0.1</text>
+<path d="M610,108 Q532.5,148 455,108" fill="none" stroke="#3d3330" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="532" y="148" text-anchor="middle" font-size="13" fill="#3d3330" font-style="italic">|x| ≥ 0.5</text>
+
+</svg>

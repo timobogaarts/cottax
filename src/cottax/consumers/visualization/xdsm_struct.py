@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from itertools import chain
 from ...core import Graph, Dependencies
 from ...core import Plan
@@ -13,9 +13,9 @@ from .interface import Formatter
 from ...core.frozen import first
 from .lookup import namespace_of, spell_plain
 from .refusals import spelled_apart
-from .interface_types import Text
+from .interface_types import Kind, Text
 from .kinds import (answered, block_type, by_name, drawn_of, key_entry, part_records,
-                    part_stroke, problem_type_of, stated_shape)
+                    picks, problem_type_of, ring_stroke, stated_shape)
 from .naming import PlainFormat, marked, shown
 from .sequencing import Block, graph_drawn, ordered_graph, walk
 from .style import Style
@@ -29,8 +29,10 @@ RING_LEVELS = 3
 def ring_class(kind: str, depth: int) -> str:
     '''
     The CSS class a ring is drawn with: a solve's by its depth (`group-nested` below the
-    top), a block run in order `group-ff` at every depth.
+    top), a block run in order `group-ff` and a part of a solve `group-part` at every depth.
     '''
+    if kind == 'part':
+        return 'group group-part'
     nested = ' group-nested' if depth else ''
     return 'group-ff' if kind == 'run' else f'group group-l{depth % RING_LEVELS}{nested}'
 
@@ -60,10 +62,10 @@ def key_entries(struct: dict, sty: Style) -> list[dict]:
            for name, kind in struct['kinds'].items() if name in shown]
     if 'stated' in shown:
         out.append({**key_entry(None, sty), 'class': 'prob prob-stated'})
-    return out + ring_entries(struct.get('blocks', []), sty)
+    return out + ring_entries(struct.get('blocks', []), struct['kinds'], sty)
 
 
-def ring_entries(rings: Iterable[dict], sty: Style) -> list[dict]:
+def ring_entries(rings: Iterable[dict], kinds: Mapping[str, Kind], sty: Style) -> list[dict]:
     '''
     The key's entries for rings, each a record with `ring` (`'solve'`, `'part'` or `'run'`), `depth`
     and `type`: each part of a solve by its name, each depth of solve ring, a block run in order where the style draws one, a
@@ -73,15 +75,14 @@ def ring_entries(rings: Iterable[dict], sty: Style) -> list[dict]:
     '''
     rings = list(rings)
     out : list[dict] = []
-    for depth in sorted({b['depth'] for b in rings if b['ring'] == 'solve'}):
+    for depth in sorted({b['level'] for b in rings if b['ring'] == 'solve'}):
         out.append({'shape': 'band', 'fill': sty.band(depth) or sty.surface,
                     'stroke': sty.band_stroke, 'text': ring_text('solve', depth),
                     'class': ring_class('solve', depth)})
-    for b in rings:
-        if b['ring'] == 'part':
-            out.append({'shape': 'band', 'fill': sty.band(b['depth']) or sty.surface,
-                        'stroke': part_stroke(b['nth'], sty), 'text': b['part'],
-                        'class': ring_class('part', b['depth'])})
+    for legend, stroke in dict.fromkeys((b['legend'], ring_stroke(b['type'], kinds, sty))
+                                        for b in rings if b['ring'] == 'part'):
+        out.append({'shape': 'dashed', 'fill': sty.surface, 'stroke': stroke, 'text': legend,
+                    'class': ring_class('part', 0)})
     if sty.run_ring is not None and any(b['ring'] == 'run' for b in rings):
         out.append({'shape': 'band', 'fill': sty.surface, 'stroke': sty.run_ring,
                     'text': ring_text('run', 0), 'class': ring_class('run', 0)})
@@ -140,7 +141,8 @@ def xdsm_struct(
     `driven` (the driven steps), `kinds` (each category present, its `Kind`); when present,
     `slots` (a condition node's slots, `(label, reads)` each), `step_groups` (step to
     its enclosing name, as the N2 groups it) and `blocks` (one record per ring, outermost
-    first: `steps`, `ring` `'solve'`, `'part'` or `'run'`, `depth`, `type`).
+    first: `steps`, `ring` `'solve'`, `'part'` or `'run'`, `depth`, `level` (`Block`), `type`). `picks`: what a
+    page lets be picked (`kinds.picks`).
     '''
     graph = graph_drawn(graph)
     if not graph.nodes:
@@ -188,6 +190,7 @@ def xdsm_struct(
                      if (s := stated_shape(graph[n])) is not None},
         'driven'  : {step(n) for n in names if n in driven},
     }
+    struct['picks'] = picks(graph, names)
     struct['kinds'] = by_name(d.kind for n in names if (d := drawn_of(graph[n])) is not None)
     # every condition node's slots; `render_xdsm_svg` draws a requirement's and a `slotted`
     # category's, or all
@@ -208,9 +211,9 @@ def xdsm_struct(
         struct['step_groups'] = groups
     if ringed is not None:
         struct['blocks'] = [{'steps': [step(n) for n in sorted(b.nodes, key=rank.__getitem__)],
-                             'ring': 'solve' if b.solved else 'run', 'depth': b.depth,
+                             'ring': 'solve' if b.solved else 'run', 'depth': b.depth, 'level': b.level,
                              'type': block_type(b), **part}
-                            for b, part in zip(ringed, part_records(ringed), strict=True)]
+                            for b, part in zip(ringed, part_records(graph, ringed), strict=True)]
 
     return struct
 

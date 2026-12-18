@@ -30,16 +30,18 @@ class SwitchDrawing(NodeDrawing):
     '''`SWITCH`: each arm's places and the selector, a slot each.'''
 
     def drawn(self, node: SwitchCondition) -> Drawn:
-        arms = zip(*(c.arms for c in node.chooses), strict=True)
+        arms = tuple(zip(*(c.arms for c in node.chooses), strict=True))
         return Drawn(SWITCH, (*(Slot((Text(str(i), str(i)),), tuple(dict.fromkeys(ps)))
                                 for i, ps in enumerate(arms)),
-                              Slot((SELECTOR,), (node.selector,))))
+                              Slot((SELECTOR,), (node.selector,))), len(arms))
 
 
 @answers(SwitchCondition)
 class ArmsDrawing(InsideDrawing):
     '''The nodes needed by the same arms are a section, the most shared first: what a node reads
     is needed by every arm the node is.'''
+
+    legend = 'arm of a switch (one is run)'
 
     def sections(self, node: SwitchCondition, interior: Graph) -> tuple[Section, ...]:
         deps = Dependencies.of(interior)
@@ -49,5 +51,5 @@ class ArmsDrawing(InsideDrawing):
         needed : dict[tuple[int, ...], list] = {}
         for n in interior.nodes:
             needed.setdefault(tuple(i for i, arm in enumerate(arms) if n in arm), []).append(n)
-        return tuple(Section(f'arm{"s" if len(by) > 1 else ""} {", ".join(map(str, by))}', tuple(ns))
+        return tuple(Section(f'arm{"s" if len(by) > 1 else ""} {", ".join(map(str, by))}', tuple(ns), by)
                      for by, ns in sorted(needed.items(), key=lambda kv: (-len(kv[0]), kv[0])))

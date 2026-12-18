@@ -19,7 +19,7 @@ from .page import TIP_VARS, Pictures, changed
 from .interface import Formatter
 from .interface_types import Kind
 from .kinds import (answered, block_type, by_name, category_of, key_entry, problem_type_of,
-                    part_records, part_stroke, ring_stroke)
+                    part_records, picks, ring_stroke)
 from .naming import PlainFormat, marked, markup_html, shown
 from .svg import (BASE_FONT_SIZE, SvgDoc, attr, cut_hexagon, cut_rect, hexagon, label, tw,
                   xesc)
@@ -129,7 +129,7 @@ def matrix_struct(graph, *, order: str | Sequence[Label] = 'structure',
     type, driven, minted, depth, reads, writes), `cells` (row, column, the variables, the
     source's colour), `bands` (a contiguous run of one group, per nesting level of the
     groups), `boxes` (a solve contiguous in this order: rows, depth, the type answering
-    it), `legend` (each group and its count), `kinds` (each category drawn, its name to
+    it), `picks` (`kinds.picks`), `legend` (each group and its count), `kinds` (each category drawn, its name to
     its `Kind`, in row order), `nodes` (the order) and `summary` counts. A group's hue is fixed by the graph's binding order, so one graph
     is coloured alike in every order; `colours` pins an outermost group's hue by name,
     for several graphs drawn alike.
@@ -144,14 +144,14 @@ def matrix_struct(graph, *, order: str | Sequence[Label] = 'structure',
 
     depth = {n: 0 for n in names}
     boxes = []
-    for b, part in zip(blocks, part_records(blocks), strict=True):
+    for b, part in zip(blocks, part_records(g, blocks), strict=True):
         if not b.solved and not part:
             continue
         for m in b.nodes if not part else ():
             depth[m] = max(depth[m], b.depth + 1)
         rows = sorted(index[m] for m in b.nodes)
         if rows[-1] - rows[0] + 1 == len(rows):             # boxed where contiguous
-            boxes.append({'lo': rows[0], 'hi': rows[-1], 'depth': b.depth, 'type': block_type(b),
+            boxes.append({'lo': rows[0], 'hi': rows[-1], 'depth': b.depth, 'level': b.level, 'type': block_type(b),
                           **part})
 
     def ports(vars_) -> tuple[list[str], int]:
@@ -203,7 +203,7 @@ def matrix_struct(graph, *, order: str | Sequence[Label] = 'structure',
                'count': sum(1 for n in names if at[n] == grp)}
               for grp in dict.fromkeys(at[n] for n in names) if grp]
     return {'rows': rows, 'cells': cells, 'bands': bands, 'boxes': boxes,
-            'legend': legend, 'kinds': kinds, 'nodes': names,
+            'picks': picks(g, names), 'legend': legend, 'kinds': kinds, 'nodes': names,
             'summary': {'nodes': len(rows), 'marks': len(cells),
                         'backward': sum(1 for c in cells if c['r'] > c['c']),
                         'solves': sum(1 for b in boxes if b.get('ring') != 'part')}}
@@ -228,7 +228,7 @@ def grouped_struct(struct: dict) -> dict:
              'size': of.count(i)} for i, g in enumerate(order)]
     cells = [{'r': r, 'c': c, 'n': n, 'v': [], 'colour': rows[r]['colour']}
              for (r, c), n in counts.items()]
-    return {**struct, 'rows': rows, 'cells': cells, 'bands': [], 'boxes': [], 'kinds': {},
+    return {**struct, 'rows': rows, 'cells': cells, 'bands': [], 'boxes': [], 'picks': [], 'kinds': {},
             'summary': {**struct['summary'], 'groups': len(rows)}}
 
 
@@ -250,7 +250,7 @@ def key(struct: dict, sty: Style, *, outermost: bool = False) -> list[dict]:
                      for b in struct['bands'] if b['level'] == 0}.values()) + kinds
     groups = [{'shape': 'square', 'fill': e['colour'], 'stroke': e['colour'],
                'text': f'{e["group"]} ({e["count"]})'} for e in struct['legend']]
-    return groups + kinds + ring_entries(({'ring': 'solve', **b} for b in struct['boxes']), sty)
+    return groups + kinds + ring_entries(({'ring': 'solve', **b} for b in struct['boxes']), struct['kinds'], sty)
 
 
 def draw_key(entries: Sequence[dict], *, x0: float, y0: float, right: float, size: float,
@@ -278,15 +278,16 @@ def draw_key(entries: Sequence[dict], *, x0: float, y0: float, right: float, siz
             parts.append(f'<polygon points="{hexagon_at(x + side / 2, y + side / 2)}" '
                          f'fill="{e["fill"]}" stroke="{e["stroke"]}" stroke-width="{n(stroke)}"'
                          + close)
-        elif e['shape'] in ('band', 'open'):          # a box, as the matrix draws one
+        elif e['shape'] in ('band', 'open', 'dashed'):          # a box, as the matrix draws one
             square = f'<rect x="{n(x)}" y="{n(y)}" width="{n(side)}" height="{n(side)}" '
             if e['shape'] == 'open' and cut:
                 parts.append(square + f'fill="{e["fill"]}"/>')
                 parts += [f'<path d="{d}" fill="none" stroke="{e["stroke"]}" '
                           f'stroke-width="{n(stroke)}"/>' for d in cut_rect(x, y, side, side, 0.0, cut)]
             else:
+                dash = f' stroke-dasharray="{n(side / 5)} {n(side / 7)}"' if e['shape'] == 'dashed' else ''
                 parts.append(square + f'fill="{e["fill"]}" stroke="{e["stroke"]}" '
-                             f'stroke-width="{n(stroke)}"/>')
+                             f'stroke-width="{n(stroke)}"{dash}/>')
         else:
             corner = '' if rx is None else f' rx="{n(rx)}"'
             parts.append(f'<rect x="{n(x)}" y="{n(y)}" width="{n(side)}" height="{n(side)}"'
@@ -318,25 +319,40 @@ def _svg(struct: dict, sty: Style, *, names: bool, colour: bool, cell: float,
     ink = sty.ink
     parts: list[str] = []
 
-    # One pitch everywhere: a solve's box runs along the cell boundaries, and the node in
-    # its corner overruns it a little -- accepted, for a grid that stays one grid.
-    bsw  = max(cell / 14, 0.8)                             # a box's stroke
+    # One pitch everywhere: a solve's box runs just inside the cell boundaries, a step further
+    # where a box around it has its edge there too, and every node is of one size, clear of them.
+    fine = cell >= FINE_CELL
+    bsw  = max(cell / 18, 0.8)                             # a box's stroke
+    nsw  = max(cell / 16, 0.6) if fine else max(cell / 12, 0.6)          # a node's
     at   = [k * cell for k in range(n + 1)]                # where each cell starts
     L    = n * cell
     W, H = x0 + L + 8, y0 + L + 8
-    air  = cell * 0.05                                     # a node's own margin in its cell
 
-    def box(b):
-        lo = at[b['lo']]
-        return x0 + lo, y0 + lo, at[b['hi']] + cell - lo
+    boxes = struct['boxes']
+    lanes_of = [{edge: sum(o['depth'] < b['depth'] and o['lo'] <= b['lo'] and b['hi'] <= o['hi']
+                           and o[edge] == b[edge] for o in boxes) for edge in ('lo', 'hi')} for b in boxes]
+    most  = max((n for ls in lanes_of for n in ls.values()), default=0)
+    rim   = 0.02 * cell if fine else 0.0                   # a box's edge, in from the boundary
+    step  = min(1.3 * bsw, cell / 4 / max(most, 1))
+    # a node's margin in its cell: as large as a mark, unless the innermost edge needs more
+    pad   = max(0.18 * cell, rim + most * step + (bsw + nsw) / 2) if fine else 0.05 * cell
 
-    for b in struct['boxes']:                              # the solves, as ground
-        fill = sty.band(b['depth']) or 'none'
-        x, y, w = box(b)
-        parts.append(f'<rect class="area" x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" '
+    # what the innermost box starting, and ending, at a node takes of its cell
+    taken = {edge: {i: rim + step * max(ls[edge] for b, ls in zip(boxes, lanes_of, strict=True) if b[edge] == i)
+                    for i in {b[edge] for b in boxes}} for edge in ('lo', 'hi')}
+
+    def box(b, ls):
+        lo = at[b['lo']] + rim + ls['lo'] * step
+        return x0 + lo, y0 + lo, at[b['hi']] + cell - rim - ls['hi'] * step - lo
+
+    for b, ls in zip(boxes, lanes_of, strict=True):       # the solves, as ground
+        if b.get('ring') == 'part':                        # an arm is shaded as what holds it
+            continue
+        fill = sty.band(b['level']) or 'none'
+        x, y, w = box(b, ls)
+        parts.append(f'<rect class="area" data-in="{b["lo"]} {b["hi"]}" x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" '
                      f'height="{w:.1f}" fill="{fill}"/>')
     # the grid: a hairline at every boundary, in translucent ink (see the stylesheet)
-    fine = cell >= FINE_CELL
     for k in (range(n + 1) if fine else ()):
         t = at[k]
         parts.append(f'<line class="grid" x1="{x0:.1f}" y1="{y0 + t:.1f}" '
@@ -347,19 +363,19 @@ def _svg(struct: dict, sty: Style, *, names: bool, colour: bool, cell: float,
     # and cut open until driven, at least `problem_mark` across and drawn last
     hexagons: list[str] = []
     for i, r in enumerate(rows):
-        x, y = x0 + at[i], y0 + at[i]
-        sw = f'{max(cell / 12, 0.6):.2f}'
-        pad, side = air, cell - 2 * air                    # the whole cell, less its margin
+        off  = (taken['lo'].get(i, 0.0) - taken['hi'].get(i, 0.0)) / 2     # midway in what is left
+        x, y = x0 + at[i] + off, y0 + at[i] + off
+        sw, side = f'{nsw:.2f}', cell - 2 * pad
         if r['kind']:
             fill, stroke = sty.fill(colour_of(struct['kinds'], r['kind']), r['driven']), r['hue']
             side = max(side, problem_mark)
-            sw = f'{max(side / 12, 0.6):.2f}'
-            pts = hexagon(x + cell / 2, y + cell / 2, side, side * 0.8, side / BASE_FONT_SIZE,
+            sw = f'{max(side / 12, nsw):.2f}'
+            pts = hexagon(x + cell / 2, y + cell / 2, side, side * 0.9, side / BASE_FONT_SIZE,
                            cap=side * 0.22)
             if sty.cuts and not r['driven']:
                 hexagons.append(f'<polygon class="diag" data-i="{i}" points="{pts}" '
                                 f'fill="{fill}" stroke="none"/>')
-                hexagons += [f'<path d="{d}" fill="none" stroke="{stroke}" stroke-width="{sw}"/>'
+                hexagons += [f'<path data-of="{i}" d="{d}" fill="none" stroke="{stroke}" stroke-width="{sw}"/>'
                              for d in cut_hexagon(pts, x + cell / 2, side * sty.cut_em / 3)]
             else:
                 hexagons.append(f'<polygon class="diag" data-i="{i}" points="{pts}" '
@@ -385,16 +401,18 @@ def _svg(struct: dict, sty: Style, *, names: bool, colour: bool, cell: float,
                          f'y="{y + cell / 2 + font_size * 0.35:.1f}" text-anchor="middle" '
                          f'font-size="{font_size:.1f}">{c["n"]}</text>')
     # the solves' edges, over the marks: the driver's hue, cut open where none answers
-    for b in struct['boxes']:
-        x, y, w = box(b)
-        stroke = (part_stroke(b['nth'], sty) if b.get('ring') == 'part' else
-                  ring_stroke(b['type'], struct['kinds'], sty))
+    for b, ls in zip(boxes, lanes_of, strict=True):
+        x, y, w = box(b, ls)
+        stroke = ring_stroke(b['type'], struct['kinds'], sty)
+        dash = (f' rx="{0.16 * cell:.1f}" stroke-dasharray="{0.16 * cell:.2f} {0.12 * cell:.2f}"'
+                if b.get('ring') == 'part' else '')
         sw = f'{bsw:.2f}'
+        run = f'data-in="{b["lo"]} {b["hi"]}"'
         if answered(b['type']) or not sty.cuts:
-            parts.append(f'<rect class="solve" x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" '
-                         f'height="{w:.1f}" fill="none" stroke="{stroke}" stroke-width="{sw}"/>')
+            parts.append(f'<rect class="solve" {run} x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" '
+                         f'height="{w:.1f}" fill="none" stroke="{stroke}" stroke-width="{sw}"{dash}/>')
         else:                          # no single problem solves it: cut open, as a ring is
-            parts += [f'<path class="solve" d="{d}" fill="none" stroke="{stroke}" '
+            parts += [f'<path class="solve" {run} d="{d}" fill="none" stroke="{stroke}" '
                       f'stroke-width="{sw}"/>' for d in cut_rect(x, y, w, w, 0.0, sty.cut_em * cell / 3)]
     parts += hexagons
     # the group bands, beside and over the matrix, outermost nearest the labels
@@ -516,7 +534,7 @@ def n2_view(graph, pictures: Pictures, before=None, *, style: Style | str = TERR
              'driven': r['driven'], 'reads': [markup_html(v) for v in r['reads']], 'nr': r['nr'],
              'writes': [markup_html(v) for v in r['writes']], 'nw': r['nw']} for r in struct['rows']]
     return {'svg': pictures.add(svg), 'rows': rows, 'changed': marked,
-            'legend': key(struct, sty) if legend else []}
+            'picks': struct['picks'], 'legend': key(struct, sty) if legend else []}
 
 
 def colour_toggle(sty: Style, on: bool) -> tuple[str, str, bool, str]:

@@ -5,11 +5,11 @@ A graph that cannot be scheduled still has entries, so it is still drawn, its ne
 included.
 '''
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from functools import cached_property
 
 from ...core.frozen import AbstractVar, Frozen, OrderedMap
-from ...core import AbstractConditionalNode, Plan, Label, Graph, body, Dependencies, Nesting
+from ...core import AbstractConditionalNode, FunctionalNode, Plan, Label, Graph, body, Dependencies, Nesting
 from .lookup import sections
 
 
@@ -21,6 +21,40 @@ def graph_drawn(handed: Graph | Plan) -> Graph:
     if isinstance(handed, Graph):
         return handed
     raise TypeError(f'a drawing draws a Graph or a Plan; got {type(handed).__name__}')
+
+
+def coarsened(graph: Graph, blocks: Mapping[Label, Sequence[Label]], *, partly: bool = False) -> Graph:
+    '''
+    `graph` with each block drawn as one node that runs (`Graph.contracted`), for a picture
+    only: what a block computes for itself alone is left out.
+
+    Args:
+        blocks: box name -> the nodes in it, a problem bringing all that is inside it.
+        partly: leave out what `graph` does not have, and a block of fewer than two nodes
+            with it: an earlier graph of a plan.
+
+    Refuses:
+        what `Graph.contracted` does, a node not bound among them, unless `partly`.
+    '''
+    def whole(name: Label) -> tuple[Label, ...]:
+        node = graph.definitions.get(name)
+        return (Nesting.of(graph).cycle_of(name)
+                if isinstance(node, AbstractConditionalNode) and node.owns_inside else (name,))
+
+    members = {box: tuple(dict.fromkeys(m for n in names for m in whole(n)))
+               for box, names in blocks.items()}
+    if partly:
+        members = {box: kept for box, ms in members.items()
+                   if len(kept := tuple(m for m in ms if m in graph)) > 1}
+
+    def box(inside: tuple[Label, ...], reads: tuple, owns: tuple) -> FunctionalNode:
+        here, there = set(inside), set()
+        for n in graph.nodes:
+            if n not in here:
+                there.update(graph[n].reads)
+        used = {v for n in inside for v in graph[n].reads}
+        return FunctionalNode(reads, tuple(v for v in owns if v in there or v not in used))
+    return graph.contracted(members, box) if members else graph
 
 
 # ---------------------------------------------------------------- what a component is
@@ -140,13 +174,15 @@ def _parts(entry: Entry) -> tuple[Part, ...]:
 class Block(Frozen):
     '''
     One entry as a drawing rings it, the number of rings around it (`depth`; a grey ring
-    counts, so a problem with no parent may sit one ring in), and whether it is `unsettled`:
+    counts, so a problem with no parent may sit one ring in), how many of those are solved
+    (`level`: all but the parts', which is what a band's shade says), and whether it is `unsettled`:
     a `Solve` on a cycle whose problem is one of the outermost problems of the grey ring
     directly around it. Its ring could run as it stands, but its problem's place is part of
     that ring's open nesting decision, so it is drawn grey with a closed contour.
     '''
     entry     : Entry
     depth     : int
+    level     : int
     unsettled : bool
 
     @property
@@ -182,20 +218,20 @@ def walk(graph: Graph) -> tuple[Block, ...]:
     Every block a drawing rings, at every depth: the graph's entries, each followed by the
     blocks of what it holds, so an inner ring comes after (paints over) the ring around it.
     '''
-    def blocks(g: Graph, depth: int, open_: tuple[Label, ...]) -> Iterator[Block]:
+    def blocks(g: Graph, depth: int, level: int, open_: tuple[Label, ...]) -> Iterator[Block]:
         # `open_`: the outermost problems of the grey ring directly around `g`, if any
         for entry in entries(g):
             ringed = isinstance(entry, Solve) and not Dependencies.of(entry.subgraph).is_acyclic
-            block  = Block(entry, depth, ringed and entry.problem in open_)
+            block  = Block(entry, depth, level, ringed and entry.problem in open_)
             yield block
             for part in _parts(entry):
-                yield (ring := Block(part, depth + 1, False))
+                yield (ring := Block(part, depth + 1, level, False))
                 if ring.held is not None:
-                    yield from blocks(ring.held, depth + 2, ())
+                    yield from blocks(ring.held, depth + 2, level + 1, ())
             if block.held is not None and not _parts(entry):
-                yield from blocks(block.held, depth + 1,
+                yield from blocks(block.held, depth + 1, level + 1,
                                   entry.problems if isinstance(entry, Unresolved) else ())
-    return tuple(blocks(graph, 0, ()))
+    return tuple(blocks(graph, 0, 0, ()))
 
 
 # ---------------------------------------------------------------- the order

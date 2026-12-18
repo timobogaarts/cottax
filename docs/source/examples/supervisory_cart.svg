@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 765 242" width="765" height="242" font-family="ui-sans-serif,system-ui,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" fill="#3d3330">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#3d3330"/></marker></defs>
+<rect width="765" height="242" rx="8" fill="#ffffff"/>
+<line x1="40" y1="170" x2="725" y2="170" stroke="#3d3330" stroke-width="2"/>
+<defs><pattern id="h" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#8a7d76" stroke-width="2"/></pattern></defs>
+<rect x="690" y="72" width="26" height="98" fill="url(#h)"/><line x1="690" y1="72" x2="690" y2="170" stroke="#3d3330" stroke-width="2.5"/>
+<text x="703" y="62" text-anchor="middle" font-size="13" fill="#3d3330">dock</text>
+<g opacity="1"><rect x="300.0" y="104" width="120" height="46" rx="6" fill="#d9e7f8" stroke="#2a78d6" stroke-width="2"/><circle cx="328.0" cy="157" r="12" fill="#ffffff" stroke="#3d3330" stroke-width="2"/><circle cx="328.0" cy="157" r="2.5"/><circle cx="392.0" cy="157" r="12" fill="#ffffff" stroke="#3d3330" stroke-width="2"/><circle cx="392.0" cy="157" r="2.5"/></g>
+<polyline points="330.0,84 395.0,84" fill="none" stroke="#3d3330" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="362.0" y="74" text-anchor="middle" font-size="13" fill="#3d3330" font-style="italic">v</text>
+<defs><marker id="u" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#eb6834"/></marker></defs><line x1="422.0" y1="127" x2="492.0" y2="127" stroke="#eb6834" stroke-width="3" marker-end="url(#u)"/>
+<text x="457.0" y="119" text-anchor="middle" font-size="14" fill="#eb6834" font-style="italic">u</text>
+<defs><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#3d3330"/></marker></defs><line x1="228.0" y1="116" x2="297.0" y2="116" stroke="#3d3330" stroke-width="3" marker-end="url(#g)"/>
+<text x="262.5" y="108" text-anchor="middle" font-size="14" fill="#3d3330" font-style="italic">w</text>
+<defs><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#3d3330"/></marker></defs><line x1="298.0" y1="144" x2="258.0" y2="144" stroke="#3d3330" stroke-width="3" marker-end="url(#g)"/>
+<text x="278.0" y="136" text-anchor="middle" font-size="14" fill="#3d3330" font-style="italic">0.1 v</text>
+<polyline points="60,196 735,196" fill="none" stroke="#3d3330" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="748" y="201" text-anchor="middle" font-size="13" fill="#3d3330" font-style="italic">x</text>
+<line x1="90" y1="192" x2="90" y2="200" stroke="#3d3330" stroke-width="1.5"/><text x="90" y="216" text-anchor="middle" font-size="12" fill="#7d716c">−8</text>
+<line x1="240" y1="192" x2="240" y2="200" stroke="#3d3330" stroke-width="1.5"/><text x="240" y="216" text-anchor="middle" font-size="12" fill="#7d716c">−6</text>
+<line x1="390" y1="192" x2="390" y2="200" stroke="#3d3330" stroke-width="1.5"/><text x="390" y="216" text-anchor="middle" font-size="12" fill="#7d716c">−4</text>
+<line x1="540" y1="192" x2="540" y2="200" stroke="#3d3330" stroke-width="1.5"/><text x="540" y="216" text-anchor="middle" font-size="12" fill="#7d716c">−2</text>
+<line x1="690" y1="192" x2="690" y2="200" stroke="#3d3330" stroke-width="1.5"/><text x="690" y="216" text-anchor="middle" font-size="12" fill="#7d716c">0</text>
+<text x="90" y="232" text-anchor="middle" font-size="12" fill="#7d716c">start</text>
+<line x1="420.0" y1="150" x2="420.0" y2="196" stroke="#7d716c" stroke-width="1.2" stroke-dasharray="3 3"/><circle cx="420.0" cy="196" r="3"/>
+
+</svg>

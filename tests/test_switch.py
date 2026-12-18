@@ -4,6 +4,7 @@ refuses, and its runs: only the arm selected, inside a solve, and inside a DoE.
 '''
 
 import dataclasses
+import re
 
 import jax
 import jax.numpy as jnp
@@ -18,7 +19,8 @@ from cottax.core.plan.places import Derivation
 from cottax.core.implementation import implemented
 from cottax.core.valued import with_values
 from cottax.consumers.execution import Drive, run
-from cottax.consumers.visualization.sequencing import sequence
+from cottax.consumers.visualization.matrix import matrix_struct
+from cottax.consumers.visualization.sequencing import coarsened, sequence
 from cottax.consumers.visualization.xdsm_struct import key_entries, xdsm_struct
 from cottax.consumers.visualization.style import TERRACOTTA
 from cottax.recurrence import AddDoE, All
@@ -358,7 +360,8 @@ def test_each_arm_is_ringed_apart_and_what_they_share_first():
     assert [(b['type'], b['depth']) for b in struct['blocks'] if b['ring'] == 'solve'] == [
         ('switch', 0), ('root-find', 2)]
     keyed = [e['text'] for e in key_entries(struct, TERRACOTTA)]
-    assert 'switch (one arm run)' in keyed and f'{SW}: arm 1' in keyed
+    assert keyed == ['switch (one arm run)', *[k for k in keyed if 'root' in k], 'solved together',
+                     'solved one level in', 'arm of a switch (one is run)']       # one, however many
 
 
 def test_the_order_draws_each_arm_whole():
@@ -370,8 +373,42 @@ def test_every_picture_draws_the_arms():
     g = drawn()
     assert f'label="{SW}: arm 1"' in cx.to_dot(g, blocks=True)
     for svg in (cx.render_xdsm_svg(g, blocks=True), cx.render_matrix_svg(g)):
-        assert 'arm 1' in svg
-    assert 'arm 1' not in cx.render_xdsm_svg(g)                         # rings are asked for
+        assert 'arm of a switch' in svg
+    assert cx.render_xdsm_svg(g, blocks=True).count('class="group group-part"') == 3
+    assert 'arm of a switch' not in cx.render_xdsm_svg(g)               # rings are asked for
+
+
+def test_a_page_picks_an_arm():
+    '''Per node inside, the arms needing it, by its row in each picture; with no rings too.'''
+    for view, struct in (('xdsm', xdsm_struct(drawn())), ('n2', matrix_struct(drawn()))):
+        pick, = struct['picks']
+        names = struct['steps'] if view == 'xdsm' else [str(n) for n in struct['nodes']]
+        assert (pick['name'], pick['options']) == (str(SW), [f'0: {Y1}', f'1: {Y2}'])
+        assert {names[i]: by for i, by in pick['needed'].items()} == {
+            str(W(n)): by for n, by in (('a', [0, 1]), ('f1', [0]), ('s', [1]), ('r', [1]), ('f2', [1]))}
+
+
+def test_blocks_are_drawn_as_one_box():
+    '''A solve brings what is inside it, and what it computes for itself alone is left out;
+    the graph itself, and the menu of its switch, stay.'''
+    g   = drawn()
+    out = coarsened(g, {W('box'): (W('s'), W('f2'))})
+    assert set(out.nodes) == {SW, W('a'), W('f1'), W('c'), W('box')} and W('s') in g
+    assert out[W('box')].owns == (Y2,)
+    pick, = xdsm_struct(out)['picks']
+    assert sorted(pick['needed'].values()) == [[0], [0, 1], [1]]
+    with pytest.raises(KeyError):
+        coarsened(g, {W('box'): (W('s'), W('nowhere'))})
+    assert coarsened(g, {W('box'): (W('f1'), W('nowhere'))}, partly=True) == g
+
+
+def test_an_n2_box_is_apart_from_the_one_around_it():
+    '''The second arm ends where its switch does: two boxes, no edge of one on the other's.'''
+    svg   = cx.render_matrix_svg(drawn())
+    boxes = [tuple(map(float, b)) for b in re.findall(
+        r'class="solve"[^>]* x="([\d.]+)" y="[\d.]+" width="([\d.]+)"', svg)]
+    outer, (last, width) = boxes[0], boxes[3]
+    assert len(boxes) == 5 and outer[0] < last and last + width < outer[0] + outer[1] - 0.5
 
 
 def test_what_is_handed_on_is_written_as_what_it_copies():

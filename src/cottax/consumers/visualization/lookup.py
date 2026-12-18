@@ -56,6 +56,11 @@ def sections(node: Any, interior: Graph) -> tuple[Section, ...]:
     return () if found is None else found.sections(subject, interior)
 
 
+def part_legend(node: Any) -> str:
+    '''What a key says of a part of what `node` holds inside, for one with `sections`.'''
+    return answer(InsideDrawing, _subject(node), None).legend
+
+
 def spell_plain(place: Label) -> str:
     return answer(PlaceDrawing, place, AS_STR).spell_plain(place)
 
@@ -72,4 +77,4 @@ def namespace_of(place: Label, depth: int | None = None) -> tuple[str, ...]:
     return answer(PlaceDrawing, place, AS_STR).namespace_of(place, depth)
 
 
-__all__ = ['drawn', 'sections', 'spell_plain', 'spelling', 'minted_from', 'namespace_of']
+__all__ = ['drawn', 'part_legend', 'sections', 'spell_plain', 'spelling', 'minted_from', 'namespace_of']

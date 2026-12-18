@@ -86,7 +86,7 @@ def test_the_key_is_the_pages_and_does_not_pan(sellar):
     assert [e['text'] for e in xdsm['legend']] == ['fixed-point (u = g(u))', 'solved together']
     assert [e['text'] for e in n2['legend']] == [e['text'] for e in xdsm['legend']]
     assert [e['shape'] for e in n2['legend']] == ['hex', 'band']
-    assert '<div class="key"></div><div class="stage">' in _shell(doc)
+    assert '<div class="picks"></div><div class="key"></div><div class="stage">' in _shell(doc)
 
 
 def _cut_closed(sellar):
@@ -126,6 +126,15 @@ def test_the_names_are_a_css_toggle(sellar):
     assert 'data-toggle="names"' in shell
     assert ':host([data-nonames]) .lbl' in shell
     assert ' data-nonames' in render_html(sellar, names=False)
+
+
+def test_what_an_op_changed_is_haloed_only_if_asked(sellar):
+    '''A toggle of a plan's page, off unless said.'''
+    plan = Plan(sellar) + Cut(V('y2'), (N('d1'),))
+    assert 'data-toggle="changes" aria-pressed="false"' in _shell(render_html(plan))
+    assert ' data-nochanges' in render_html(plan)
+    assert 'data-toggle="changes" aria-pressed="true"' in _shell(render_html(plan, changes=True))
+    assert 'data-toggle="changes"' not in _shell(render_html(sellar))
 
 
 def test_the_bar_is_fit_the_other_picture_and_the_toggles(sellar):
