@@ -11,7 +11,6 @@ from ...core.conditional import AssignDriver, DriverChoice, DriverFamily, Role
 from ...core.realisation import Implement, is_implemented
 from .interface import DriverImplementation
 from .refusals import NoneAccepts, NoneImplements, NotOptionalAnywhere
-from .walk import serves
 
 
 def check_each_served(op: 'Drive', graph: Graph) -> Iterator[Violation]:
@@ -38,7 +37,7 @@ def check_implementations_serve(op: 'Drive', graph: Graph) -> Iterator[Violation
     wired = op.wired(graph)
     for p, implementation in op.picked(graph).items():
         choice = op.choice_for(wired[p]) if p in wired else graph[p].driver.choice
-        yield from serves(p, implementation, choice)
+        yield from implementation.check_serves(p, choice)
 
 
 class Drive[N: Label, V: Place](Composite[N, V]):

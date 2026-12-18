@@ -9,15 +9,13 @@ from typing import Any
 from ...core import (
     ConditionalNode, FunctionalNode,  Label, Graph, NodeDefinition,
     Place, per_node_check, Rules, Run, Schedule, Step, Violation)
-from ...core.conditional import DriverChoice
 from ...core.frozen import OrderedMap, checked
 from ...core.realisation import Realised, implementation_of, is_implemented
 from ...core.valued import Valued, values_of, without_values
 from .interface import DriverImplementation
 from .interface_types import Posed
 from .refusals import (
-    AnsweredUnlike, ImplementsAnother, NotADriverImplementation, NotCallable, NotSupported,
-    ReturnedUnlike,
+    AnsweredUnlike, NotADriverImplementation, NotCallable, ReturnedUnlike,
 )
 
 
@@ -45,18 +43,7 @@ def check_implements_its_driver[N: Label, V: Place](name: N, node: NodeDefinitio
         if not isinstance(implementation, DriverImplementation):
             yield NotADriverImplementation(name, implementation)
         else:
-            yield from serves(name, implementation, driver.choice)
-
-
-def serves[N: Label](name: N, implementation: DriverImplementation, choice: DriverChoice
-                     ) -> Iterator[Violation]:
-    '''Whether `implementation` can run a driver of `choice`: it serves that family, and supports
-    each option chosen. What the family takes it is always given. Asked of a driven node, and
-    by `Drive` of the driver it is about to place.'''
-    if implementation.family is not choice.family:
-        yield ImplementsAnother(name, choice.family.__name__, implementation.family.__name__)
-    elif unsupported := tuple(r.__name__ for r in choice.optional if r not in implementation.supports):
-        yield NotSupported(name, type(implementation).__name__, unsupported)
+            yield from implementation.check_serves(name, driver.choice)
 
 
 class RunnableNodes(Rules):

@@ -9,13 +9,14 @@ Of a feature:
 '''
 
 from abc import abstractmethod
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from typing import Any, ClassVar
 
-from ...core import Place
+from ...core import Label, Place, Violation
 from ...core.frozen import AbstractClassVar, Answer, Choice, Frozen, OrderedMap
-from ...core.conditional import DriverFamily, Role
+from ...core.conditional import DriverChoice, DriverFamily, Role
 from .interface_types import Answered, ByRole, Context, Posed, check_supports
+from .refusals import ImplementsAnother, NotSupported
 
 
 # ============================================================================ registered
@@ -89,6 +90,14 @@ class DriverImplementation(Frozen, Choice):
         One value per place of `posed.answered` (the unknowns, for a solve) and,
         per role in `posed.reports`, its values (e.g. trajectory.)
         '''
+
+    def check_serves(self, name: Label, choice: DriverChoice) -> Iterator[Violation]:
+        '''Whether this can run a driver of `choice` on the node `name`: of its family, every
+        option chosen supported. What the family requires it is always given.'''
+        if self.family is not choice.family:
+            yield ImplementsAnother(name, choice.family.__name__, self.family.__name__)
+        elif unsupported := tuple(r.__name__ for r in choice.optional if r not in self.supports):
+            yield NotSupported(name, type(self).__name__, unsupported)
 
 
 __all__ = ['DataStructure', 'DriverImplementation']
