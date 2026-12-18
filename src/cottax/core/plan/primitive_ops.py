@@ -58,13 +58,18 @@ def check_strands_no_pair(op: 'Delete', graph: Graph) -> Iterator[Violation]:
 
 class Delete[N: Label](PrimitiveOp[N, Place]):
     '''Remove nodes. A pair with both nodes deleted removes the nesting; one losing one end
-    is refused (`Stranded`): `Unnest` it first.'''
+    is refused (`Stranded`): `Unnest` it first. A place no node names afterwards loses its
+    attribute entry, as on a `Rename`: a fact left there would come back on the next node naming it.'''
     nodes : tuple[N, ...]
     checks_graph = (check_strands_no_pair,)
     def _edit(self, graph: Graph[N, Place]) -> Edit[N, Place]:
-        '''A pair losing both ends goes with them.'''
+        '''A pair losing both ends goes with them, and so do the entries of places only the
+        removed nodes named.'''
         gone = frozenset(self.nodes)
-        return Edit(unnest=nested_among(graph, gone), remove=gone)
+        kept = {v for n in graph.nodes if n not in gone for v in (*graph[n].reads, *graph[n].owns)}
+        named = {v for n in gone if n in graph for v in (*graph[n].reads, *graph[n].owns)}
+        return Edit(unnest=nested_among(graph, gone), remove=gone,
+                    set_places={p: {} for p in graph.places if p in named and p not in kept})
     def _places(self, graph: Graph[N, Place]) -> dict[Place, Relation[Place]]:  return {}
     def __repr__(self) -> str:
         return f'delete({", ".join(str(n) for n in self.nodes)})'

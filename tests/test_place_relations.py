@@ -269,3 +269,17 @@ def test_an_insert_states_a_derived_place_and_the_rest_are_made_from_nothing():
 def test_an_insert_states_only_the_places_its_nodes_hold():
     with pytest.raises(MadeNotHeld.error, match='stated made'):
         Insert({W('b'): node(['c'], ['z'])}, made={W('q'): Fresh()}).apply(carrying())
+
+
+# ---------------------------------------------------------------- Delete leaves no stale entry
+
+from cottax.core import Delete
+
+
+def test_a_delete_drops_the_entries_of_places_no_node_names_afterwards():
+    '''`b` alone reads `y` and owns `v`: deleted, both lose their entries. `x`, still read by
+    `a`, keeps its own; an entry no deleted node named is left as it is.'''
+    g = Graph({W('a'): node(['x'], ['z']), W('b'): node(['x', 'y'], ['v'])},
+              places={x: {Unit: 'm'}, y: {Unit: 's'}, W('v'): {Note: 'n'}, W('w'): {Note: 'kept'}})
+    after = Delete((W('b'),)).apply(g)
+    assert after.places == OrderedMap({x: OrderedMap({Unit: 'm'}), W('w'): OrderedMap({Note: 'kept'})})

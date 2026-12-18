@@ -164,6 +164,20 @@ def test_what_a_place_carries_without_a_spelling_is_refused_rather_than_left_out
     assert [(type(v), v.what) for v in refused] == [(Unexportable, 'Tag')]
 
 
+def test_a_valued_graph_is_refused_since_a_value_has_no_lossless_spelling():
+    '''Nothing spells a `Value`: an array, a dtype, a NaN would not come back as they went.
+    Refused, naming the places; written once the values are off (`without_values`). A study
+    wanting its values in the file registers an `AttributeSpelling` for `Value` itself.'''
+    from cottax.core.valued import with_values, without_values
+    x, y = (VarPath((DictKey(k),)) for k in 'xy')
+    g = graph_of({NodePath((DictKey('step'),)): FunctionalNode((x,), (y,))})
+    valued = with_values(g, {x: 1.0})
+    refused = tuple(violations(write_json, valued, False))
+    assert {(type(v), v.what) for v in refused} == {(Unexportable, 'Value')}
+    assert {v.node for v in refused} == {x}
+    assert read_json(written(without_values(valued), implementations=False)).places == g.places
+
+
 def test_a_file_naming_an_attribute_no_spelling_reads_is_refused():
     g = sellar_mdf()
     data = written(dataclasses.replace(g, places={g.variables[0]: {Unit: 'm'}}), implementations=False)

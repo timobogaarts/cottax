@@ -119,8 +119,9 @@ def check_places_write[N: Label, V: Place](graph: Graph[N, V], implementations: 
 @checked(check_codec, check_nodes_write, check_places_write)
 def write_json[N: Label, V: Place](graph: Graph[N, V], implementations: bool = True) -> dict:
     '''A graph written as JSON, ready for `json.dump`: each binding its name and its
-    definition, places by the registered codecs. With `implementations=False`, the structure
-    alone. Each node is written twice: once by the check, once here.'''
+    definition, places by the registered codecs, and what each place carries by its kind's
+    spelling. With `implementations=False`, no implementations; what places carry is written
+    either way. Each node is written twice: once by the check, once here.'''
     places, labels = answer_for_places(PlaceCodec, graph), answer_for_labels(LabelCodec, graph)
     label = NodeWriter(places, labels, implementations, None).label
     return {'format': FORMAT, 'version': VERSION,
@@ -195,7 +196,8 @@ class NodeWriter[N: Label, V: Place](Frozen):
         for kind, value in attributes.items():
             if (spelling := answer_for_class(AttributeSpelling, kind, None)) is None:
                 raise self.refuse(kind.__name__, 'no spelling is registered for this kind of '
-                                  'attribute: import the module that registers one')
+                                  'attribute: import the module that registers one, register '
+                                  'one, or take it off first')
             spelled[spelling.key] = spelling.write(value, self)
         return [self.place(place), spelled]
 
