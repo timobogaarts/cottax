@@ -847,7 +847,7 @@ def test_sellar_declared_loose_reaches_the_optimum_of_the_problem_in_a_slot(x64)
     # place of what it copies, and the answer written back.
     state = {'z_1': 5., 'z_2': 2., 'x': 1., 'y_1': 1., 'y_2': 1., 'f': None, 'g': None}
     mdf   = model + cx.flat.mdf(opt) + drive
-    assert flat.valued(mdf, read_from={cx.Start: state}).values[
+    assert flat.resolve(mdf, read_from={cx.Start: state})[
         flat.place(cx.start(flat.copy('y_2')))] == 1.0
     for arch in ('mdf', 'idf', 'sand'):
         ran = model + getattr(cx.flat, arch)(opt) + drive
@@ -1309,12 +1309,12 @@ def test_driver_data_is_refused_where_no_driver_takes_it():
                            (driven, {cx.Start: {'w': 1.0}}, NotAnUnknown),      # nothing owns it
                            (driven, {cx.Start: {'g0': 1.0}}, NotAnUnknown)):    # computed
         with pytest.raises(KeyError) as refused:
-            flat.valued(of, {cx.Inputs: {'z': 9.0}, **data})
+            flat.resolve(of, {cx.Inputs: {'z': 9.0}, **data})
         assert type(refused.value.violation) is kind
     start = purposes.Start()(flat.place('u'))
     warm  = driven + Rename(problem, ((start, flat.place('g0')),))              # a warm start
     with pytest.raises(ValueError) as refused:
-        flat.valued(warm, {cx.Inputs: {'z': 9.0}, cx.Start: {'u': 1.0}})
+        flat.resolve(warm, {cx.Inputs: {'z': 9.0}, cx.Start: {'u': 1.0}})
     assert refused.value.args[0] == TakesNoValue(problem, 'Start', flat.place('g0')).message
     assert flat.run(warm, {cx.Inputs: {'z': 9.0}})['u'] == pytest.approx(3.0)      # needs none
 

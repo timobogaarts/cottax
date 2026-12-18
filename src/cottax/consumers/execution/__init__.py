@@ -11,13 +11,11 @@ interface      refusals          (interface: what a feature registers, of a plac
  \/             ||                runs a driver (DriverImplementation);
 walk <----------'                 refusals: every refusal kind)
  ||                              (walk: Runnable over realisation.Realised, every
- ||                               implementation callable, a driver's one of it; walk, the
- ||                               loop over the steps with an Env and an Enclosed handed to an
- ||                               AtEnclosed; InteriorConditionMap, a problem posed by its
- ||                               interior. No library's: the same under any engine)
- \/
-values                           (GraphWithValues, a graph and a value at each input; run,
- ||                               the walk of one, proving the graph a Runnable)
+ ||                               implementation callable, a driver's one of it; run, a graph
+ ||                               proved that and core's Valued, on the values it carries: walk,
+ ||                               the loop over the steps with an Env; InteriorConditionMap, a
+ ||                               problem posed by its interior. No library's: the same under
+ ||                               any engine)
  ||
  ||==> engines/                  (what one library needs of a graph it runs. jax: Jittable,
  ||                               every node a jit cache key; Traced, the run traced once: the
@@ -44,10 +42,9 @@ Imported by name, not here: `engines.jax`; `walk`'s `blamed`;
 
 '''
 
-from .values import GraphWithValues, run
-from .walk import Runnable
+from .walk import Runnable, run
 from .structures import Assessed, Inputs, Results, read_from, slots, unasked, unvalued, valued_once, write_back, write_role
 from .drive import Drive
 
-__all__ = ['GraphWithValues', 'Runnable', 'run', 'Inputs', 'read_from', 'slots', 'unasked', 'unvalued', 'valued_once', 'write_back', 'write_role', 'Drive',
+__all__ = ['Runnable', 'run', 'Inputs', 'read_from', 'slots', 'unasked', 'unvalued', 'valued_once', 'write_back', 'write_role', 'Drive',
            'Results', 'Assessed']

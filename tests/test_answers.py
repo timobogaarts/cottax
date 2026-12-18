@@ -13,6 +13,7 @@ from cottax.core import Place
 from cottax.core import Dependencies
 
 from dataclasses import dataclass
+import dataclasses
 import math
 import subprocess
 import sys
@@ -31,7 +32,8 @@ from cottax.core.conditional import Start
 from cottax.core.conditional import DriverFamily
 from cottax.consumers.architectures import MDA
 from cottax.consumers.architectures.interface import Closing, ModelReading
-from cottax.consumers.execution import Runnable, Drive, GraphWithValues, run
+from cottax.consumers.execution import Runnable, Drive, run
+from cottax.core.valued import with_values
 from cottax.consumers.execution.interface import DriverImplementation
 from cottax.consumers.declaration import declare
 from cottax.consumers.declaration.interface import Declaring
@@ -133,7 +135,9 @@ def _spelled(word):
         todo.extend(sub := todo.pop().__subclasses__())
         every.extend(sub)
     found = {m for m in every if getattr(m, '__abstractmethods__', True) == frozenset() # a class refused
-             and str(m()) == f'^{word}'}                                     # as made has none
+             and not dataclasses.fields(m)                                   # as made has none;
+             and str(m()) == f'^{word}'}                                     # one with a field is
+                                                                             # spelled with it
     shipped = {m for m in found if m.__module__.startswith('cottax.')}   # a role is a purpose too:
     found, = shipped or found                                            # core's `Start` over a test's
     return found()
@@ -315,7 +319,7 @@ def solved():
 def test_the_toy_is_declared_through_its_vocabulary_and_runs_in_plain_python():
     g = solved()
     assert g.nodes == (T('sq'), Tok((Zeroed(), 'sq')))
-    out = run(GraphWithValues(g, {T('k'): 2.0,
+    out = run(with_values(g, {T('k'): 2.0,
                                                            Tok((purposes.Start(), 'u')): 1.0}))
     assert math.isclose(out[T('u')], math.sqrt(2.0), rel_tol=1e-12)
 

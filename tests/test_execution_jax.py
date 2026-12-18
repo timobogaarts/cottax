@@ -25,7 +25,8 @@ from cottax.core.frozen import OrderedMap
 from cottax.core import ConditionalNode
 from cottax.core.conditional import Start
 from cottax.relational.contracts import RootFinding
-from cottax.consumers.execution import Runnable, run
+from cottax.consumers.execution import Runnable
+from cottax.core.valued import with_values
 from cottax.consumers.execution.walk import InteriorConditionMap
 import purposes
 from cottax.pytree.path import NodePath, VarPath
@@ -33,7 +34,7 @@ from cottax.core.realisation import implemented
 from cottax.relational import Eq, Relation, RelationalCondition
 from cottax.relational.consumers.execution.jax_solvers import Newton
 from graphs import graph_of, driven as with_driver
-from cottax.consumers.execution import GraphWithValues
+from cottax.consumers.execution import run
 
 
 @pytest.fixture(autouse=True)
@@ -103,13 +104,13 @@ Runnable.prove(NESTED)
 
 def jitted(graph, wanted):
     '''A run under `filter_jit`, counting its traces. The graph is a static leaf; the
-    inputs cross as an `OrderedMap` and become the run's `GraphWithValues` inside the trace.'''
+    inputs cross as an `OrderedMap` and are the run's values inside the trace.'''
     traces = []
 
     @eqx.filter_jit
     def go(graph, values):
         traces.append(1)
-        return run(GraphWithValues(graph, OrderedMap(values.items())))[wanted]
+        return run(with_values(graph, OrderedMap(values.items())))[wanted]
 
     return (lambda values: go(graph, OrderedMap({k: jnp.asarray(v)
                                               for k, v in values.items()}))), traces
@@ -118,7 +119,7 @@ def jitted(graph, wanted):
 # ---------------------------------------------------------------- the run
 
 def test_a_root_find_runs_eagerly():
-    out = run(GraphWithValues(SQUARE, {V('z'): jnp.asarray(9.0),
+    out = run(with_values(SQUARE, {V('z'): jnp.asarray(9.0),
                                                   start('u'): jnp.asarray(1.0)}))
     assert float(out[V('u')]) == pytest.approx(3.0, rel=1e-10)
     assert float(out[V('r')]) == pytest.approx(0.0, abs=1e-10)

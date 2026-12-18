@@ -21,7 +21,8 @@ from cottax.core.conditional import AssignDriver
 from cottax.core.conditional import DriverFamily, PerUnknown, Side
 from cottax.core.conditional import Start
 from cottax.relational.contracts import FixedPointIteration
-from cottax.consumers.execution import Runnable, Drive, run
+from cottax.consumers.execution import Runnable, Drive
+from cottax.core.valued import with_values
 from cottax.consumers.execution.interface import DriverImplementation
 from cottax.consumers.declaration import (
     Conventions, Shipped, declare, loose_at, tags_of, term_of,
@@ -46,7 +47,7 @@ from cottax.relational import (
 )
 from cottax.consumers.visualization.kinds import problem_type_of
 from test_answers import T, Tok, Toks
-from cottax.consumers.execution import GraphWithValues
+from cottax.consumers.execution import run
 
 
 def toy(*parts, conventions=Shipped()):
@@ -282,7 +283,7 @@ def test_a_second_vocabulary_joins_and_its_problems_are_driven_by_its_own_family
 
     graph = (Plan(d.graph) + drive).graph
     assert graph[T('^bracket.root')].driver.places == OrderedMap({Low: (T('^low.x'),), High: (T('^high.x'),)})
-    out = run(GraphWithValues(graph, {
+    out = run(with_values(graph, {
         T('k'): 2.0, T('^low.x'): 0.0, T('^high.x'): 2.0, T('^start.u'): 1.0}))
     assert math.isclose(out[T('x')], math.sqrt(2.0), rel_tol=1e-12)
     assert math.isclose(out[T('u')], math.sqrt(2.0), rel_tol=1e-12)

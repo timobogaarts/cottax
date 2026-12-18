@@ -23,7 +23,7 @@ import pytest
 from cottax.core import (
     ConditionalNode, FunctionalNode,  Graph, Enclosed, violations,
 )
-from cottax.consumers.execution.values import InputMissing, NotAPlace, OwnedGiven
+from cottax.core.valued import InputUnvalued, Valued, ValuedButComputed, WithValues, values_of, with_values
 from cottax.core.frozen import OrderedMap
 from cottax.core.conditional import Condition, Driven, DrivenNodes
 from cottax.core.conditional import DriverFamily, PerCondition, PerUnknown, Role, Side
@@ -38,8 +38,8 @@ from cottax.consumers.execution.walk import InteriorConditionMap
 from cottax.core.realisation import implemented, Realised, RealisedNodes, Unimplement
 from cottax.consumers.execution import Drive
 from cottax.relational import Eq, Relation, RelationalCondition, is_root_find
-from cottax.consumers.execution import GraphWithValues
-from graphs import driven as with_driver
+from graphs import driven as with_driver, refusals
+from cottax.core.refusal_kinds import PlaceUnknown
 
 
 @dataclass(frozen=True)
@@ -200,7 +200,7 @@ INNER = {W('^start.u'): 1.0, W('^budget.DiscA.close'): 50}
 
 
 def ran(graph, **values):
-    return run(GraphWithValues(graph, OrderedMap({X: 1.0, **INNER} | {W(k): v for k, v in values.items()})))
+    return run(with_values(graph, OrderedMap({X: 1.0, **INNER} | {W(k): v for k, v in values.items()})))
 
 
 # ---------------------------------------------------------------- the run
@@ -217,7 +217,7 @@ def test_the_data_arrives_one_tuple_per_role_and_the_conditions_as_values():
     spy = Spy()
     graph = Graph(definitions(close=spy), {})
     Runnable.prove(graph)
-    run(GraphWithValues(graph, {X: 1.0, W('^start.u'): 2.0, W('^budget.DiscA.close'): 7}))
+    run(with_values(graph, {X: 1.0, W('^start.u'): 2.0, W('^budget.DiscA.close'): 7}))
     posed, context, data = spy.seen[0]
     conditions = posed.conditions
     assert posed.condition == (graph[CLOSE]).condition and posed.reports == (Steps,)
@@ -243,14 +243,14 @@ def test_the_condition_map_holds_no_value_and_one_serves_every_context():
                                        {})
     Runnable.prove(graph)
     for x in (1.0, 2.0):
-        run(GraphWithValues(graph, {X: x, W('^start.u'): 1.0, W('^budget.DiscA.close'): 50}))
+        run(with_values(graph, {X: x, W('^start.u'): 1.0, W('^budget.DiscA.close'): 50}))
     (first, one, _), (second, two, _) = spy.seen
     assert first == second and hash(first) == hash(second) and one != two
     assert first.conditions((2.0,), two) == second.conditions((2.0,), two)
 
 
 def test_one_iteration_of_the_outer_problem_is_a_whole_solve_of_the_inner():
-    out = run(GraphWithValues(nested(), {T: 5.0, W('^start.x'): 0.0,
+    out = run(with_values(nested(), {T: 5.0, W('^start.x'): 0.0,
                                                     W('^budget.target'): 50, **INNER}))
     assert math.isclose(out[F], 5.0, rel_tol=1e-9)
     assert math.isclose(out[X], 1.0 / 3.0, rel_tol=1e-6)
@@ -258,27 +258,44 @@ def test_one_iteration_of_the_outer_problem_is_a_whole_solve_of_the_inner():
 
 
 def test_the_inputs_are_exactly_what_nothing_owns():
+    '''Core's refusals: a value at what a node computes or at no place, as it is given; an input
+    left without one, as it is run.'''
     graph = flat()
-    given = OrderedMap({X: 1.0, U: 3.0, W('x2'): 0.0, W('^start.u'): 1.0})
-    assert [type(v) for v in violations(GraphWithValues, graph, given)] == [
-        InputMissing, OwnedGiven, NotAPlace]
-    with pytest.raises(KeyError, match='no value given'):
-        GraphWithValues(graph, {X: 1.0})
+    for at, kind in ((U, ValuedButComputed), (W('x2'), PlaceUnknown)):
+        assert [type(v) for v in refusals(WithValues({at: 3.0}), graph)] == [kind]
+    assert [type(v) for v in violations(run, with_values(graph, {X: 1.0}))] == [InputUnvalued]
+    with pytest.raises(KeyError, match='carry no value'):
+        run(graph)
+
+
+def test_a_run_leaves_the_graph_and_its_values_as_they_were():
+    given    = {T: 5.0, W('^start.x'): 0.0, W('^budget.target'): 50, **INNER}
+    carrying = with_values(nested(), given)
+    assert run(carrying)[T] == 5.0 and dict(values_of(carrying)) == given
+
+
+def test_no_value_on_the_graph_reaches_a_backend():
+    '''A backend's problem is static: an interior carrying a value would be no cache key.'''
+    spy   = Spy()
+    given = {X: 1.0, **INNER}
+    run(with_values(Graph(definitions(close=spy), {}), given))
+    ((posed, *_),) = spy.seen
+    assert posed.conditions.interior.places == OrderedMap()
+    hash(posed)
 
 
 def test_a_run_proves_the_graph_callable_itself():
     '''A run asks of the graph what it needs: a graph proved only to a lower level runs once
     it is callable, the proof remembered on it, and one that is not is refused by name,
     before anything runs.'''
-    graph = Graph(definitions(), {})
+    graph = with_values(Graph(definitions(), {}), {X: 1.0, **INNER})
     Realised.prove(graph)
     assert not recalled(graph, Runnable)
-    run(GraphWithValues(graph, {X: 1.0, **INNER}))
+    run(graph)
     assert recalled(graph, Runnable)
     bad = Graph(definitions() | {W('b'): implemented(
         FunctionalNode((X,), (W('extra'),)), 'not callable')}, {})
-    valued = GraphWithValues(bad, {X: 1.0, **INNER})
-    assert NotCallable in [type(v) for v in violations(run, valued)]
+    assert NotCallable in [type(v) for v in violations(run, with_values(bad, {X: 1.0, **INNER}))]
 
 
 def test_what_a_run_proves_is_read_off_it():
@@ -286,7 +303,7 @@ def test_what_a_run_proves_is_read_off_it():
     the same, and the steps are of a graph proved executable."""
     from cottax.core import Executable, Schedule
     from cottax.consumers.execution.engines.jax import Traced
-    assert run.checks == (Runnable.check,) and Runnable.check in Traced.checks
+    assert run.checks == (Runnable.check, Valued.check) == Traced.checks[:2]
     assert Schedule.checks == (Executable.check,)
 
 
@@ -355,14 +372,14 @@ def test_an_inside_not_readable_is_left_out_and_what_is_owned_outside_is_written
     '''One interior run per row and none after; nothing inside is in the result.'''
     seen = []
     inner = OrderedMap({W('Twice'): call([X], [Y], lambda x: seen.append(x) or 2.0 * x)})
-    out = run(GraphWithValues(mapped(inner, Y), OrderedMap({W('xs'): (1.0, 2.0, 3.0)})))
+    out = run(with_values(mapped(inner, Y), OrderedMap({W('xs'): (1.0, 2.0, 3.0)})))
     assert dict(out) == {W('xs'): (1.0, 2.0, 3.0), W('ys'): (2.0, 4.0, 6.0), W('rows'): 3,
                          W('total'): 12.0}
     assert seen == [1.0, 2.0, 3.0]
 
 
 def test_a_solve_inside_a_map_is_solved_per_row():
-    out = run(GraphWithValues(mapped(definitions(), F),
+    out = run(with_values(mapped(definitions(), F),
                               OrderedMap({W('xs'): (1.0, 2.0), **INNER, W('^start.u'): 5.0})))
     assert out[W('ys')] == pytest.approx(tuple(2.0 * exact_u(x) + 1.0 for x in (1.0, 2.0)))
     assert U not in out and W('^steps.DiscA.close') not in out
@@ -374,7 +391,7 @@ def test_a_map_answers_at_what_it_owns_outside_alone():
             return (1.0, 2.0), {Steps: (0,)}
     graph = mapped(OrderedMap({W('Twice'): call([X], [Y], lambda x: 2.0 * x)}), Y, Short())
     with pytest.raises(ValueError) as refused:
-        run(GraphWithValues(graph, OrderedMap({W('xs'): (1.0,)})))
+        run(with_values(graph, OrderedMap({W('xs'): (1.0,)})))
     assert refused.value.args[0] == AnsweredUnlike(W('Table'), 'Short', 1, (W('ys'),), '2 values').message
 
 

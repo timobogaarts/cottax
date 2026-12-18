@@ -19,7 +19,8 @@ from scipy.optimize import OptimizeWarning
 import cottax.assemblies.jax as cx
 import purposes
 from cottax.assemblies.jax import flat
-from cottax.consumers.execution import Runnable, run
+from cottax.consumers.execution import Runnable
+from cottax.core.valued import with_values
 from cottax.consumers.execution.interface_types import Posed
 from cottax.core import FunctionalNode
 from cottax.core import ConditionalNode
@@ -35,7 +36,7 @@ from cottax.relational.consumers.execution.jax_solvers import (
 from cottax.relational.consumers.execution.jax_solvers.scipy_minimize import METHODS
 from cottax.relational.contracts import ConstrainedMinimisation, Scales
 from graphs import graph_of, driven
-from cottax.consumers.execution import GraphWithValues
+from cottax.consumers.execution import run
 
 
 @pytest.fixture(autouse=True)
@@ -81,11 +82,11 @@ def graph(nodes):
 
 
 def solve(nodes, values):
-    return run(GraphWithValues(graph(nodes), {k: jnp.asarray(v) for k, v in values.items()}))
+    return run(with_values(graph(nodes), {k: jnp.asarray(v) for k, v in values.items()}))
 
 
 def traced_run(g, values):
-    return run(GraphWithValues(g, values))
+    return run(with_values(g, values))
 
 
 def counted(calls, fn):
@@ -462,7 +463,7 @@ def test_a_python_scalar_reaches_the_model_as_it_is():
 
     opt = flat.optimise(minimise='f', design=('x',))
     ran = cx.absolute.declare(model, {'OPT': opt}) + flat.drive(ScipyMinimize())
-    assert type(flat.valued(ran, {cx.Start: {'x': 0.0}, cx.Inputs: {'a': 2.0}}).values[flat.place('a')]) is float
+    assert type(flat.resolve(ran, {cx.Start: {'x': 0.0}, cx.Inputs: {'a': 2.0}})[flat.place('a')]) is float
     for a, want in ((2.0, 3.0), (0.5, 7.0)):
         out = flat.run(ran, {cx.Start: {'x': jnp.asarray(0.0)}, cx.Inputs: {'a': a}})
         assert float(out['x']) == pytest.approx(want, abs=1e-6)
@@ -627,9 +628,9 @@ def idf_answer(driver, M, scaled):
     ran = idf(driver, M)
     start = {'z': jnp.asarray(0.0), flat.copy('y2'): jnp.asarray(M)}
     scaling = idf_scaling(ran, M) if scaled else cx.Scaling()
-    values = flat.valued(ran, {cx.Start: start, cx.Scales: {'z': scaling}}).values
+    values = flat.resolve(ran, {cx.Start: start, cx.Scales: {'z': scaling}})
     cx.Jittable.prove(ran.graph)
-    out = run(GraphWithValues(ran.graph, values))
+    out = run(with_values(ran.graph, values))
     return float(out[flat.place('z')]), float(out[flat.place('y2')]) / M
 
 

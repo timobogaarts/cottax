@@ -18,7 +18,8 @@ from cottax.core.frozen import OrderedMap
 from cottax.core import ConditionalNode
 from cottax.core.conditional import Start, Steps
 from cottax.relational.contracts import FixedPointIteration, Minimisation, RootFinding
-from cottax.consumers.execution import Runnable, run
+from cottax.consumers.execution import Runnable
+from cottax.core.valued import with_values
 from cottax.consumers.execution.interface_types import ConditionMap, Posed
 import purposes
 from cottax.pytree.path import NodePath, VarPath
@@ -28,7 +29,7 @@ from cottax.relational.consumers.execution.jax_solvers.canonical_nlp import Cano
 from cottax.relational.consumers.execution.jax_solvers import BFGS, Newton, Picard
 from cottax.relational.consumers.execution.jax_solvers.canonical_nlp import next_values
 from graphs import graph_of, driven as with_driver
-from cottax.consumers.execution import GraphWithValues
+from cottax.consumers.execution import run
 
 
 @pytest.fixture(autouse=True)
@@ -203,7 +204,7 @@ def jitted(graph, wanted):
     @eqx.filter_jit
     def go(graph, values):
         traces.append(1)
-        out = run(GraphWithValues(graph, OrderedMap(values.items())))
+        out = run(with_values(graph, OrderedMap(values.items())))
         return tuple(out[w] for w in wanted)
 
     return (lambda values: go(graph, OrderedMap({k: jnp.asarray(v)

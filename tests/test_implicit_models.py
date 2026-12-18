@@ -15,14 +15,15 @@ from cottax.core import AbstractConditionalNode
 from cottax.core.plan import Plan
 from cottax.core.conditional import DriverFamily
 from cottax.relational.contracts import RootFinding
-from cottax.consumers.execution import Runnable, run
+from cottax.consumers.execution import Runnable
+from cottax.core.valued import with_values
 from cottax.consumers.execution.interface import DriverImplementation
 from cottax.assemblies.jax import Drive, N, flat
 from cottax.relational import Le, is_root_find
 from cottax.consumers.visualization.sequencing import Solve, entries
 from cottax.relational.consumers.execution.jax_solvers import Newton
 from test_answers import Raw                     # a condition node of no language cottax ships
-from cottax.consumers.execution import GraphWithValues
+from cottax.consumers.execution import run
 
 v, n = flat.place, cx.absolute.node
 
@@ -98,7 +99,7 @@ def test_the_pair_runs(sellar):
     problem = cx.absolute.node(cx.solve(N['disc1']))
     driven  = (Plan(sellar) + cx.absolute.assign(problem, SelfStarting)
                + cx.absolute.implement({problem: Relax()})).graph
-    out = run(GraphWithValues(driven, {v('z'): 1.0}))
+    out = run(with_values(driven, {v('z'): 1.0}))
     assert out[v('y1')] == pytest.approx(1.0 + 0.2 * out[v('y2')])
     assert out[v('y2')] == pytest.approx(math.sqrt(abs(out[v('y1')])) + 1.0)
     assert out[v('f')]  == pytest.approx(out[v('y1')] + out[v('y2')])

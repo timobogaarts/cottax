@@ -32,7 +32,8 @@ from cottax.core.realisation import Implement
 from cottax.consumers.architectures import IDF, MDF, SAND, AtFirstMember
 from cottax.consumers.architectures.refusals import NotCombinable
 from cottax.consumers.declaration import declare
-from cottax.consumers.execution import Runnable, Drive, run
+from cottax.consumers.execution import Runnable, Drive
+from cottax.core.valued import with_values
 from cottax.consumers.execution.interface import DriverImplementation
 from cottax.consumers.execution.refusals import NoneImplements, NotSupported
 from cottax.consumers.json import read_json, write_json
@@ -46,7 +47,7 @@ from cottax.ode import Dt, OdeCondition
 from cottax.ode.contracts import Integration, Times, Trajectory
 from cottax.ode.consumers.declaration import NotAState, Rate, RecordUnpaired
 from cottax.ode.consumers.visualization import INTEGRATE
-from cottax.consumers.execution import GraphWithValues
+from cottax.consumers.execution import run
 import cottax.ode.consumers  # noqa: F401  registers its answers
 import cottax.pytree.consumers  # noqa: F401  a tree's structure
 
@@ -187,9 +188,9 @@ def test_a_record_without_times_or_a_place_not_a_state_is_refused_by_its_kind():
 
 def test_1_decay_the_history_against_the_exponential_the_final_state_unchanged():
     ts = jnp.linspace(0.0, 2.0, 5)
-    out = run(GraphWithValues(driven(decay, implementation=diffrax_run()), values(
+    out = run(with_values(driven(decay, implementation=diffrax_run()), values(
         k=0.5, x0=1.0, span=(0.0, 2.0), times=ts)))
-    without = run(GraphWithValues(driven(bare, implementation=diffrax_run()), {
+    without = run(with_values(driven(bare, implementation=diffrax_run()), {
         s.place('k'): 0.5, s.place(cx.initial('x')): 1.0, s.place(cx.span('x')): (0.0, 2.0)}))
     xs, err = out[s.place('xs')], float(jnp.max(jnp.abs(out[s.place('xs')] - jnp.exp(-0.5 * ts))))
     print(f'\n[1] xs={xs.tolist()}\n    max |xs - exp(-kt)| = {err:.2e}; final with '
@@ -204,16 +205,16 @@ def test_1_decay_the_history_against_the_exponential_the_final_state_unchanged()
 
 def test_2_two_states_an_array_state_and_a_pytree_state():
     ts = jnp.linspace(0.0, 1.5, 7)
-    out = run(GraphWithValues(driven(oscillator, implementation=diffrax_run()), values(
+    out = run(with_values(driven(oscillator, implementation=diffrax_run()), values(
         w=2.0, x0=1.0, v0=0.0, span=(0.0, 1.5), times=ts)))
     xs, vs = out[s.place('xs')], out[s.place(cx.trajectory('v'))]
     assert jnp.allclose(xs, jnp.cos(2 * ts), atol=1e-8)
     assert jnp.allclose(vs, -2 * jnp.sin(2 * ts), atol=1e-8)
     k = jnp.array([0.5, 1.0, 2.0])
-    xa = run(GraphWithValues(driven(decay, implementation=diffrax_run()), values(
+    xa = run(with_values(driven(decay, implementation=diffrax_run()), values(
         k=k, x0=jnp.ones(3), span=(0.0, 1.0), times=ts[:4] / 1.5)))[s.place('xs')]
     assert jnp.allclose(xa, jnp.exp(-(ts[:4] / 1.5)[:, None] * k), rtol=1e-8)
-    zs = run(GraphWithValues(driven(spin, implementation=diffrax_run()), values(
+    zs = run(with_values(driven(spin, implementation=diffrax_run()), values(
         w=jnp.array([1.0, 3.0]), z0={'phase': jnp.zeros(2), 'amplitude': 1.0},
         span=(0.0, 2.0), times=jnp.linspace(0.0, 2.0, 3))))[s.place('zs')]
     shapes = jax.tree.map(jnp.shape, zs)
@@ -318,7 +319,7 @@ def test_6_the_trajectory_asked_of_drive_or_assigned_by_hand():
                + Implement({at: diffrax_run()})).graph
     Runnable.prove(by_hand)
     assert by_drive == by_hand
-    out = run(GraphWithValues(by_drive, inputs))
+    out = run(with_values(by_drive, inputs))
     exact = (1 - math.exp(-1.0)) / 0.5
     print(f'\n[6] area={float(out[s.place("area")])!r}, exact {exact!r}')
     assert out[s.place('area')] == pytest.approx(exact, rel=1e-4)
@@ -327,7 +328,7 @@ def test_6_the_trajectory_asked_of_drive_or_assigned_by_hand():
 # ================================================================ 7. derivatives and jit
 
 def area_in(graph, ts):
-    return lambda k: run(GraphWithValues(graph, values(k=k, x0=1.0, span=(0.0, 2.0),
+    return lambda k: run(with_values(graph, values(k=k, x0=1.0, span=(0.0, 2.0),
                                                        times=ts)))[s.place('area')]
 
 
@@ -350,7 +351,7 @@ def test_7_jitted_once_across_new_rates_and_new_times_of_one_length():
     @eqx.filter_jit
     def go(graph, values):
         traces.append(1)
-        return run(GraphWithValues(graph, values))[s.place('xs')]
+        return run(with_values(graph, values))[s.place('xs')]
 
     def at(k, ts):
         return values(k=jnp.asarray(k), x0=jnp.asarray(1.0),
@@ -451,7 +452,7 @@ def test_9_two_odes_recording_alike_join_as_one_driven_problem():
     assert g[at].driver.data == OrderedMap({Times: (s.place('times'),)})
     assert g[at].driver.reports == OrderedMap({Trajectory: (s.place('xs'), s.place('vs'))})
     ts = jnp.linspace(0.0, 1.5, 7)
-    out = run(GraphWithValues((Plan(g) + drive(diffrax_run())).graph, values(
+    out = run(with_values((Plan(g) + drive(diffrax_run())).graph, values(
         w=2.0, x0=1.0, v0=0.0, span=(0.0, 1.5), times=ts)))
     assert jnp.allclose(out[s.place('xs')], jnp.cos(2 * ts), atol=1e-8)
     assert jnp.allclose(out[s.place('vs')], -2 * jnp.sin(2 * ts), atol=1e-8)

@@ -140,17 +140,17 @@ def test_a_role_no_driver_takes_is_refused_from_a_structure():
     from cottax.consumers.execution.refusals import NoneTakes
     from cottax.core.conditional import Steps
     with pytest.raises(KeyError) as refused:
-        cx.flat.valued(square(), read_from={Steps: {}})
+        cx.flat.resolve(square(), read_from={Steps: {}})
     assert refused.value.violation == NoneTakes('Steps')
     with pytest.raises(KeyError) as refused:
-        cx.flat.valued(square(), read_from={cx.Trajectory: {}})
+        cx.flat.resolve(square(), read_from={cx.Trajectory: {}})
     assert refused.value.violation == NoneTakes('Trajectory')
 
 
 def test_what_the_tree_gives_is_valued_where_it_was_read():
     tree   = {'u': 1.0, 'z': 9.0, 'r': None}
-    valued = cx.flat.valued(square(), read_from={cx.Inputs: tree, Start: tree})
-    assert valued.values == OrderedMap({V('z'): 9.0, START(V('u')): 1.0})
+    given  = cx.flat.resolve(square(), read_from={cx.Inputs: tree, Start: tree})
+    assert given == OrderedMap({V('z'): 9.0, START(V('u')): 1.0})
 
 
 def test_a_missing_start_is_refused_by_name():
@@ -177,10 +177,10 @@ def test_an_input_of_two_rows_is_missing_once_saying_how_to_give_it():
     assert [(s.place, s.key) for s in assessed.missing] == [(COPIED, Start)]
     assert assessed.missing[0].how == f"`values[Start]` at {purposes.Copy()(V('b'))!r} ({COPIED!r})"
     with pytest.raises(KeyError) as refused:                # what `valued` says is the same
-        assessed.valued()
+        assessed.resolved()
     assert refused.value.violation == Unvalued(assessed.missing[0].how)
     with pytest.raises(KeyError) as refused:
-        cx.flat.valued(model, {cx.Inputs: {'k': 1.0}})
+        cx.flat.resolve(model, {cx.Inputs: {'k': 1.0}})
     assert refused.value.violation == Unvalued(assessed.missing[0].how)
 
 
@@ -192,7 +192,7 @@ def test_what_is_given_twice_is_asked_and_refused_by_valued():
     assert assessed.twice == OrderedMap({START(V('u')): (by_name, at_u)})
     assert assessed.missing == ()
     with pytest.raises(ValueError) as refused:
-        assessed.valued()
+        assessed.resolved()
     assert refused.value.violation == ValuedTwice(START(V('u')), (by_name, at_u))
 
 
@@ -202,7 +202,7 @@ def test_where_each_value_came_from_is_kept():
     assert dict(assessed.sources) == {V('z'): "read_from[Inputs] at VarPath(['z'])",
                                       START(V('u')): "read_from[Start] at VarPath(['u'])"}
     assert assessed.twice == OrderedMap() and assessed.missing == ()
-    assert assessed.valued().values == OrderedMap({V('z'): 9.0, START(V('u')): 1.0})
+    assert assessed.resolved() == OrderedMap({V('z'): 9.0, START(V('u')): 1.0})
 
 
 def test_what_a_structure_holds_is_unread_or_overwritten_where_no_open_slot_reads_it():

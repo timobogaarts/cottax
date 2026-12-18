@@ -1,5 +1,5 @@
 '''
-`Running`'s run on a caller's structures (`run(..., read_from=)`, `valued`, `Results.into`), in plain
+`Running`'s run on a caller's structures (`run(..., read_from=)`, `resolve`, `Results.into`), in plain
 Python over `test_execution`'s `Word` place and model -- no jax, no pytree. The state is an
 `OrderedMap`, held by `Table`, the structure registered for `Word`; the surface is a toy one,
 its locator reading a string as a `Word`.
@@ -22,6 +22,7 @@ from cottax.core.frozen.answer import Unanswered
 from cottax.core.maths.answers import NothingToAsk
 from cottax.core import ConditionalNode
 from cottax.core.realisation import implemented
+from cottax.core.valued import Value, ValuedButComputed, with_values
 from cottax.relational import Eq, Relation, RelationalCondition
 from graphs import driven
 from test_execution import (
@@ -72,21 +73,21 @@ def held(state) -> dict:
 
 
 def test_a_state_values_each_input_it_holds_and_each_start_at_its_unknown():
-    valued = s.valued(flat(), BUDGETED, held(OrderedMap({X: 1.0, U: 2.0})))
-    assert dict(valued.values) == {X: 1.0, BUDGET: 50, START: 2.0}
+    valued = s.resolve(flat(), BUDGETED, held(OrderedMap({X: 1.0, U: 2.0})))
+    assert dict(valued) == {X: 1.0, BUDGET: 50, START: 2.0}
 
 
 def test_only_what_is_read_from_a_structure_is_read():
     state = OrderedMap({X: 1.0, U: 2.0})
-    assert dict(s.valued(flat(), BUDGETED | {Start: {U: 3.0}}, {Inputs: state}).values) \
+    assert dict(s.resolve(flat(), BUDGETED | {Start: {U: 3.0}}, {Inputs: state})) \
         == {X: 1.0, BUDGET: 50, START: 3.0}
 
 
 def test_a_datum_the_graph_computes_is_not_read():
     warm = flat().definitions[W('Mesh')]
     fed  = flat(OrderedMap({W('Warm'): implemented(type(warm)((X,), (START,)), lambda x: x)}))
-    valued = s.valued(fed, BUDGETED, held(OrderedMap({X: 1.0, U: 2.0})))
-    assert dict(valued.values) == {X: 1.0, BUDGET: 50}
+    valued = s.resolve(fed, BUDGETED, held(OrderedMap({X: 1.0, U: 2.0})))
+    assert dict(valued) == {X: 1.0, BUDGET: 50}
 
 
 def test_a_start_shared_by_two_unknowns_is_valued_twice():
@@ -102,7 +103,7 @@ def test_a_start_shared_by_two_unknowns_is_valued_twice():
                          W('Other'): other}, {})
     Runnable.prove(graph)
     with pytest.raises(ValueError) as refused:
-        s.valued(graph, read_from=held(OrderedMap({X: 1.0, U: 2.0, v: 3.0})))
+        s.resolve(graph, read_from=held(OrderedMap({X: 1.0, U: 2.0, v: 3.0})))
     assert refused.value.violation == ValuedTwice(START, ('read_from[Start] at ' + repr(U),
                                                           'read_from[Start] at ' + repr(v)))
 
@@ -128,7 +129,7 @@ def test_a_value_held_at_an_owned_place_is_never_read_and_is_overwritten():
 
 def test_an_input_given_by_name_and_read_from_a_structure_is_given_twice():
     with pytest.raises(ValueError) as refused:
-        s.valued(flat(), {Inputs: {BUDGET: 50, 'x': 2.0}}, held(OrderedMap({X: 1.0, U: 1.0})))
+        s.resolve(flat(), {Inputs: {BUDGET: 50, 'x': 2.0}}, held(OrderedMap({X: 1.0, U: 1.0})))
     assert refused.value.violation == ValuedTwice(
         X, ("values[Inputs]['x']", 'read_from[Inputs] at ' + repr(X)))
 
@@ -150,10 +151,25 @@ def test_a_run_is_valued_run_and_written_back():
     '''The steps taken apart give what `run` gives; an input is never written.'''
     from cottax.consumers.execution import run, write_back
     state  = OrderedMap({X: 1.0, U: 1.0, F: -99.0})
-    values = run(s.valued(flat(), BUDGETED, held(state)))
+    values = run(with_values(flat(), s.resolve(flat(), BUDGETED, held(state))))
     back   = write_back(flat(), state, values)
     assert back == s.run(flat(), BUDGETED, held(state)).into(state)
     assert back[X] == 1.0 and back[F] == values[F] != -99.0
+
+
+def test_values_on_the_graph_are_one_more_source():
+    '''Beside names and structures: run with them, given twice with another, and refused at a place
+    the graph computes rather than dropped.'''
+    carrying = with_values(flat(), {X: 1.0})
+    state    = OrderedMap({U: 1.0})
+    assert s.run(carrying, BUDGETED, {Start: state})['f'] == pytest.approx(2.0 * exact_u(1.0) + 1.0, rel=1e-10)
+    with pytest.raises(ValueError) as refused:
+        s.resolve(carrying, BUDGETED | {Inputs: {BUDGET: 50, 'x': 2.0}}, {Start: state})
+    assert refused.value.violation == ValuedTwice(X, ('the graph', "values[Inputs]['x']"))
+    stale = Graph(flat().definitions, places={F: {Value: 3.0}})
+    with pytest.raises(ValueError) as refused:
+        s.run(stale, BUDGETED, held(OrderedMap({X: 1.0, U: 1.0})))
+    assert refused.value.violation == ValuedButComputed((F,))
 
 
 # ---------------------------------------------------------------- where a problem takes a role

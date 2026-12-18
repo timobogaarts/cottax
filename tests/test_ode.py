@@ -38,7 +38,8 @@ from graphs import refusals
 from cottax.core.conditional import AssignDriver, Driven, Start, Driver, DriverChoice
 from cottax.core.realisation import Implement, implemented
 from cottax.consumers.declaration import declare
-from cottax.consumers.execution import Runnable, run
+from cottax.consumers.execution import Runnable
+from cottax.core.valued import with_values
 from cottax.consumers.execution.interface import DriverImplementation
 from cottax.consumers.json import read_json, write_json
 from cottax.consumers.visualization import render_html, render_matrix_svg, render_xdsm_svg, to_dot
@@ -54,7 +55,7 @@ from cottax.ode.ode_condition import SpansDiffer
 from cottax.ode.consumers.visualization import INTEGRATE
 import cottax.ode.consumers  # noqa: F401  registers its answers
 from test_core import Word
-from cottax.consumers.execution import GraphWithValues
+from cottax.consumers.execution import run
 
 
 @pytest.fixture(autouse=True)
@@ -125,7 +126,7 @@ def driven(*models, implementation) -> Runnable:
 
 
 def final(graph, values, at='x'):
-    return run(GraphWithValues(graph, OrderedMap(values)))[s.place(at)]
+    return run(with_values(graph, OrderedMap(values)))[s.place(at)]
 
 
 # ================================================================ the node
@@ -196,7 +197,7 @@ def test_over_a_toy_place_an_ode_is_proved_rewritten_driven_and_run_on_floats():
     solved = (Plan(g) + AssignDriver(w('ode'), DriverChoice(Integration))
               + Implement({w('ode'): Euler(10_000)})).graph
     Driven.prove(solved)
-    out = run(GraphWithValues(solved,
+    out = run(with_values(solved,
                               {w('k'): 1.0, w('x0'): 1.0, w('span'): (0.0, 1.0)}))
     assert out[w('x')] == pytest.approx(math.exp(-1.0), rel=1e-4)
 
@@ -215,7 +216,7 @@ def test_decay_runs_on_a_dict_its_initial_value_given_and_its_final_one_written_
 
 def test_two_states_a_harmonic_oscillator_the_state_a_tuple():
     graph = driven(oscillator, implementation=diffrax_run())
-    out = run(GraphWithValues(graph, {s.place('w'): 2.0, **ivp((0.0, 1.5), x=1.0, v=0.0)}))
+    out = run(with_values(graph, {s.place('w'): 2.0, **ivp((0.0, 1.5), x=1.0, v=0.0)}))
     assert out[s.place('x')] == pytest.approx(math.cos(3.0), abs=1e-8)
     assert out[s.place('v')] == pytest.approx(-2.0 * math.sin(3.0), abs=1e-8)
 
@@ -267,7 +268,7 @@ def test_a_jitted_run_traces_once_and_a_new_k_compiles_nothing():
     @eqx.filter_jit
     def go(graph, values):
         traces.append(1)
-        return run(GraphWithValues(graph, OrderedMap(values.items())))[s.place('x')]
+        return run(with_values(graph, OrderedMap(values.items())))[s.place('x')]
 
     for k in (0.5, 1.0, 2.0):
         x = go(graph, OrderedMap({s.place('k'): jnp.asarray(k), **ivp(
@@ -298,7 +299,7 @@ def test_an_ode_whose_rate_reads_a_function_of_its_state_and_feeds_another():
     graph = driven(squared, logistic, doubled, implementation=diffrax_run())
     (solve,) = [step for step in Schedule.of(graph).steps if hasattr(step, 'interior')]
     assert set(solve.interior.graph.nodes) == {node('squared'), node('logistic')}
-    out = run(GraphWithValues(graph, {s.place('k'): 1.0, **ivp((0.0, 3.0), x=0.1)}))
+    out = run(with_values(graph, {s.place('k'): 1.0, **ivp((0.0, 3.0), x=0.1)}))
     x = 1.0 / (1.0 + 9.0 * math.exp(-3.0))
     assert out[s.place('x')] == pytest.approx(x, rel=1e-8)
     assert out[s.place('y')] == pytest.approx(2.0 * x, rel=1e-8)
@@ -329,8 +330,8 @@ def test_two_odes_on_one_cycle_are_refused_until_combined_and_then_integrate_as_
     graph = (plan + drive(diffrax_run())).graph
     Runnable.prove(graph)
     values = {s.place('w'): 2.0, s.place(cx.initial('x')): 1.0, s.place(cx.initial('v')): 0.0}
-    out = run(GraphWithValues(graph, {**values, s.place('span'): (0.0, 1.5)}))
-    one = run(GraphWithValues(driven(oscillator, implementation=diffrax_run()),
+    out = run(with_values(graph, {**values, s.place('span'): (0.0, 1.5)}))
+    one = run(with_values(driven(oscillator, implementation=diffrax_run()),
                               {**values, span_of('x'): (0.0, 1.5)}))
     assert out[s.place('x')] == pytest.approx(math.cos(3.0), abs=1e-8)
     assert out[s.place('v')] == pytest.approx(-2.0 * math.sin(3.0), abs=1e-8)
@@ -370,7 +371,7 @@ def index_one(c):
     plan = Plan(declare(relaxing, algebraic).graph) + Nest(inner, ode)
     graph = (plan + drive(Newton(rtol=1e-12, atol=1e-12), diffrax_run())).graph
     Runnable.prove(graph)
-    return run(GraphWithValues(graph, {
+    return run(with_values(graph, {
         s.place('c'): c, **ivp((0.0, 0.8), x=1.5),
         s.place(cx.start('z')): 0.0}))
 
@@ -468,7 +469,7 @@ def test_an_mda_nests_the_algebraic_constraint_in_the_ode():
     assert dict(plan.graph.within) == {solve_at('algebraic'): solve_at('relaxing')}
     graph = (plan + drive(Newton(rtol=1e-12, atol=1e-12), diffrax_run())).graph
     Runnable.prove(graph)
-    out = run(GraphWithValues(graph, {
+    out = run(with_values(graph, {
         s.place('c'): 2.0, **ivp((0.0, 0.8), x=1.5),
         s.place(cx.start('z')): 0.0}))
     assert out[s.place('x')] == pytest.approx(np.asarray(index_one(2.0)[s.place('x')]), rel=1e-12)

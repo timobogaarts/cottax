@@ -19,7 +19,8 @@ from cottax.core.conditional import Start
 from cottax.core.frozen import answers, violations
 from cottax.core.plan.places import Derivation
 from cottax.core.realisation import implemented
-from cottax.consumers.execution import Drive, GraphWithValues, Inputs, run
+from cottax.consumers.execution import Drive, Inputs, run
+from cottax.core.valued import with_values
 from cottax.consumers.execution.refusals import InsideOnly
 from cottax.doe import AddDoE, Collected, DoeCondition, Sampled, Samples, Swept
 from cottax.doe.consumers.execution import LaxMap, Vmap
@@ -47,7 +48,7 @@ def graph(**nodes):
 
 def ran(plan, values, *backends):
     '''What a run gives, each problem driven by the first of `backends` accepting it.'''
-    return run(GraphWithValues((plan + Drive(backends)).graph, values))
+    return run(with_values((plan + Drive(backends)).graph, values))
 
 
 def line():
@@ -242,7 +243,7 @@ def test_one_doe_in_another_is_a_grid(backend):
 @BOTH
 def test_it_is_jitted_and_differentiated(backend):
     g = (Plan(line()) + AddDoE(DOE, (X,), (Y,)) + Drive((backend,))).graph
-    total = lambda p, xs: run(GraphWithValues(g, {W('p'): p, XS: xs}))[YS].sum()
+    total = lambda p, xs: run(with_values(g, {W('p'): p, XS: xs}))[YS].sum()
     np.testing.assert_allclose(jax.jit(jax.grad(total))(1., jnp.array([1., 2., 3.])), 12.)
 
 

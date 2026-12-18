@@ -16,7 +16,7 @@ from cottax.relational import Min, Objective
 from cottax.core.maths.executable import Executable
 from cottax.core.conditional import AssignDriver, Driver, DriverChoice
 from cottax.core.conditional import DriverFamily
-from cottax.consumers.execution import Runnable, run
+from cottax.consumers.execution import Runnable
 from cottax.consumers.execution.interface import DriverImplementation
 from cottax.core.realisation import Implement, implemented, is_implemented
 from cottax.consumers.execution import Drive
@@ -33,7 +33,7 @@ from cottax.core import Condition, FunctionalNode, AbstractConditionalNode
 import purposes
 from graphs import graph_of
 from cottax.core.maths.graph import Graph
-from cottax.consumers.execution import GraphWithValues
+from cottax.consumers.execution import run
 
 HAT, PROBLEM = purposes.Copy(), purposes.Solve()
 
@@ -234,7 +234,7 @@ def driven(graph, *ops, implementations=(Subtract(),)) -> Graph:
 
 
 def ran(graph) -> OrderedMap:
-    return run(GraphWithValues(graph, {}))
+    return run(graph)
 
 
 def test_combining_the_problems_is_the_merged_block(two_problems):

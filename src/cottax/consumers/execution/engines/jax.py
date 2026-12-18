@@ -15,10 +15,10 @@ from jax.tree_util import tree_leaves
 
 from ....core import Label, Graph, NodeDefinition, Place, Violation, per_node_check
 from ....core.frozen import Frozen, OrderedMap
+from ....core.valued import Valued, values_of, with_values, without_values
 from ....core.realisation import RealisedNodes, implementation_of, is_implemented
 from ..refusals import BodyByIdentity, PartialBody, TraceFailed, Unhashable
-from ..values import GraphWithValues, run
-from ..walk import Runnable, blamed
+from ..walk import Runnable, blamed, run
 
 
 @per_node_check
@@ -94,8 +94,8 @@ def _shaped(leaf: Any) -> Any:
 
 def check_traces(traced: 'Traced') -> Iterator[Violation]:
     '''The run traces: the first refusal it raised, or the node whose body failed. Asked of a
-    runnable graph only: its sibling `Runnable.check` refuses the rest.'''
-    if next(iter(Runnable.check(traced)), None) is not None:
+    runnable, valued graph only: its siblings refuse the rest.'''
+    if any(next(iter(group.check(traced)), None) is not None for group in (Runnable, Valued)):
         return
     try:
         traced._traced
@@ -106,29 +106,24 @@ def check_traces(traced: 'Traced') -> Iterator[Violation]:
 
 class Traced[N: Label, V: Place](Frozen):
     '''
-    The run traced once by jax, nothing computed: the whole graph as one jaxpr, and every
-    place's shape. Refused: the first refusal the run raises (a body's miscount,
+    The run of a graph on its values traced once by jax, nothing computed: the whole graph as
+    one jaxpr, and every place's shape. Refused: the first refusal the run raises (a body's miscount,
     `ReturnedUnlike`), or a body failing at these shapes (`TraceFailed`), by node. A value
-    handed in may be an array or a `jax.ShapeDtypeStruct`; any other value reaches the bodies
+    it carries may be an array or a `jax.ShapeDtypeStruct`; any other value reaches the bodies
     as it is, so a setting stays a setting.
 
-        traced = Traced(GraphWithValues(graph, values))
+        traced = Traced(with_values(graph, values))
         traced.shapes, traced.jaxpr
     '''
 
-    valued : GraphWithValues[Graph[N, V], V]
+    graph : Graph[N, V]
 
-    checks = (Runnable.check, check_traces)
-
-    @property
-    def graph(self) -> Graph[N, V]:
-        '''The graph traced: what `Runnable.check` proves.'''
-        return self.valued.graph
+    checks = (Runnable.check, Valued.check, check_traces)
 
     @functools.cached_property
     def _traced(self) -> tuple[Any, OrderedMap[V, Any]]:
-        values = OrderedMap.trusted(tuple(self.valued.values),
-                                    (jax.tree.map(_shaped, v) for v in self.valued.values.values()))
+        bare, given = without_values(self.graph), values_of(self.graph)
+        values = OrderedMap.trusted(tuple(given), (jax.tree.map(_shaped, v) for v in given.values()))
         leaves, tree = jax.tree.flatten(values)
         at = [i for i, leaf in enumerate(leaves) if isinstance(leaf, jax.ShapeDtypeStruct)]
 
@@ -136,7 +131,8 @@ class Traced[N: Label, V: Place](Frozen):
             filled = list(leaves)
             for i, shape in zip(at, shapes):
                 filled[i] = shape
-            return run(GraphWithValues(self.valued.graph, jax.tree.unflatten(tree, filled)))
+            filled = jax.tree.unflatten(tree, filled)
+            return run(with_values(bare, filled) if filled else bare)
 
         return jax.make_jaxpr(traced, return_shape=True)(*(leaves[i] for i in at))
 

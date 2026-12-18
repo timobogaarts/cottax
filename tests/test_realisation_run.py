@@ -19,6 +19,7 @@ from jax.tree_util import DictKey
 from cottax.core import FunctionalNode
 from cottax.core.plan import Plan, Rename
 from cottax.consumers.execution import Runnable, run as run_graph
+from cottax.core.valued import with_values
 from cottax.consumers.execution.interface import DriverImplementation
 import dataclasses
 
@@ -30,7 +31,6 @@ from cottax.pytree.path import NodePath, VarPath
 from cottax.core.conditional import DriverFamily, PerCondition, PerUnknown, Side
 from cottax.core.realisation import implemented
 from cottax.relational import Eq, Relation, RelationalCondition, is_root_find
-from cottax.consumers.execution import GraphWithValues
 
 
 def v(name: str) -> VarPath:
@@ -115,7 +115,7 @@ STEPS  = Steps()(v('DiscA.close'))
 
 
 def run(graph, given) -> OrderedMap:
-    return run_graph(GraphWithValues(graph, OrderedMap(given)))
+    return run_graph(with_values(graph, OrderedMap(given)))
 
 
 def driven(implementation=newton, *after) -> Plan:

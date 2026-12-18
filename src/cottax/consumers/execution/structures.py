@@ -10,7 +10,7 @@ from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from typing import Any, NamedTuple
 
 from ...core import (
-    Copy, Dependencies, Graph, Label, Nesting, Place, Rules, answer_for_places, comparable,
+    Copy, Dependencies, Graph, Label, Nesting, Place, answer_for_places, comparable,
     drivers_in, enclosers, mint_of, owns_inside, unminted,
 )
 from ...core.conditional import ConditionItself, Role, role_placements
@@ -20,7 +20,6 @@ from .refusals import (
     InsideOnly, NoneTakes, NoRoleAt, NoSlotFor, NotAnInput, NotAnUnknown, NotDriverData,
     TakesNoValue, Unvalued, ValuedTwice,
 )
-from .values import GraphWithValues
 
 
 class Inputs:
@@ -165,13 +164,12 @@ def valued_once[N: Label, V: Place](table: tuple[Slot[V, N], ...], inputs: tuple
 
 class Assessed[N: Label, V: Place](Frozen):
     '''
-    A model's values looked up and not yet held to one per input: what `valued` refuses is
-    asked here (`missing`, `twice`), or refused by asking for them (`valued()`); and what the
+    A model's values looked up and not yet held to one per input: what `resolve` refuses is
+    asked here (`missing`, `twice`), or refused by asking for them (`resolved()`); and what the
     structures read from hold that no run takes (`unread`, `overwritten`), which is not refused.
     '''
 
     graph      : Graph[N, V]
-    proof      : type[Rules]
     table      : tuple[Slot[V, N], ...]
     candidates : tuple[tuple[V, Any, str], ...]
     structures : Mapping[type, Any]
@@ -220,11 +218,9 @@ class Assessed[N: Label, V: Place](Frozen):
         '''What the structures hold that nothing reads and the graph computes: given, then discarded.'''
         return tuple(p for p in unasked(self.nesting, self.table, self.structures) if self._computed(p))
 
-    def valued(self) -> GraphWithValues:
-        '''The graph, proved, with its one value per input; refused as `Running.valued` says.'''
-        found = valued_once(self.table, self._inputs, self.candidates)
-        self.proof.prove(self.graph)
-        return GraphWithValues(self.graph, found)
+    def resolved(self) -> OrderedMap[V, Any]:
+        '''The one value per input, by place; refused as `Running.resolve` says.'''
+        return valued_once(self.table, self._inputs, self.candidates)
 
 
 def write_back[V: Place](graph: Graph[Any, V], state: Any,

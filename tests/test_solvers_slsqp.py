@@ -17,7 +17,8 @@ from cottax.core.frozen import OrderedMap
 from cottax.core import ConditionalNode
 from cottax.core.conditional import Start, Steps
 from cottax.relational.contracts import ConstrainedMinimisation
-from cottax.consumers.execution import Runnable, run
+from cottax.consumers.execution import Runnable
+from cottax.core.valued import with_values
 import purposes
 from cottax.pytree.path import NodePath, VarPath
 from cottax.core.realisation import implemented
@@ -26,7 +27,7 @@ from cottax.relational.consumers.execution.jax_solvers.canonical_nlp import Cano
 from cottax.relational.consumers.execution.jax_solvers import ScipyMinimize
 from cottax.relational.consumers.execution.jax_solvers.host import HostProblem
 from graphs import graph_of, driven
-from cottax.consumers.execution import GraphWithValues
+from cottax.consumers.execution import run
 
 
 @pytest.fixture(autouse=True)
@@ -77,7 +78,7 @@ def optimise(objective, design, relations, implementation, bounded=False, steps=
 def solve(nodes, values):
     graph = graph_of(OrderedMap(nodes))
     Runnable.prove(graph)
-    return run(GraphWithValues(graph, {k: jnp.asarray(v) if not isinstance(v, tuple)
+    return run(with_values(graph, {k: jnp.asarray(v) if not isinstance(v, tuple)
                                                   else v for k, v in values.items()}))
 
 
@@ -264,7 +265,7 @@ def test_under_a_jit_it_runs_through_pure_callback_tracing_once():
     @eqx.filter_jit
     def go(graph, values):
         traces.append(1)
-        out = run(GraphWithValues(graph, values))
+        out = run(with_values(graph, values))
         return out[V('x')], out[V('n')]
 
     for a, want in ((5.0, 1.0), (-2.0, -0.5)):
@@ -312,7 +313,7 @@ def test_under_a_jit_the_model_is_evaluated_on_the_gpu_and_not_the_callbacks_cpu
         N('opt'): optimise('f', ['x'], (), ScipyMinimize()),
     }))
     Runnable.prove(graph)
-    x = eqx.filter_jit(lambda g, v: run(GraphWithValues(g, v))[V('x')])(
+    x = eqx.filter_jit(lambda g, v: run(with_values(g, v))[V('x')])(
         graph, OrderedMap({V('a'): jnp.full(4, 3.0), STARTS(V('x')): jnp.zeros(4)}))
     assert x.tolist() == pytest.approx([3.0] * 4, abs=1e-6)
     assert platforms == {'gpu'}

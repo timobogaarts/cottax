@@ -20,13 +20,14 @@ from cottax.core.frozen import OrderedMap, violations
 from cottax.core.maths.steps import Enclosed
 from cottax.consumers.execution.interface_types import Posed
 import cottax.assemblies.jax as cx
-from cottax.consumers.execution import run, write_back
+from cottax.consumers.execution import write_back
+from cottax.core.valued import with_values
 from cottax.consumers.execution.walk import InteriorConditionMap
 from cottax.consumers.execution.refusals import BodyByIdentity, PartialBody, Unhashable
 from cottax.consumers.execution.engines.jax import Jittable
 from graphs import graph_of
 from test_execution_jax import NESTED, SQUARE, N, V, call
-from cottax.consumers.execution import GraphWithValues
+from cottax.consumers.execution import run
 
 
 @pytest.fixture(autouse=True)
@@ -120,12 +121,12 @@ def test_a_run_on_a_structure_is_read_outside_a_jit_run_inside_and_written_outsi
     @eqx.filter_jit
     def go(graph, values):
         traces.append(1)
-        return run(GraphWithValues(graph, values))
+        return run(with_values(graph, values))
 
     for z in (4.0, 9.0, 16.0):
         tree   = {'z': z, 'u': 1.0, 'w': None, 'r': None}
-        valued = cx.flat.valued(graph, read_from={cx.Inputs: tree, Start: tree})
-        values = go(valued.graph, OrderedMap((p, jnp.asarray(v)) for p, v in valued.values.items()))
+        given  = cx.flat.resolve(graph, read_from={cx.Inputs: tree, Start: tree})
+        values = go(graph, OrderedMap((p, jnp.asarray(v)) for p, v in given.items()))
         out    = write_back(graph, tree, values)
         assert out['u'] == pytest.approx(z ** 0.5, rel=1e-10) and out['z'] == z
     assert len(traces) == 1

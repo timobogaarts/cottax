@@ -19,7 +19,8 @@ from jax.tree_util import DictKey as D
 
 from cottax.core import FunctionalNode
 from cottax.core.frozen import OrderedMap
-from cottax.consumers.execution import run as run_graph
+from cottax.consumers.execution import run
+from cottax.core.valued import with_values
 from cottax.assemblies.jax import flat
 
 
@@ -29,7 +30,6 @@ from cottax.consumers.execution.engines.jax import Jittable
 from cottax.pytree.path import NodePath, VarPath
 from cottax.core.realisation import implementation_of, implemented
 from graphs import graph_of
-from cottax.consumers.execution import GraphWithValues
 
 
 def var(name: str) -> VarPath:
@@ -71,13 +71,13 @@ def test_a_re_assembled_graph_traces_once():
     traces = []
 
     @eqx.filter_jit
-    def run(graph, z):
+    def traced(graph, z):
         traces.append(1)
         Jittable.prove(graph)
-        return run_graph(GraphWithValues(graph, {var('z'): z}))
+        return run(with_values(graph, {var('z'): z}))
 
     for i in range(3):
-        out = run(build(), jnp.asarray(float(i)))
+        out = traced(build(), jnp.asarray(float(i)))
     assert len(traces) == 1
     assert out[var('f')] == pytest.approx(5.0)
 
