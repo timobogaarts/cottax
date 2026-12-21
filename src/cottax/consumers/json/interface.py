@@ -6,6 +6,10 @@ JSON interface asks of a place type:
 Of a feature type:
 
 2. Spelling of node kinds
+
+Of a kind of attribute a place carries:
+
+3. Spelling of its value (`AttributeSpelling`)
 '''
 
 from abc import abstractmethod
@@ -14,7 +18,7 @@ from typing import Any
 from ...core import Condition, Label, NodeDefinition, Place
 from ...core.frozen import AbstractClassVar, Answer
 from .interface_types import Json, Reader, Writer
-from .refusals import one_per_kind, one_per_tag
+from .refusals import one_per_key, one_per_kind, one_per_tag
 
 
 # ============================================================================ registered
@@ -37,6 +41,24 @@ class Spelling[T: NodeDefinition | Condition](Answer):
     @abstractmethod
     def read[V: Place](self, data: dict, r: Reader[Any, V]) -> T:
         '''The node `data` spells.'''
+
+
+class AttributeSpelling(Answer):
+    '''A value a place carries under a kind of attribute (the key class it answers for) <->
+    JSON. `key` names the kind in the file.'''
+
+    about = object
+    key : AbstractClassVar[str]
+
+    checks_answer = (one_per_key,)
+
+    @abstractmethod
+    def write(self, value: object, w: Writer[Any, Any]) -> Json:
+        '''The value carried.'''
+
+    @abstractmethod
+    def read(self, data: Json, r: Reader[Any, Any]) -> object:
+        '''The value `data` spells.'''
 
 
 class PlaceCodec[V: Place](Answer):
@@ -73,4 +95,4 @@ class LabelCodec[N: Label](Answer):
         '''The node name `data` spells; a value it holds through `r.value`.'''
 
 
-__all__ = ['Spelling', 'PlaceCodec', 'LabelCodec']
+__all__ = ['Spelling', 'AttributeSpelling', 'PlaceCodec', 'LabelCodec']

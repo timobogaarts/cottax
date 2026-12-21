@@ -3,11 +3,11 @@ Violations of the checks: supporting diagnostics as well as raising.
 """
 
 import inspect
-from collections.abc import Callable, Collection, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import fields
 from functools import wraps
 
-from .base import AbstractClassVar, Frozen, unchecked
+from .base import AbstractClassVar, Frozen
 
 
 class Violation(Frozen):
@@ -39,51 +39,61 @@ class Violation(Frozen):
 
 
 def first(violations: Iterable[Violation]) -> None:
-    '''Raise the first violation, if any -- the boundary between rules-as-data and the
-    exceptions a constructor owes its caller.'''
-    for violation in violations:
-        raise violation.raised
+    '''Raise the first violation, if any, carrying them all as `violations` -- the boundary
+    between rules-as-data and the exceptions a constructor owes its caller.'''
+    if found := tuple(violations):
+        exception = found[0].raised
+        exception.violations = found
+        raise exception
 
 
 def checked[F: Callable](*checks: Callable[..., Iterable[Violation]]) -> Callable[[F], F]:
     '''A function declaring its checks as a class does: each is called with the function's
-    arguments as it receives them, and the first violation is raised before the body runs.'''
+    arguments as it receives them, and the first violation is raised before the body runs.
+    An iterator argument (a generator, `map`, ...) is read once, into a tuple, so the checks
+    and the body see the same values; one held inside another argument is not. The
+    signature is read once, at decoration (`fn.signature`).'''
     def decorate(fn: F) -> F:
+        signature = inspect.signature(fn)
+
         @wraps(fn)
         def run(*args, **kwargs):
-            bound = _bound(run, args, kwargs)
+            bound = _bound(signature, args, kwargs)
             for check in checks:
-                first(check(*bound.args, **bound.kwargs) or ())
+                first(check(*bound.args, **bound.kwargs))
             return fn(*bound.args, **bound.kwargs)
-        run.checks = checks                                             # type: ignore[attr-defined]
+        run.checks, run.signature = checks, signature                   # type: ignore[attr-defined]
         return run                                                      # type: ignore[return-value]
     return decorate
 
 
-def _bound(fn: Callable, args: tuple, kwargs: dict) -> inspect.BoundArguments:
-    bound = inspect.signature(fn).bind(*args, **kwargs)
+def _bound(signature: inspect.Signature, args: tuple, kwargs: dict) -> inspect.BoundArguments:
+    '''The arguments bound to `signature`, each iterator among them read into a tuple: the
+    checks and the body each iterate what they are handed.'''
+    bound = signature.bind(*args, **kwargs)
     bound.apply_defaults()
+    for name, value in bound.arguments.items():
+        if isinstance(value, Iterator):
+            bound.arguments[name] = tuple(value)
     return bound
 
 
-def violations(cls: type[Frozen] | Callable, *args, skip: Collection[Callable] = (), **kwargs) -> Iterator[Violation]:
+def violations(cls: type[Frozen] | Callable, *args, **kwargs) -> Iterator[Violation]:
     '''
-    Every case `cls(*args, **kwargs)` breaks, as data: built with the checks skipped,
-    then each rule down the hierarchy asked and everything it yields collected (wherever possible;
-    some checks cannot be run on totally invalid data (e.g. a nesting check for a nesting not in the graph)).
-    A `checked` function's checks are asked of its arguments, and its body never runs.
+    Violatations from a class initialisation. Uses the DAG from the rules (lowest asked first, if 
+    that raise it just only outputs those from the level)    
     '''
     if isinstance(cls, type):
-        with unchecked():
-            value = cls(*args, **kwargs)
-        checks, args, kwargs = cls.per_level('checks'), (value,), {}
-    else:
-        bound = _bound(cls, args, kwargs)
-        checks, args, kwargs = cls.checks, bound.args, bound.kwargs     # type: ignore[attr-defined]
-    for check in checks:
-        if check in skip:
-            continue
-        yield from check(*args, **kwargs) or ()
+        try:
+            cls(*args, **kwargs)
+        except Exception as e:
+            if type(getattr(e, 'refused', None)) is not cls:
+                raise
+            yield from e.violations                                     # type: ignore[attr-defined]
+        return
+    bound = _bound(cls.signature, args, kwargs)                         # type: ignore[attr-defined]
+    for check in cls.checks:                                            # type: ignore[attr-defined]
+        yield from check(*bound.args, **bound.kwargs)
 
 
 def name_of(implementation: object) -> str:

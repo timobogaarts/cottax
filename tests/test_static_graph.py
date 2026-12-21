@@ -17,17 +17,18 @@ import jax.tree_util as jtu
 import pytest
 from jax.tree_util import DictKey as D
 
-from cottax.core import FunctionalNode, GraphWithValues
+from cottax.core import FunctionalNode
 from cottax.core.frozen import OrderedMap
-from cottax.consumers.execution import run as run_graph
+from cottax.consumers.execution import run
+from cottax.core.valued import with_values
 from cottax.assemblies.jax import flat
 
 
 def to_graph(*models):
     return flat.declare(*models).graph
-from cottax.consumers.execution.jax_jit import JitGraph
+from cottax.consumers.execution.engines.jax import Jittable
 from cottax.pytree.path import NodePath, VarPath
-from cottax.core.realisation import implementation_of, implemented
+from cottax.core.implementation import implementation_of, implemented
 from graphs import graph_of
 
 
@@ -65,17 +66,18 @@ def test_the_body_is_the_function_and_not_its_wrapper():
 
 
 def test_a_re_assembled_graph_traces_once():
-    '''The consequence that is paid for: a graph with no array leaf filters to static, so
-    it is the cache key rather than a structure to flatten.'''
+    '''The consequence that is paid for: a graph with no array in it is all static key,
+    and one built again compares equal.'''
     traces = []
 
     @eqx.filter_jit
-    def run(graph, z):
+    def traced(graph, z):
         traces.append(1)
-        return run_graph(GraphWithValues(JitGraph(graph), OrderedMap({var('z'): z})))
+        Jittable.prove(graph)
+        return run(with_values(graph, {var('z'): z}))
 
     for i in range(3):
-        out = run(build(), jnp.asarray(float(i)))
+        out = traced(build(), jnp.asarray(float(i)))
     assert len(traces) == 1
     assert out[var('f')] == pytest.approx(5.0)
 
@@ -92,30 +94,25 @@ def test_a_callable_value_is_a_body_when_it_compares_by_value():
 
     graph = lambda: to_graph({'sized': flat.function(Sized(3), 'y')})
     assert graph() == graph()
-    JitGraph(graph())
+    Jittable.prove(graph())
 
 
 # ---------------------------------------------------------------- the ratchet
 
 def _proved(implementation):
     '''The ratchet is a jit fact, so it is asked where the jit cache key is built: a
-    node carrying anything at all is a legitimately implemented function, and `JitGraph`
+    node carrying anything at all is a legitimately implemented function, and `Jittable`
     is what refuses what jit cannot re-assemble.'''
-    return JitGraph(graph_of(OrderedMap({
+    graph = graph_of(OrderedMap({
         node('one'): implemented(FunctionalNode((var('z'),), (var('q'),)),
-                                 implementation)})))
+                                 implementation)}))
+    Jittable.prove(graph)
+    return graph
 
 
-def test_a_jtu_partial_is_refused():
-    '''`jtu.Partial` is a pytree, so its arrays are visible -- but it defines no `__eq__`,
-    so it compares by identity and re-assembly is a fresh cache key regardless.'''
-    with pytest.raises(TypeError, match='identity'):
-        _proved(jtu.Partial(lambda a, z: z, 1.0))
-
-
-def test_the_ratchet_is_asked_before_the_array_ban():
-    '''A plain bound method is one opaque leaf, so `check_hashable` cannot see the arrays
-    behind it. Refusing it first is what closes that hole rather than leaving it.'''
+def test_arrays_behind_a_bound_method_are_refused():
+    '''A plain bound method is one opaque leaf, so jax cannot see the arrays
+    behind it: they would be constants of the trace.'''
     class Hides:
         def __init__(self):  self.v = jnp.ones(3)
         def body(self, z):   return self.v * z

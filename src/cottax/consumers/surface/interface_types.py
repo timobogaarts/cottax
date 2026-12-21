@@ -5,11 +5,9 @@ import inspect
 from types import UnionType
 from typing import TYPE_CHECKING, Any, Self, Union, get_args, get_origin
 
-from ...core import Label, Mint, Place, PlaceToPlace
-from ...core.driven import DriverContract, PerProblem, PerUnknown, Role
-from ...core.driven import roles
-from ...core.frozen import Frozen, OrderedMap, answer, answer_for_class
-from .refusals import NoPlaceFor, NotANode, NotAPlace, StandsForSeveral
+from ...core import Label, Mint, Place
+from ...core.frozen import Frozen, answer, answer_for_class
+from .refusals import NotANode, NotAPlace, StandsForSeveral
 
 if TYPE_CHECKING:                                   # the interface is built on this
     from .interface import DerivedNames, Locator
@@ -186,56 +184,6 @@ class Given(Mint):
     '''A read written as a value, beside the first output: `^given.<output>.<parameter>`.'''
 
 
-class Start(Mint):
-    '''Where each unknown starts: `^start.u`.'''
-
-
-class Steps(Mint):
-    '''How many iterations a solve took: `^steps.<the problem>`.'''
-
-
-# ---------------------------------------------------------------- where a driver's places are named
-
-class RolePlaces(Frozen):
-    '''
-    Where a driver's data and reports go, a rule per role (`entries`), found along the role's
-    ancestry, the most specific first: a `PerUnknown` role's applied to each unknown, a
-    `PerProblem` one's to the problem's name read as a place. A role with no entry is refused:
-    nothing is named after a role unless a rule says so. `a | b` joins two, `b`'s winning.
-    '''
-
-    entries : OrderedMap[type[Role], PlaceToPlace]
-
-    def rule(self, role: type[Role]) -> PlaceToPlace:
-        '''The rule for `role`: its own entry, else its nearest ancestor's.'''
-        for level in role.__mro__:
-            if level in self.entries:
-                return self.entries[level]
-        raise NoPlaceFor(role.__qualname__).raised
-
-    def __call__[N, V](self, at: N, unknowns: tuple[V, ...], driver: DriverContract
-                       ) -> tuple[tuple[tuple[V, ...], ...], tuple[tuple[V, ...], ...]]:
-        '''`driver`'s data and reports, for the problem at `at` determining `unknowns`.'''
-        from .interface import DerivedNames                 # the interface is built on this
-        def slot(role: type[Role]) -> tuple[V, ...]:
-            rule = self.rule(role)
-            if issubclass(role, PerUnknown):
-                return tuple(rule(u) for u in unknowns)
-            if issubclass(role, PerProblem):
-                return (rule(answer(DerivedNames, at).place_at(at)),)
-            raise TypeError(f'{role.__name__} is neither per unknown nor per problem: pass its '
-                            f'places to `Assign`')
-        return tuple(map(slot, driver.takes)), tuple(map(slot, driver.reports))
-
-    def __or__(self, other: 'RolePlaces') -> 'RolePlaces':
-        return RolePlaces(self.entries | other.entries)
-
-
-core_role_places = RolePlaces(OrderedMap(((roles.Start, Start()),
-                                          (roles.Steps, Steps()))))
-'''Core's roles, each at its purpose: a start at `^start.u`, the steps at `^steps.<problem>`.'''
-
-
 # ---------------------------------------------------------------- read before a method runs
 
 type Reading = Callable[[Surface, Any, str], Any]
@@ -295,5 +243,5 @@ def _reading_first(method: Callable[..., Any], readings: Mapping[str, Reading]) 
 
 __all__ = [
     'Named', 'Step', 'Field', 'Key', 'Index', 'Surface', 'Purpose', 'Derived',
-    'Given', 'Start', 'Steps', 'RolePlaces', 'core_role_places',
+    'Given',
 ]

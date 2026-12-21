@@ -2,4 +2,4 @@
 The shipped features' answers are registered once, for the suite.
 '''
 
-import cottax.pytree.consumers, cottax.relational.consumers  # noqa: F401
+import cottax.pytree.consumers, cottax.algebraic.consumers  # noqa: F401

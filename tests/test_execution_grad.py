@@ -15,17 +15,20 @@ import jax.numpy as jnp
 import pytest
 from jax.tree_util import DictKey
 
-from cottax.core import FunctionalNode, GraphWithValues
+from cottax.core import FunctionalNode
 from cottax.core.frozen import OrderedMap
-from cottax.core.driven import driven as with_driver
-from cottax.relational.contracts import RootFinding
-from cottax.consumers.execution import CallableGraph, run
+from cottax.core import ConditionalNode
+from cottax.core.conditional import Start
+from cottax.algebraic.contracts import RootFinding
+from cottax.consumers.execution import Runnable
+from cottax.core.valued import with_values
 import purposes
 from cottax.pytree.path import NodePath, VarPath
-from cottax.core.realisation import implemented
-from cottax.relational import Eq, Relation, RelationalCondition
-from cottax.relational.consumers.execution.jax_solvers import Newton
-from graphs import graph_of
+from cottax.core.implementation import implemented
+from cottax.algebraic import Eq, Relation, AlgebraicCondition
+from cottax.algebraic.consumers.execution.jax_solvers import Newton
+from graphs import graph_of, driven as with_driver
+from cottax.consumers.execution import run
 
 
 @pytest.fixture(autouse=True)
@@ -50,9 +53,9 @@ def call(reads, owns, fn) -> 'FunctionalNode':
 
 
 def driven(relations, unknowns) -> 'ConditionalNode':
-    condition = RelationalCondition(tuple(relations), (), tuple(unknowns), ())
-    return implemented(with_driver(condition, RootFinding(steps=False),
-                                    tuple((STARTS(u),) for u in unknowns), ()), newton)
+    condition = AlgebraicCondition(tuple(relations), (), tuple(unknowns), ())
+    return implemented(with_driver(ConditionalNode(condition), RootFinding,
+                                    {Start: tuple(STARTS(u) for u in unknowns)}), newton)
 
 
 STARTS = purposes.Start()
@@ -62,18 +65,20 @@ def start(u: str) -> VarPath:
     return STARTS(V(u))
 
 
-SQUARE = CallableGraph(graph_of(OrderedMap({
+SQUARE = graph_of(OrderedMap({
     N('mid'): call([V('u')], [V('w')], lambda u: u * 1.0),
     N('res'): call([V('w'), V('z')], [V('r')], lambda w, z: w * w - z),
     N('h')  : driven([Relation(V('r'), None, Eq)], [V('u')]),
-})))
+}))
+Runnable.prove(SQUARE)
 
-COSINE = CallableGraph(graph_of(OrderedMap({
+COSINE = graph_of(OrderedMap({
     N('g')  : call([V('u'), V('a')], [V('gu')], lambda u, a: a * jnp.cos(u)),
     N('fix'): driven([Relation(V('u'), V('gu'), Eq)], [V('u')]),
-})))
+}))
+Runnable.prove(COSINE)
 
-NESTED = CallableGraph(graph_of(OrderedMap({
+NESTED = graph_of(OrderedMap({
     N('Mesh')     : call([V('x')], [V('k')], lambda x: 1.0 + x),
     N('DiscA')    : call([V('u'), V('k'), V('y')], [V('r_u')], lambda u, k, y: u * u - k * y),
     N('close')    : driven([Relation(V('r_u'), None, Eq)], [V('u')]),
@@ -81,12 +86,13 @@ NESTED = CallableGraph(graph_of(OrderedMap({
     N('Objective'): call([V('u'), V('y')], [V('f')], lambda u, y: u + y),
     N('Aim')      : call([V('f'), V('t')], [V('g')], lambda f, t: f - t),
     N('target')   : driven([Relation(V('g'), None, Eq)], [V('x')]),
-}), OrderedMap({N('close'): N('target')})))
+}), OrderedMap({N('close'): N('target')}))
+Runnable.prove(NESTED)
 
 
 def of(graph, wanted):
     '''`values -> run(...)[wanted]`, over an `OrderedMap` of inputs.'''
-    return lambda values: run(GraphWithValues(graph, values))[wanted]
+    return lambda values: run(with_values(graph, values))[wanted]
 
 
 def inputs(**by_name) -> OrderedMap:

@@ -8,7 +8,12 @@ in plain Python, and placed by an architecture closing its cuts its own way. And
 empty listed.
 '''
 
+from toy_places import Segmented
+from cottax.core import Place
+from cottax.core import Dependencies
+
 from dataclasses import dataclass
+import dataclasses
 import math
 import subprocess
 import sys
@@ -16,20 +21,21 @@ import sys
 import pytest
 
 from cottax.core import (
-    AbstractGraph, ComposedOp, Condition, ConditionalNode, Cut, ExecutableGraph, FunctionalNode, GaussSeidel,
-    GraphWithValues, Insert, Mint, Minting, NestingGraph, minted,
+    Composite, Condition, ConditionalNode, Cut, Executable, FunctionalNode,  Insert, Mint, Minting, Graph, minted,
 )
-from cottax.core.frozen import OrderedMap, answer, answers, choice, violations
+from cottax.consumers.architectures.cut_rules import GaussSeidel
+from cottax.core import PlaceOfNode
+from cottax.core.frozen import answer, answers, choice, violations
 from cottax.core.maths.definition import relabelled
-from cottax.core.maths.plan import Plan
-from cottax.core.driven import Start
-from cottax.core.driven import DriverContract
+from cottax.core.plan import Plan
+from cottax.core.conditional import Start
+from cottax.core.conditional import DriverFamily
 from cottax.consumers.architectures import MDA
 from cottax.consumers.architectures.interface import Closing, ModelReading
-from cottax.consumers.execution import CallableGraph, Drive, run
+from cottax.consumers.execution import Runnable, Drive, run
+from cottax.core.valued import with_values
 from cottax.consumers.execution.interface import DriverImplementation
 from cottax.consumers.declaration import declare
-from cottax.consumers.surface import core_role_places
 from cottax.consumers.declaration.interface import Declaring
 from cottax.consumers.declaration.interface_types import Wrapper, declares
 from cottax.consumers.surface.interface import DerivedNames, Locator, Part
@@ -48,7 +54,7 @@ from cottax.consumers.visualization.xdsm import xdsm_struct
 # ================================================================ core's interface alone
 
 @dataclass(frozen=True)
-class Plain:
+class Plain(Segmented):
     '''A place: segments, and a constructor taking them. Nothing answers for it.'''
     segments : tuple
 
@@ -73,15 +79,15 @@ class Raw(Vanishes):
 
 def coupled(place, kind):
     p = lambda *s: place(s)
-    return NestingGraph(AbstractGraph(OrderedMap({
+    return Graph({
         p('body'): FunctionalNode((p('k'), p('u')), (p('r'),)),
         p('cond'): ConditionalNode(kind((p('r'),), (p('u'),))),
-    })), OrderedMap())
+    }, {})
 
 
 def test_with_core_alone_a_graph_is_built_proved_and_drawn_grey():
     g = coupled(Plain, Raw)
-    assert ExecutableGraph(g).graph == g
+    Executable.prove(g)
     assert xdsm_struct(g, blocks=True)['problem_types'] == {'cond': 'stated'}
     for picture in (render_xdsm_svg, render_matrix_svg, render_html, to_dot):
         assert 'cond' in picture(g)
@@ -98,7 +104,7 @@ def test_with_core_alone_json_refuses_naming_what_is_missing():
 # ================================================================ the toy, answered
 
 @dataclass(frozen=True)
-class Tok:
+class Tok(Segmented):
     '''A place: segments, a minted one under its purpose as the first segment.'''
     segments : tuple
 
@@ -128,7 +134,12 @@ def _spelled(word):
     while todo:
         todo.extend(sub := todo.pop().__subclasses__())
         every.extend(sub)
-    found, = {m for m in every if not m.__abstractmethods__ and str(m()) == f'^{word}'}
+    found = {m for m in every if getattr(m, '__abstractmethods__', True) == frozenset() # a class refused
+             and not dataclasses.fields(m)                                   # as made has none;
+             and str(m()) == f'^{word}'}                                     # one with a field is
+                                                                             # spelled with it
+    shipped = {m for m in found if m.__module__.startswith('cottax.')}   # a role is a purpose too:
+    found, = shipped or found                                            # core's `Start` over a test's
     return found()
 
 
@@ -210,17 +221,15 @@ class ZeroSpelling(Spelling[Zero]):
 
 # ---------------------------------------------------------------- chosen
 
-class Secant(DriverContract):
-    '''A contract of the toy's: any problem of one scalar unknown, from a start.'''
+class Secant(DriverFamily):
+    '''A family of the toy's: any problem of one scalar unknown, from a start.'''
     accepts = staticmethod(lambda condition: bool(condition.owns_inside))
-    takes   = (Start,)
-    reports = ()
+    requires = (Start,)
 
 
 @choice(DriverImplementation)
-class SecantSteps(DriverImplementation[Secant]):
-    needs    = frozenset({Start})
-    provides = frozenset()
+class SecantSteps(DriverImplementation):
+    family = Secant
 
     def __call__(self, posed, context, data):
         (x0,) = data[Start]
@@ -240,9 +249,15 @@ class TokDerived(DerivedNames):
 
     def beside(self, place, name): return Tok((*place.segments, name))
     def node_at(self, place):    return place
-    def place_at(self, node):    return node
     def node_in_tree(self, steps):
         return Tok(tuple(map(word, steps)))
+
+
+@answers(Tok)
+class TokPlaceOfNode(PlaceOfNode):
+    '''A toy node name is its place.'''
+
+    def place_of(self, node): return node
 
 
 @choice(Locator)
@@ -288,7 +303,7 @@ S = Zeroing(Toks())
 
 def drive(*implementations):
     '''The toy's join, as the assembly's: every problem driven by default under `Secant`.'''
-    return Drive(implementations, (Secant(),), core_role_places)
+    return Drive(implementations)
 
 
 @S.zero('u')
@@ -304,8 +319,8 @@ def solved():
 def test_the_toy_is_declared_through_its_vocabulary_and_runs_in_plain_python():
     g = solved()
     assert g.nodes == (T('sq'), Tok((Zeroed(), 'sq')))
-    out = run(GraphWithValues(CallableGraph(g), OrderedMap({T('k'): 2.0,
-                                                           Tok((purposes.Start(), 'u')): 1.0})))
+    out = run(with_values(g, {T('k'): 2.0,
+                                                           Tok((purposes.Start(), 'u')): 1.0}))
     assert math.isclose(out[T('u')], math.sqrt(2.0), rel_tol=1e-12)
 
 
@@ -350,22 +365,22 @@ class ZeroModel(ModelReading):
     def combines_as(self, condition):       return None
 
     def body(self, graph, problem):
-        owners = graph.graph.owners
+        owners = Dependencies.of(graph).owner
         return tuple(dict.fromkeys(owners[c] for c in graph[problem].reads_inside))
 
 
-class Gap(ComposedOp):
+class Gap(Composite):
     '''The toy's closure: the cuts, a function writing each copy's gap (`^gap.copy`), and at
     `at` the `Zero` holding every gap.'''
     cuts : tuple
     at   : Tok
 
-    def composed(self, graph):
+    def _ops(self, graph):
         copies = tuple(c.copy for c in self.cuts)
         gaps   = tuple(map(GapOf(), copies))
-        return (*self.cuts, Insert(OrderedMap({
+        return (*self.cuts, Insert({
             minted(GapOf(), self.at): FunctionalNode((*(c.var for c in self.cuts), *copies), gaps),
-            self.at: ConditionalNode(Zero(gaps, copies))})))
+            self.at: ConditionalNode(Zero(gaps, copies))}))
 
 
 @choice(Closing)
@@ -373,7 +388,7 @@ class ClosedByGap(Closing):
     '''Each group closed by a `Gap` at `^closure.<the cycle's first member>`.'''
 
     def __call__(self, cycle, group):
-        return Gap(tuple(Cut(v, readers, purposes.Copy()) for v, readers in group.items()),
+        return Gap(tuple(Cut(v, readers) for v, readers in group.items()),
                    self.bound_at(cycle, group))
 
     def bound_at(self, cycle, group):
@@ -383,67 +398,77 @@ class ClosedByGap(Closing):
 def test_the_toy_is_placed_by_an_architecture_closing_its_own_way():
     '''Two toy models coupled through their states: an MDA asks each what it is, cuts once,
     closes the cut by the toy's `Gap` and nests both models in the closure.'''
-    g = NestingGraph(AbstractGraph(OrderedMap({
+    g = Graph({
         T('a'): FunctionalNode((T('k'), T('u'), T('v')), (T('ra'),)), T('A'): ConditionalNode(Zero((T('ra'),), (T('u'),))),
         T('b'): FunctionalNode((T('u'), T('v')), (T('rb'),)),         T('B'): ConditionalNode(Zero((T('rb'),), (T('v'),))),
-    })), OrderedMap())
+    }, {})
     out = (Plan(g) + MDA(GaussSeidel(), ClosedByGap())).graph
     closure, hat = Tok((purposes.Closure(), 'a')), Tok((purposes.Copy(), 'v'))
     assert dict(out.within) == {T('A'): closure, T('B'): closure}
     assert out[closure].condition == Zero((minted(GapOf(), hat),), (hat,))
-    assert ExecutableGraph(out).graph == out
+    Executable.prove(out)
     with pytest.raises(TypeError, match='test_answers.Raw has no ModelReading answer'):
         Plan(coupled(Tok, Raw)) + MDA(GaussSeidel(), ClosedByGap())
 
 
 # ================================================================ the shipped features' table
 
-NODE_INTERFACES  = {'NodeDrawing', 'Spelling', 'ModelReading'}
+NODE_INTERFACES  = {'NodeDrawing', 'InsideDrawing', 'Spelling', 'ModelReading'}
 PLACE_INTERFACES = {'PlaceDrawing', 'PlaceCodec', 'LabelCodec', 'DataStructure', 'DerivedNames',
-                    'Minting'}
+                    'Minting', 'PlaceOfNode'}
 WRITTEN_INTERFACES = {'Written'}
 PURPOSE_INTERFACES = {'MintDrawing'}
+ATTRIBUTE_INTERFACES = {'Derivation', 'Wiring', 'AttributeSpelling'}
 '''Every interface a consumer registers answers under, by what it says it is about (`about`):
-a node, a place or a node name, anything a study writes, or a purpose.'''
+a node, a place or a node name, anything a study writes, a purpose, or a kind of attribute
+(per kind, or per kind and purpose: plan's, `core/plan/places.py`).'''
 
 SHIPPED = {
-    'NodeDrawing':      {'RelationalCondition': 'RelationalDrawing', 'OdeCondition': 'OdeDrawing'},
-    'Spelling':         {'RelationalCondition': 'RelationalSpelling', 'OdeCondition': 'OdeSpelling'},
-    'ModelReading':     {'RelationalCondition': 'RelationalModel', 'OdeCondition': 'OdeModel'},
+    'NodeDrawing':      {'AlgebraicCondition': 'AlgebraicDrawing', 'OdeCondition': 'OdeDrawing'},
+    'Spelling':         {'AlgebraicCondition': 'AlgebraicSpelling', 'OdeCondition': 'OdeSpelling'},
+    'ModelReading':     {'AlgebraicCondition': 'AlgebraicModel', 'OdeCondition': 'OdeModel'},
     'PlaceDrawing':     {'Path': 'PathDrawing'},
     'PlaceCodec':       {'VarPath': 'PytreeCodec'},
     'LabelCodec':       {'NodePath': 'PytreeLabelCodec'},
     'DataStructure':    {'VarPath': 'PytreeStructure'},
     'DerivedNames':     {'VarPath': 'PytreeDerivedNames', 'NodePath': 'PytreeDerivedNames'},
+    'PlaceOfNode':      {'NodePath': 'PytreePlaceOfNode'},
     'Minting':          {'VarPath': 'PathMinting', 'NodePath': 'PathMinting'},
     'Written':          {'Keys': 'WrittenKeys'},
-    'MintDrawing':      {'Cond': 'CondDrawing', 'Rate': 'RateDrawing', 'Initial': 'InitialDrawing'},
+    'MintDrawing':      {'Cond': 'CondDrawing', 'Rate': 'RateDrawing'},
 }
-'''What `relational`, `ode` and `pytree` answer, per interface: the class answered for and
+'''What `algebraic`, `ode` and `pytree` answer, per interface: the class answered for and
 the answer.'''
 
 UNANSWERED = {
+    ('InsideDrawing', 'AlgebraicCondition'): 'a solve\'s inside is ringed whole',
+    ('InsideDrawing', 'OdeCondition'):        'as a solve\'s',
     ('DataStructure', 'NodePath'): 'a node name indexes nothing in a caller\'s data',
     ('PlaceCodec', 'NodePath'):    'a node name is written by a `LabelCodec`',
     ('LabelCodec', 'VarPath'):     'a place is written by a `PlaceCodec`',
+    ('PlaceOfNode', 'VarPath'):    'a place is not a node name: only a node name gives one',
 }
 '''The cells left empty on purpose, and why.'''
 
 TABLE = '''
 import json
 import cottax.consumers.execution, cottax.consumers.json, cottax.consumers.visualization
-import cottax.pytree.consumers, cottax.relational.consumers, cottax.core
+import cottax.pytree.consumers, cottax.algebraic.consumers, cottax.core
 import cottax.ode.consumers
 from cottax.core.frozen import Answer, answered
 from cottax.ode import OdeCondition
-from cottax.relational import RelationalCondition
+from cottax.algebraic import AlgebraicCondition
 from cottax.pytree.path import NodePath, VarPath
 table = {i.__qualname__: {c.__qualname__: type(a).__qualname__ for c, a in t.items()
-                          if type(a).__module__.startswith(('cottax.relational', 'cottax.ode',
+                          if type(a).__module__.startswith(('cottax.algebraic', 'cottax.ode',
                                                             'cottax.pytree'))}
          for i, t in answered().items()}
 from cottax.core import Condition, Label, Mint, NodeDefinition, Place
-def category(about):
+from cottax.core.frozen import Pair
+def category(cls):
+    about = cls.about
+    if isinstance(about, Pair) or cls.__module__ == 'cottax.core.plan.places' or cls.__qualname__ == 'AttributeSpelling':
+        return 'attribute'
     kinds = about if isinstance(about, tuple) else (about,)
     if all(isinstance(k, type) and issubclass(k, (NodeDefinition, Condition)) for k in kinds):
         return 'node'
@@ -453,11 +478,11 @@ def category(about):
         return 'purpose'
     return 'written' if kinds == (object,) else repr(about)
 interfaces = sorted(c.__qualname__ for c in Answer.__subclasses__())
-categories = {c.__qualname__: category(c.about) for c in Answer.__subclasses__()}
+categories = {c.__qualname__: category(c) for c in Answer.__subclasses__()}
 def found(i, cls):
     return any(k in t for k in cls.__mro__ for j, t in answered().items() if j.__qualname__ == i)
 cells = {i: {c.__qualname__: found(i, c)
-             for c in (RelationalCondition, OdeCondition, VarPath, NodePath)}
+             for c in (AlgebraicCondition, OdeCondition, VarPath, NodePath)}
          for i in interfaces}
 print(json.dumps({'table': {i: t for i, t in table.items() if t}, 'interfaces': interfaces,
                   'categories': categories, 'cells': cells}))
@@ -472,13 +497,13 @@ def test_the_table_of_what_the_shipped_features_answer():
     got = json.loads(out.stdout)
     assert got['table'] == SHIPPED
     assert set(got['interfaces']) == (NODE_INTERFACES | PLACE_INTERFACES | WRITTEN_INTERFACES
-                                      | PURPOSE_INTERFACES)
+                                      | PURPOSE_INTERFACES | ATTRIBUTE_INTERFACES)
     by = lambda c: {i for i, k in got['categories'].items() if k == c}
-    assert (by('node'), by('place'), by('written'), by('purpose')) == (
-        NODE_INTERFACES, PLACE_INTERFACES, WRITTEN_INTERFACES, PURPOSE_INTERFACES)
+    assert (by('node'), by('place'), by('written'), by('purpose'), by('attribute')) == (
+        NODE_INTERFACES, PLACE_INTERFACES, WRITTEN_INTERFACES, PURPOSE_INTERFACES, ATTRIBUTE_INTERFACES)
     empty = {(i, c) for i, row in got['cells'].items() for c, ok in row.items() if not ok
-             and i not in WRITTEN_INTERFACES | PURPOSE_INTERFACES
-             and (c in ('RelationalCondition', 'OdeCondition')) == (i in NODE_INTERFACES)}
+             and i not in WRITTEN_INTERFACES | PURPOSE_INTERFACES | ATTRIBUTE_INTERFACES
+             and (c in ('AlgebraicCondition', 'OdeCondition')) == (i in NODE_INTERFACES)}
     assert empty == set(UNANSWERED)
 
 
@@ -503,10 +528,12 @@ def test_an_answer_lives_with_the_class_it_answers():
             continue                                        # a test's own interface
         asking = _owner(interface.__module__)
         for cls, found in table.items():
-            if not cls.__module__.startswith('cottax.'):
+            classes = cls if isinstance(cls, tuple) else (cls,)    # a pair: either one's owner
+            if not all(c.__module__.startswith('cottax.') or c is object for c in classes):
                 continue                                    # a test's own toy
-            owner = _owner(cls.__module__)
-            expected = asking if owner == 'cottax.core' else owner
-            if _owner(type(found).__module__) != expected:
-                stray[f'{interface.__qualname__}[{cls.__qualname__}]'] = type(found).__module__
+            expected = {asking if o == 'cottax.core' else o
+                        for o in (_owner(c.__module__) for c in classes if c is not object)}
+            if _owner(type(found).__module__) not in expected:
+                name = ', '.join(c.__qualname__ for c in classes)
+                stray[f'{interface.__qualname__}[{name}]'] = type(found).__module__
     assert len(answered()) >= 9 and stray == {}

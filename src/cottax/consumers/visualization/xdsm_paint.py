@@ -54,6 +54,12 @@ def _var_line(names: Sequence[Shown], xc: float, y: float,
     return out
 
 
+def _apart(parts: Sequence[str], *steps: int) -> list[str]:
+    '''`parts` as one element that says which steps it is drawn for, so that a page can fade
+    all of it, its names included.'''
+    return [f'<g data-of="{" ".join(map(str, steps))}">', *parts, '</g>']
+
+
 def paint_couplings(lay: Layout, edge_w: float) -> list[str]:
     '''Each coupling's line: along its row out of the source's box, then down its column
     into the consumer's. No arrowheads.'''
@@ -63,8 +69,10 @@ def paint_couplings(lay: Layout, edge_w: float) -> list[str]:
         dst = g.diag_row(c)
         pts = [(cx(g.diag_col(r)), cy(r)), (cx(c), cy(r))] \
             + ([(cx(c), cy(dst))] if dst is not None else [])
+        ends = [d - g.n_in for d in (r, dst) if d is not None and 0 <= d - g.n_in < g.n]
         parts.append(
-            f'<polyline class="edge" fill="none" stroke-width="{edge_w:.2f}" points="'
+            f'<polyline class="edge" data-of="{" ".join(map(str, ends))}" fill="none" '
+            f'stroke-width="{edge_w:.2f}" points="'
             + ' '.join(f'{x:.1f},{y:.1f}' for x, y in pts) + '"/>')
     return parts
 
@@ -127,7 +135,7 @@ def paint_rings(struct: dict, lay: Layout, sty: Style, cut: float) -> list[str]:
         if not ds or (kind == 'run' and sty.run_ring is None):    # a style drawing none
             continue
         lo, hi = min(ds), max(ds)
-        if kind == 'solve':                     # in its lanes (`Layout.ring_at`)
+        if kind != 'run':                       # in its lanes (`Layout.ring_at`)
             lane = lay.ring_at
             gx = lane['x', head_col[lo], 'L', depth]
             gy = lane['y', n_in + lo, 'L', depth]
@@ -141,10 +149,11 @@ def paint_rings(struct: dict, lay: Layout, sty: Style, cut: float) -> list[str]:
             gy = rowY[n_in + lo] + pady
             gw = colX[head_col[hi] + span[hi]] - padx - gx
             gh = rowY[n_in + hi + 1] - pady - gy
-        # a solve's contour in the hue of the problem answering it, grey where none does
-        ring_cls = ring_class(kind, depth)
-        contour  = '' if kind != 'solve' else ring_stroke(btype, struct['kinds'], sty)
-        drawn_as = f' stroke="{contour}"' if contour else ''
+        # a solve's contour in the hue of the problem answering it, grey where none does; a
+        # part's in that of the problem it is a part of, dashed
+        ring_cls = ring_class(kind, b['level'])
+        contour  = '' if kind == 'run' else ring_stroke(btype, struct['kinds'], sty)
+        drawn_as = f' data-in="{lo} {hi}"' + (f' stroke="{contour}"' if contour else '')
         rx   = min(sty.ring_radius_em * size, gw / 2, gh / 2)
         rect = (f'<rect class="{ring_cls}" x="{gx:.1f}" y="{gy:.1f}" '
                 f'width="{gw:.1f}" height="{gh:.1f}" rx="{rx:.1f}"{drawn_as}')
@@ -168,10 +177,11 @@ def paint_diagonal(struct: dict, lay: Layout, sty: Style, cut: float, hex_w: flo
     problem_types, named = struct['problem_types'], struct['kinds']
     stated_shapes, driven = struct['stated_shapes'], struct['driven']
     diag_labels = lay.labels
-    parts : list[str] = []
+    out : list[str] = []
     # a step's box is one line tall (or its floor), whatever its row holds
     diag_h = max(t.line_h, lay.box_floor)
     for i in range(g.n):
+        parts : list[str] = []
         c0, sp  = g.head_col[i], g.span[i]
         by      = cy(n_in + i)
         if slots[i]:                            # one shape over the slots, two bands tall
@@ -239,7 +249,8 @@ def paint_diagonal(struct: dict, lay: Layout, sty: Style, cut: float, hex_w: flo
             parts.append(_text(lab, (xl + xr) / 2, _baseline(lab, cy_chip, ssize), ssize, 'lbl',
                                extra=f' font-size="{ssize:.2f}px"',
                                span=_span(lab, ssize, measure=t.measure)))
-    return parts
+        out += _apart(parts, i)
+    return out
 
 
 def paint_data_boxes(struct: dict, lay: Layout, collapse_names: bool) -> list[str]:
@@ -252,12 +263,14 @@ def paint_data_boxes(struct: dict, lay: Layout, collapse_names: bool) -> list[st
     def sv(f: str) -> Shown:
         return tuple(shown_vars[f])
 
-    parts : list[str] = []
+    out : list[str] = []
     for (r, c), fs in g.nodes.items():
+        parts : list[str] = []
         lines = lay.lines[r, c]
         bw, bh = lay.box_size[r, c]
         # for a page's hover: its two ends' steps (-1 the boundary) and its names
         dst  = g.diag_row(c)
+        at   = [d - n_in for d in (r, dst) if d is not None and 0 <= d - n_in < g.n]
         ends = (f' data-r="{r - n_in if r >= n_in else -1}"'
                 f' data-c="{dst - n_in if dst is not None and dst - n_in < g.n else -1}"'
                 f' data-v="{attr(chr(10).join(markup_html(marked(sv(f))) for f in fs))}"')
@@ -273,7 +286,8 @@ def paint_data_boxes(struct: dict, lay: Layout, collapse_names: bool) -> list[st
         for kk, line in enumerate(lines):
             parts += _var_line(line, cx(c), y0 + kk * lineH, size=t.vsize,
                                bold=t.bold, measure=t.measure)
-    return parts
+        out += _apart(parts, *at)
+    return out
 
 
 def paint_key(keys: list[dict], lay: Layout, sty: Style, cut: float,

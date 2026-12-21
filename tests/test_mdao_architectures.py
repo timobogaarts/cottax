@@ -5,13 +5,17 @@ graph on every fixture it is meant for, a study's own final is a few lines on a 
 and MDF and IDF driven agree. Fixtures and helpers are `test_cutting.py`'s.
 '''
 
+from cottax.core import AbstractConditionalNode
+from cottax.core import Nesting
+
 import pytest
 
 from cottax.core import FunctionalNode
-from cottax.core.maths.executable import ExecutableGraph
-from cottax.core.maths.plan import Combine, Nest, Plan
+from cottax.core.maths.executable import Executable
+from cottax.core.plan import Nest, Plan
+from cottax.consumers.architectures import Combine
 from cottax.core.frozen import OrderedMap, violations
-from cottax.core.realisation import implemented
+from cottax.core.implementation import implemented
 from cottax.consumers.architectures import (
     IDF, MDA, MDF, Analysis, Architecture, Bodies, Boxes, Coupled, Disciplines, IndividualFeasible,
     Monolithic, MultidisciplinaryFeasible, OnCycle, Simultaneous, Solves,
@@ -19,18 +23,18 @@ from cottax.consumers.architectures import (
 from cottax.consumers.architectures.architectures import body_of_problem, cuts_per_cycle_boxed, per_functional_cycle_boxed
 import purposes
 from cottax.pytree.path import NodePath, VarPath
-from cottax.relational import Eq, Le, Relation, RelationalCondition, is_optimise
-from cottax.core.maths.cut_rules import (
+from cottax.algebraic import Eq, Le, Relation, AlgebraicCondition, is_optimise
+from cottax.consumers.architectures.cut_rules import (
     ByName, CutRule, GaussSeidel, GaussSeidelMinimal, Jacobi, coupling_reads, per_functional_cycle,
 )
 from cottax.consumers.architectures import CloseFunctionalCycles, closed
-from cottax.relational.rewrites import FixedPointCut
-from cottax.relational.consumers.architectures import FixedPointClosing
+from cottax.algebraic.rewrites import FixedPointCut
+from cottax.algebraic.consumers.architectures import FixedPointClosing
 from cottax.consumers.architectures.interface_types import At
 from cottax.consumers.visualization.sequencing import Run, Solve, entries
 from test_cutting import *
 from test_cutting import sellar, implicit, two_cycles, through_explicit     # the fixtures, by name
-from graphs import graph_of
+from graphs import functional, graph_of
 
 
 # ================================================================ boxes
@@ -42,7 +46,7 @@ def test_a_sweep_over_bodies_does_not_depend_on_where_a_problem_is_bound(implici
     orders = ([D1, N('h1'), D2, N('h2')], [D1, D2, N('h1'), N('h2')],
               [N('h1'), N('h2'), D1, D2])
     rebound = [graph_of(OrderedMap({k: implicit[k] for k in o})).subgraph(o) for o in orders]
-    raw = {frozenset(GaussSeidel().to_cuts(g.graph)[0].items()) for g in rebound}
+    raw = {frozenset(GaussSeidel().to_cuts(g)[0].items()) for g in rebound}
     assert len(raw) == 3
     assert [per_functional_cycle(g, GaussSeidel()) for g in rebound] == [()] * 3
     folded = [per_functional_cycle_boxed(g, Solves(H12), GaussSeidel()) for g in rebound]
@@ -51,10 +55,10 @@ def test_a_sweep_over_bodies_does_not_depend_on_where_a_problem_is_bound(implici
 
 def test_a_box_is_a_problem_with_its_body(implicit):
     '''The owners of the problem's conditions and nothing else: no block is computed.
-    The contraction is `NestingGraph.contract`'s, bound at the block's first member in
-    binding order, the body here.'''
+    The contraction is `Graph.contracted`'s, each box named after its body and at the
+    block's first member's place in binding order, the body's here.'''
     assert body_of_problem(implicit, N('h1')) == (D1,)
-    folded = implicit.contract(((N('h1'), D1), (N('h2'), D2)))
+    folded = implicit.contracted({D1: (N('h1'), D1), D2: (N('h2'), D2)}, functional)
     assert folded[D1] == FunctionalNode((V('z'), V('y2')), (V('r1'), V('y1')))
     assert folded[D2] == FunctionalNode((V('z'), V('y1')), (V('r2'), V('y2')))
     assert N('h1') not in folded and folded.nodes == (OPT, D1, D2, N('obj'), N('con'))
@@ -69,9 +73,9 @@ def test_disciplines_is_every_problem_of_the_graph_handed(implicit, through_expl
     '''Under an architecture the graph handed is the top's interior, so this is every
     implicit model beneath the top. `hA` is a box even though its loop runs through
     `A2`: the box is `A1` with `hA`, `A2` stays outside, and the loop is still cut.'''
-    assert Disciplines().folded(implicit.interior(OPT)) == H12
-    assert Disciplines().folded(through_explicit.interior(OPT)) == (N('hA'), N('hB'))
-    assert per_functional_cycle_boxed(through_explicit.interior(OPT), Disciplines(), GaussSeidel()) == \
+    assert Disciplines().folded(Nesting.of(implicit).interior(OPT)) == H12
+    assert Disciplines().folded(Nesting.of(through_explicit).interior(OPT)) == (N('hA'), N('hB'))
+    assert per_functional_cycle_boxed(Nesting.of(through_explicit).interior(OPT), Disciplines(), GaussSeidel()) == \
         ({V('a2'): (N('A1'),)},)
 
 
@@ -84,7 +88,7 @@ def test_one_folded_and_one_not_finds_nothing_and_the_proof_says_why(implicit):
     class Partial(MultidisciplinaryFeasible):
         boxes = Solves((N('h1'),))
     g = (Plan(implicit) + Partial(GaussSeidel(), CLOSING, OPT)).graph
-    assert [type(v).__name__ for v in violations(ExecutableGraph, g)] == ['SeveralOutermost']
+    assert [type(v).__name__ for v in Executable.check(g)] == ['SeveralOutermost']
 
 
 def test_a_fixed_point_folds_as_a_root_find_does():
@@ -97,14 +101,14 @@ def test_a_fixed_point_folds_as_a_root_find_does():
         N('h2') : fixed_point((V('v2'),), (V('y2'),)),
         N('obj'): call(['z', 'y1', 'y2'], ['f']),
     }))
-    assert per_functional_cycle_boxed(g.interior(OPT), Disciplines(), GaussSeidel()) == ({V('y2'): (D1,)},)
+    assert per_functional_cycle_boxed(Nesting.of(g).interior(OPT), Disciplines(), GaussSeidel()) == ({V('y2'): (D1,)},)
     m = (Plan(g) + mdf()).graph
     assert dict(m.within) == {Y2_MDA: OPT, N('h1'): Y2_MDA, N('h2'): Y2_MDA}
-    ExecutableGraph(m)
+    Executable.prove(m)
     lone = graph_of(OrderedMap({OPT: optimise(V('f'), (V('z'),)),
                              D1: call(['z', 'u'], ['v']), N('h'): fixed_point((V('v'),), (V('u'),)),
                              N('obj'): call(['z', 'u'], ['f'])}))
-    assert per_functional_cycle_boxed(lone.interior(OPT), Disciplines(), GaussSeidel()) == ()
+    assert per_functional_cycle_boxed(Nesting.of(lone).interior(OPT), Disciplines(), GaussSeidel()) == ()
 
 
 # ================================================================ the one kind of model
@@ -122,10 +126,10 @@ def test_a_loop_through_an_explicit_and_a_state_coupling_at_once(sellar):
         N('hB') : root_find((V('rb'),), (V('ub'),)),
         N('obj'): call(['z', 'b1'], ['f']),
     }))
-    (group,) = per_functional_cycle_boxed(mixed.interior(OPT), Disciplines(), GaussSeidel())
+    (group,) = per_functional_cycle_boxed(Nesting.of(mixed).interior(OPT), Disciplines(), GaussSeidel())
     assert group == {V('a2'): (N('A1'),), V('ub'): (N('A1'),)}
     for arch in (mdf(), idf(), sand()):
-        ExecutableGraph((Plan(mixed) + arch).graph)
+        Executable.prove((Plan(mixed) + arch).graph)
     m = (Plan(mixed) + mdf()).graph
     a = MINT_MDA(N('A1'))
     assert dict(m.within) == {a: OPT, N('hA'): a, N('hB'): a}
@@ -158,7 +162,7 @@ def test_a_problem_lying_inside_anothers_body_is_nested_in_it():
     lie on `H`'s cycle, inside `H`'s body, so it can be placed nowhere else and is nested
     there; with `D3` beside, the bodies only overlap, and that is two solves sharing a body.'''
     from cottax.consumers.architectures.refusals import BodyShared
-    from cottax.core.maths.plan import refusals
+    from graphs import refusals
     model = {OPT: optimise(V('f'), (V('z'),)),
              N('D1'): call(['z', 'u1', 'u2'], ['r1']), N('D2'): call(['u2', 'u3'], ['r2']),
              N('H'): root_find((V('r1'), V('r2')), (V('u1'), V('u2'))),
@@ -167,7 +171,7 @@ def test_a_problem_lying_inside_anothers_body_is_nested_in_it():
     for arch in (mdf(), idf()):
         placed = (Plan(inside) + arch).graph
         assert dict(placed.within) == {N('h'): N('H'), N('H'): OPT}
-        ExecutableGraph(placed)
+        Executable.prove(placed)
     analysis = inside.subgraph(n for n in inside.nodes if n != OPT)
     assert dict((Plan(analysis) + MDA(GaussSeidel(), CLOSING)).graph.within) == {N('h'): N('H')}
     apart = graph_of(OrderedMap({**model, N('D3'): call(['u3'], ['r3']),
@@ -188,13 +192,13 @@ def test_a_condition_owned_by_a_problem_is_refused():
 
 
 def test_a_problem_of_another_language_is_held_to_its_own_picture():
-    '''An ODE is no relational condition: whether it is an implicit model is its own answer
+    '''An ODE is no algebraic condition: whether it is an implicit model is its own answer
     (a function writes every rate), its body every function on its cycle, so a rate through a
     chain is a model; two sharing a body, neither inside the other, are refused as any.'''
     from cottax.ode import Dt, OdeCondition
     from cottax.ode.consumers.architectures import RateUnwritten
     from cottax.consumers.architectures.refusals import BodyShared
-    from cottax.core.maths.plan import refusals
+    from graphs import refusals
     ode = lambda x, r: OdeCondition((Dt(V(x), V(r), V(f'{x}0')),), V('span'))    # noqa: E731
     top = {OPT: optimise(V('f'), (V('z'),)), N('obj'): call(['z', 'x'], ['f'])}
     off = graph_of(OrderedMap({**top, N('h'): ode('x', 'r')}))
@@ -208,12 +212,12 @@ def test_a_problem_of_another_language_is_held_to_its_own_picture():
         Plan(shared) + mdf()
 
 
-def test_what_is_combined_into_the_top_is_a_relational_condition():
+def test_what_is_combined_into_the_top_is_a_algebraic_condition():
     '''A requirement the design reaches is combined into the top under every final, and
     the top with it: neither may be of another language.'''
     from cottax.ode import Dt, OdeCondition
     from cottax.consumers.architectures.refusals import NotCombinable
-    from cottax.core.maths.plan import refusals
+    from graphs import refusals
     from test_core import States                 # an ODE is never a requirement
     held = graph_of(OrderedMap({OPT: optimise(V('f'), (V('z'),)), N('A'): call(['z'], ['f', 'r']),
                                 N('req'): States((V('r'),), ())}))
@@ -236,7 +240,8 @@ def test_a_nested_model_is_refused(implicit):
 
 def test_mdf_nests_the_coupling_in_the_optimiser(sellar):
     g = (Plan(sellar) + mdf()).graph
-    top, = entries(ExecutableGraph(g).graph)
+    Executable.prove(g)
+    top, = entries(g)
     assert isinstance(top, Solve) and top.problem == OPT
     inner = entries(top.interior)
     assert isinstance(inner[0], Solve) and inner[0].problem == Y2_MDA
@@ -250,7 +255,7 @@ def test_the_resolution_is_the_derivation_kept(sellar, implicit):
     with_req = graph_of(OrderedMap({**dict(sellar.definitions.items()),
                                  N('lim'): call(['y2'], ['m']), N('req'): requirement(V('m'))}))
     r = mdf().resolution(with_req)
-    assert r.absorbed  == (Combine(OPT, (OPT, N('req')), RelationalCondition),)
+    assert r.absorbed  == (Combine(OPT, (OPT, N('req')), AlgebraicCondition),)
     assert [c.at for c in r.closures] == [Y2_MDA]
     assert r.combining == (Nest(Y2_MDA, OPT),)
     assert r.graph == (Plan(with_req) + mdf()).graph
@@ -271,7 +276,7 @@ def test_the_paper_recipe_is_two_ops(sellar):
     one `Combine`.'''
     opened = Plan(sellar) + CloseFunctionalCycles(GaussSeidel(), CLOSING)
     assert (Plan(sellar) + mdf()).graph  == (opened + Nest(Y2_MDA, OPT)).graph
-    assert (Plan(sellar) + idf()).graph  == (opened + Combine(OPT, (OPT, Y2_MDA), RelationalCondition)).graph
+    assert (Plan(sellar) + idf()).graph  == (opened + Combine(OPT, (OPT, Y2_MDA), AlgebraicCondition)).graph
     assert (Plan(sellar) + sand()).graph == (Plan(sellar) + idf()).graph
     assert mdf().absorbing(sellar) == ()
     assert mdf().cycles_under(opened.graph, (Y2_MDA,)) == (OnCycle((Y2_MDA,), ()),)
@@ -284,7 +289,7 @@ def test_every_shipped_final_is_executable_where_it_is_meant(sellar, implicit, t
     `through_explicit` needs `hA` left as bodies.'''
     for g in (sellar, implicit, through_explicit, two_cycles):
         for arch in (mdf(), idf(), sand()):
-            ExecutableGraph((Plan(g) + arch).graph)
+            Executable.prove((Plan(g) + arch).graph)
 
 
 def test_the_three_on_implicit_disciplines(implicit):
@@ -300,21 +305,22 @@ def test_the_three_on_implicit_disciplines(implicit):
     assert s[OPT].condition.relations == (Relation(V('g'), None, Le),
                                 Relation(V('r1'), None, Eq),
                                 Relation(V('r2'), None, Eq))
-    assert HAT(V('y2')) not in s.graph.variables
+    assert HAT(V('y2')) not in s.variables
 
 
 def test_a_declared_problem_nests_in_the_mda_on_its_cycle_else_in_the_optimiser(through_explicit):
     g = (Plan(through_explicit) + mdf()).graph
     a = MINT_MDA(N('A1'))
     assert dict(g.within) == {a: OPT, N('hA'): a, N('hB'): OPT}
-    assert HAT(V('a2')) in g.graph.variables
+    assert HAT(V('a2')) in g.variables
     i = (Plan(through_explicit) + idf()).graph
     assert dict(i.within) == {N('hA'): OPT, N('hB'): OPT}
 
 
 def test_two_cycles_are_two_solves_under_mdf(two_cycles):
     g = (Plan(two_cycles) + mdf()).graph
-    top, = entries(ExecutableGraph(g).graph)
+    Executable.prove(g)
+    top, = entries(g)
     solves = [e for e in entries(top.interior) if isinstance(e, Solve)]
     assert [names(e.nodes) for e in solves] == [['.A1', '.A2', '^closure.A1'], ['.B1', '.B2', '^closure.B1']]
 
@@ -336,7 +342,7 @@ def test_sand_absorbs_a_declared_fixed_point_as_written():
     s = (Plan(g) + sand()).graph
     assert s[OPT].condition.relations == (Relation(V('u'), V('v'), Eq),)
     assert s[OPT].condition.unknowns  == (V('z'), V('u'))
-    ExecutableGraph(s)
+    Executable.prove(s)
 
 
 class AbsorbedMDF(Monolithic):
@@ -352,7 +358,7 @@ class AbsorbedMDF(Monolithic):
                 ops += [Nest(p, self.top) for p in cycle.declared]
                 continue
             mda = cycle.closures[0]
-            ops += [Combine(mda, (*cycle.closures, *cycle.declared), RelationalCondition), Nest(mda, self.top)]
+            ops += [Combine(mda, (*cycle.closures, *cycle.declared), AlgebraicCondition), Nest(mda, self.top)]
         return ops
 
 
@@ -364,7 +370,7 @@ def test_mdf_with_the_models_absorbed_into_the_mda(implicit):
     assert g[Y2_MDA].condition.relations == (Relation(HAT(V('y2')), V('y2'), Eq),
                                    Relation(V('r1'), None, Eq),
                                    Relation(V('r2'), None, Eq))
-    ExecutableGraph(g)
+    Executable.prove(g)
 
 
 class KeepSolves(Monolithic):
@@ -381,7 +387,7 @@ class KeepSolves(Monolithic):
         cycles   = self.cycles_under(opened, closures)
         absorbed = [p for c in cycles for p in (*c.closures, *c.declared) if p not in self.held]
         return (*(Nest(p, self.top) for c in cycles for p in c.declared if p in self.held),
-                *((Combine(self.top, (self.top, *absorbed), RelationalCondition),) if absorbed else ()))
+                *((Combine(self.top, (self.top, *absorbed), AlgebraicCondition),) if absorbed else ()))
 
 
 def test_a_study_keeps_one_solve_and_absorbs_the_rest(implicit, sellar):
@@ -392,7 +398,7 @@ def test_a_study_keeps_one_solve_and_absorbs_the_rest(implicit, sellar):
     assert N('h2') not in g
     assert g[OPT].condition.unknowns == (V('z'), V('y2'))
     assert Relation(V('r2'), None, Eq) in g[OPT].condition.relations
-    ExecutableGraph(g)
+    Executable.prove(g)
     # a declared fixed point beside sellar's disciplines, kept while the coupling is
     # absorbed
     own = purposes.Solve()(N('con'))
@@ -402,7 +408,7 @@ def test_a_study_keeps_one_solve_and_absorbs_the_rest(implicit, sellar):
     k = (Plan(with_fp) + KeepSolves(GaussSeidel(), CLOSING, OPT, (own,))).graph
     assert dict(k.within) == {own: OPT}
     assert HAT(V('y2')) in k[OPT].condition.unknowns and V('u') not in k[OPT].condition.unknowns
-    ExecutableGraph(k)
+    Executable.prove(k)
 
 
 def test_a_requirement_the_design_reaches_is_absorbed(sellar):
@@ -411,11 +417,11 @@ def test_a_requirement_the_design_reaches_is_absorbed(sellar):
         N('lim'): call(['y2'], ['m']),
         N('req'): requirement(V('m')),
     }))
-    assert mdf().absorbing(with_req) == (Combine(OPT, (OPT, N('req')), RelationalCondition),)
+    assert mdf().absorbing(with_req) == (Combine(OPT, (OPT, N('req')), AlgebraicCondition),)
     g = (Plan(with_req) + mdf()).graph
     assert N('req') not in g
     assert Relation(V('m'), None, Le) in g[OPT].condition.relations
-    ExecutableGraph(g)
+    Executable.prove(g)
 
 
 def test_a_requirement_the_design_does_not_reach_is_refused(sellar):
@@ -428,7 +434,7 @@ def test_a_requirement_the_design_does_not_reach_is_refused(sellar):
     g = (Plan(with_req) + mdf()).graph
     assert N('req') in g
     with pytest.raises(ValueError, match='determine it by a variable on its cycle'):
-        ExecutableGraph(g)
+        Executable.prove(g)
 
 
 def test_a_problem_reached_only_through_a_requirement_is_combined():
@@ -440,20 +446,20 @@ def test_a_problem_reached_only_through_a_requirement_is_combined():
         N('lim'): call(['y1'], ['c']),
         N('req'): requirement(V('c')),
     }))
-    assert per_functional_cycle_boxed(g.interior(OPT), Disciplines(), GaussSeidel()) == ()      # off the optimiser's cycle
+    assert per_functional_cycle_boxed(Nesting.of(g).interior(OPT), Disciplines(), GaussSeidel()) == ()      # off the optimiser's cycle
     out = (Plan(g) + mdf()).graph
     assert N('req') not in out
     assert Relation(V('c'), None, Le) in out[OPT].condition.relations
     assert dict(out.within) == {Y2_MDA: OPT}
-    ExecutableGraph(out)
+    Executable.prove(out)
 
 
 def test_the_combining_is_written_by_hand_the_same_way(implicit):
     (op,) = closed(cuts_per_cycle_boxed(implicit, Solves(H12), GaussSeidel()), CLOSING)
     cut = (Plan(implicit) + op).graph
     assert idf().combining(cut, (Y2_MDA,)) == \
-        (Combine(OPT, (OPT, Y2_MDA), RelationalCondition), Nest(N('h1'), OPT), Nest(N('h2'), OPT))
-    by_hand = Plan(cut) + Combine(OPT, (OPT, Y2_MDA), RelationalCondition) + Nest(N('h1'), OPT) + Nest(N('h2'), OPT)
+        (Combine(OPT, (OPT, Y2_MDA), AlgebraicCondition), Nest(N('h1'), OPT), Nest(N('h2'), OPT))
+    by_hand = Plan(cut) + Combine(OPT, (OPT, Y2_MDA), AlgebraicCondition) + Nest(N('h1'), OPT) + Nest(N('h2'), OPT)
     assert by_hand.graph == (Plan(implicit) + idf()).graph
 
 
@@ -477,7 +483,7 @@ def test_a_combining_the_graph_cannot_answer_is_refused_by_the_proof(implicit):
                     for p in (*c.closures, *c.declared)]
     g = (Plan(implicit) + Beside(GaussSeidel(), CLOSING, OPT)).graph
     with pytest.raises(ValueError):
-        ExecutableGraph(g)
+        Executable.prove(g)
 
 
 def test_top_names_a_bound_problem(sellar):
@@ -509,18 +515,18 @@ def test_two_closures_on_one_cycle_are_one_mda_under_mdf(implicit):
     class AtVariable(At):
         def __call__(self, cycle, group):
             return purposes.Closure()(NodePath(next(iter(group)).segments))
-    assert len(per_functional_cycle_boxed(implicit.interior(OPT), Disciplines(), OnePerVariable())) == 2
+    assert len(per_functional_cycle_boxed(Nesting.of(implicit).interior(OPT), Disciplines(), OnePerVariable())) == 2
     with pytest.raises(ValueError, match='two closures bound at'):
         Plan(implicit) + mdf(OnePerVariable())
-    apart = FixedPointClosing(HAT, AtVariable())
+    apart = FixedPointClosing(AtVariable())
     m = (Plan(implicit) + MDF(OnePerVariable(), apart, OPT)).graph
-    mda, = [p for p in m.enclosers if p not in implicit.enclosers]
+    mda, = [p for p in tuple(m.definitions_of(AbstractConditionalNode)) if p not in tuple(implicit.definitions_of(AbstractConditionalNode))]
     assert dict(m.within) == {mda: OPT, N('h1'): mda, N('h2'): mda}
     assert set(m[mda].condition.unknowns) == {HAT(V('y1')), HAT(V('y2'))}
-    ExecutableGraph(m)
+    Executable.prove(m)
     i = (Plan(implicit) + IDF(OnePerVariable(), apart, OPT)).graph
     assert HAT(V('y1')) in i[OPT].condition.unknowns and HAT(V('y2')) in i[OPT].condition.unknowns
-    ExecutableGraph(i)
+    Executable.prove(i)
 
 
 def test_a_closure_written_before_the_architecture_is_refused(sellar):
@@ -533,9 +539,8 @@ def test_a_closure_written_before_the_architecture_is_refused(sellar):
 
 
 def test_reprs():
-    assert repr(mdf()) == 'mdf(disciplines, gauss_seidel, closing(^copy, at_first_member(^closure)), .opt)'
-    assert repr(sand(Jacobi())) == 'sand(bodies, jacobi, closing(^copy, at_first_member(^closure)), .opt)'
-    assert repr(mdf()) != repr(MDF(GaussSeidel(), FixedPointClosing(purposes.Twin(), CLOSING.at), OPT))
+    assert repr(mdf()) == 'mdf(disciplines, gauss_seidel, closing(at_first_member(^closure)), .opt)'
+    assert repr(sand(Jacobi())) == 'sand(bodies, jacobi, closing(at_first_member(^closure)), .opt)'
     assert repr(CloseFunctionalCycles(ByName(((D1, Jacobi()),)), CLOSING)) == \
         'close_functional_cycles(by_name(.D1: jacobi))'
     assert repr(GaussSeidelMinimal(18)) == 'gauss_seidel_minimal(limit=18)'
@@ -571,11 +576,11 @@ def test_a_cycle_off_the_top_is_resolved_by_an_mda(sellar):
     assert dict(r.graph.within) == {N('h1'): Y2_MDA, N('h2'): Y2_MDA}
     assert r.closures == () and r.combining == ()
     for arch in (mdf(), idf(), sand()):
-        ExecutableGraph((Plan(g) + arch).graph)
+        Executable.prove((Plan(g) + arch).graph)
     assert mdf().resolution(sellar).outside == ()
     named = MDF(GaussSeidel(), CLOSING, OPT, analysis=AbsorbedMDA(GaussSeidel(), CLOSING)).resolution(g)
     assert named.graph[N('h1')].condition.unknowns == (V('y1'), V('y2')) and not named.graph.within
-    ExecutableGraph(named.graph)
+    Executable.prove(named.graph)
 
 
 # ================================================================ an analysis, no top
@@ -592,11 +597,11 @@ def test_mda_is_mdf_without_the_top(implicit, sellar):
     r = MDA(GaussSeidel(), CLOSING).resolution(disciplines)
     assert r.absorbed == () and [c.at for c in r.closures] == [Y2_MDA]
     assert dict(r.graph.within) == {N('h1'): Y2_MDA, N('h2'): Y2_MDA}
-    ExecutableGraph(r.graph)
+    Executable.prove(r.graph)
     explicit = (Plan(without_top(sellar)) + MDA(GaussSeidel(), CLOSING)).graph
-    assert explicit.enclosers == (Y2_MDA,) and not explicit.within
-    ExecutableGraph(explicit)
-    assert repr(MDA(GaussSeidel(), CLOSING)) == 'mda(disciplines, gauss_seidel, closing(^copy, at_first_member(^closure)))'
+    assert tuple(explicit.definitions_of(AbstractConditionalNode)) == (Y2_MDA,) and not explicit.within
+    Executable.prove(explicit)
+    assert repr(MDA(GaussSeidel(), CLOSING)) == 'mda(disciplines, gauss_seidel, closing(at_first_member(^closure)))'
 
 
 def test_the_bare_op_and_the_mda_differ_exactly_on_state_coupling(implicit):
@@ -605,8 +610,8 @@ def test_the_bare_op_and_the_mda_differ_exactly_on_state_coupling(implicit):
     disciplines = without_top(implicit)
     bare = (Plan(disciplines) + CloseFunctionalCycles(GaussSeidel(), CLOSING)).graph
     assert bare == disciplines
-    assert [type(v).__name__ for v in violations(ExecutableGraph, bare)] == ['SeveralOutermost']
-    ExecutableGraph((Plan(disciplines) + MDA(GaussSeidel(), CLOSING)).graph)
+    assert [type(v).__name__ for v in Executable.check(bare)] == ['SeveralOutermost']
+    Executable.prove((Plan(disciplines) + MDA(GaussSeidel(), CLOSING)).graph)
 
 
 class AbsorbedMDA(Coupled):
@@ -620,17 +625,17 @@ class AbsorbedMDA(Coupled):
         for cycle in self.cycles_under(opened, closures):
             on = (*cycle.closures, *cycle.declared)
             if len(on) > 1:
-                ops.append(Combine(on[0], on, RelationalCondition))
+                ops.append(Combine(on[0], on, AlgebraicCondition))
         return ops
 
 
 def test_an_absorbed_mda_needs_no_copy(implicit):
     r = AbsorbedMDA(GaussSeidel(), CLOSING).resolution(without_top(implicit))
     assert r.closures == ()
-    assert r.graph.enclosers == (N('h1'),) and N('h2') not in r.graph
+    assert tuple(r.graph.definitions_of(AbstractConditionalNode)) == (N('h1'),) and N('h2') not in r.graph
     assert r.graph[N('h1')].condition.unknowns == (V('y1'), V('y2'))
-    assert HAT(V('y2')) not in r.graph.graph.variables
-    ExecutableGraph(r.graph)
+    assert HAT(V('y2')) not in r.graph.variables
+    Executable.prove(r.graph)
 
 
 def test_an_analysis_refuses_a_design(implicit):
@@ -643,8 +648,8 @@ def test_an_analysis_refuses_a_design(implicit):
 
 def test_two_cycles_are_two_closures_under_mda(two_cycles):
     g = (Plan(without_top(two_cycles)) + MDA(GaussSeidel(), CLOSING)).graph
-    assert names(g.enclosers) == ['^closure.A1', '^closure.B1']
-    ExecutableGraph(g)
+    assert names(tuple(g.definitions_of(AbstractConditionalNode))) == ['^closure.A1', '^closure.B1']
+    Executable.prove(g)
 
 
 # ---------------------------------------------------------------- the same optimum
@@ -656,14 +661,11 @@ def test_mdf_and_idf_reach_the_same_optimum():
     import jax
     import jax.numpy as jnp
     from jax.tree_util import DictKey
-    from cottax.relational.contracts import (
-        ConstrainedMinimisation, ConstrainedMinimiser, FixedPointIteration, FixedPointIterator,
-    )
-    from cottax.consumers.execution import CallableGraph
+    from cottax.algebraic.contracts import ConstrainedMinimisation, FixedPointIteration
+    from cottax.consumers.execution import Runnable
     from cottax.assemblies.jax import Start, absolute, flat
     assign = absolute.assign
-    from cottax.relational.consumers.execution.jax_solvers import Picard, ScipyMinimize
-    from cottax.core.realisation import ImplementDrivers
+    from cottax.algebraic.consumers.execution.jax_solvers import Picard, ScipyMinimize
 
     def D(name):
         return VarPath((DictKey(name),))
@@ -683,21 +685,21 @@ def test_mdf_and_idf_reach_the_same_optimum():
     guess = {Start: {D('z'): jnp.asarray(0.0), absolute.copy(D('y2')): jnp.asarray(1.0)}}
     mda = MINT_MDA(D1)
 
-    optimiser = ConstrainedMinimisation(steps=False)
-    backend   = ImplementDrivers(OrderedMap({ConstrainedMinimiser: ScipyMinimize(),
-                                      FixedPointIterator: Picard(rtol=1e-12, atol=1e-12)}))
+    optimiser = ConstrainedMinimisation
+    backend   = absolute.drive(ScipyMinimize(), Picard(rtol=1e-12, atol=1e-12))
 
-    def assigned(plan, problem, contract):
-        return plan + assign(problem, contract)
+    def assigned(plan, problem, family):
+        return plan + assign(problem, family)
 
     def ran(plan):
         # One start for both: under MDF the MDA owns the copy of `y2`, under IDF the top.
-        graph = CallableGraph((plan + backend).graph)
+        graph = (plan + backend).graph
+        Runnable.prove(graph)
         with jax.enable_x64(True):
             return flat.run(graph, guess)
 
     m = assigned(assigned(Plan(model) + mdf(), OPT, optimiser),
-                 mda, FixedPointIteration(steps=False))
+                 mda, FixedPointIteration)
     out_mdf = ran(m)
     out_idf = ran(assigned(Plan(model) + idf(), OPT, optimiser))
 

@@ -4,6 +4,7 @@ formulation that reads back equal. Each export is a value: its checks whether it
 writes, `data` what it writes.
 '''
 
+from toy_places import Segmented
 import dataclasses
 import json
 import pickle
@@ -14,27 +15,27 @@ from jax.tree_util import DictKey, GetAttrKey, SequenceKey
 
 from cottax.core import FunctionalNode, NodeDefinition, answer_for_labels, answer_for_places
 from cottax.core.frozen import answers, violations
-from cottax.core.maths.plan import Plan
-from cottax.relational.contracts import RootFinding
+from cottax.core.plan import Plan
+from cottax.algebraic.contracts import RootFinding
 from cottax.core.maths.definition import relabelled
 from cottax.core.maths.kinds import FunctionalNode
 from cottax.consumers.json import read_json, write_json
-from cottax.consumers.json.interface import LabelCodec, Spelling
+from cottax.consumers.json.interface import AttributeSpelling, LabelCodec, Spelling
 from cottax.consumers.pickle import DefinedInMain, Unpicklable, write_pickle
 from cottax.consumers.json.interface import PlaceCodec
 from cottax.consumers.json.refusals import SpelledTwice
 from cottax.consumers.json.refusals import UnknownKind, Unexportable
 from cottax.core.frozen.answer import Unanswered
-from cottax.core.maths.dispatch import NothingToAsk
+from cottax.core.maths.answers import NothingToAsk
 import cottax.assemblies.jax as cx
 from cottax.assemblies.jax import N as NAME, flat
-from cottax.relational.consumers.execution.jax_solvers import Newton
+from cottax.algebraic.consumers.execution.jax_solvers import Newton
 from cottax.pytree.consumers.json import PytreeCodec, PytreeLabelCodec, spelled
 from cottax.pytree.crossings import key_kind
 from cottax.pytree.path import NodePath, VarPath
-from cottax.core.realisation import implemented, is_implemented
-from cottax.relational import Eq, Le, Max, Min, Objective, Rel, Relation, RelationalCondition
-from cottax.relational.consumers.json import RELS
+from cottax.core.implementation import implemented, is_implemented
+from cottax.algebraic import Eq, Le, Max, Min, Objective, Rel, Relation, AlgebraicCondition
+from cottax.algebraic.consumers.json import RELS
 from graphs import graph_of
 from test_cutting import D1, D2, OPT, call, mdf, optimise, V, N
 from test_cx import double, square
@@ -42,10 +43,10 @@ from test_cx import double, square
 
 
 def solved():
-    '''A realised graph: module-level bodies and a Newton with scalar settings.'''
+    '''An implemented graph: module-level bodies and a Newton with scalar settings.'''
     graph   = cx.absolute.declare(flat.residual(square, 'u'), flat.function(double, 'w')).graph
     problem = cx.absolute.node(cx.solve(NAME['square']))
-    return (Plan(graph) + cx.absolute.assign(problem, RootFinding(steps=False))
+    return (Plan(graph) + cx.absolute.assign(problem, RootFinding)
             + cx.absolute.implement({problem: Newton(rtol=1e-10, atol=1e-10)})).graph
 
 
@@ -131,6 +132,66 @@ def test_a_dataclass_body_is_written_as_its_class_and_fields():
     assert read_json(data) == graph
 
 
+class Unit:
+    '''An attribute a place may carry, spelled below: a unit as its symbol.'''
+
+
+class Tag:
+    '''An attribute a place may carry, with no spelling.'''
+
+
+@answers(Unit)
+class UnitSpelling(AttributeSpelling):
+    key = 'unit'
+    def write(self, value, w): return value
+    def read(self, data, r):   return data
+
+
+def test_what_a_place_carries_is_written_by_its_spelling_and_read_back():
+    g = sellar_mdf()
+    place = g.variables[0]
+    carrying = dataclasses.replace(g, places={place: {Unit: 'm'}})
+    data = written(carrying, implementations=False)
+    assert data['place_attributes'] == [[data['place_attributes'][0][0], {'unit': 'm'}]]
+    assert read_json(data).places == carrying.places
+
+
+def test_what_a_place_carries_without_a_spelling_is_refused_rather_than_left_out():
+    g = sellar_mdf()
+    place = g.variables[0]
+    carrying = dataclasses.replace(g, places={place: {Unit: 'm', Tag: True}})
+    refused = [v for v in violations(write_json, carrying, False) if v.node == place]
+    assert [(type(v), v.what) for v in refused] == [(Unexportable, 'Tag')]
+
+
+def test_a_valued_graph_is_refused_since_a_value_has_no_lossless_spelling():
+    '''Nothing spells a `Value`: an array, a dtype, a NaN would not come back as they went.
+    Refused, naming the places; written once the values are off (`without_values`). A study
+    wanting its values in the file registers an `AttributeSpelling` for `Value` itself.'''
+    from cottax.core.valued import with_values, without_values
+    x, y = (VarPath((DictKey(k),)) for k in 'xy')
+    g = graph_of({NodePath((DictKey('step'),)): FunctionalNode((x,), (y,))})
+    valued = with_values(g, {x: 1.0})
+    refused = tuple(violations(write_json, valued, False))
+    assert {(type(v), v.what) for v in refused} == {(Unexportable, 'Value')}
+    assert {v.node for v in refused} == {x}
+    assert read_json(written(without_values(valued), implementations=False)).places == g.places
+
+
+def test_a_file_naming_an_attribute_no_spelling_reads_is_refused():
+    g = sellar_mdf()
+    data = written(dataclasses.replace(g, places={g.variables[0]: {Unit: 'm'}}), implementations=False)
+    (place, _), = data['place_attributes']
+    with pytest.raises(KeyError, match="'colour', which is no kind of attribute"):
+        read_json({**data, 'place_attributes': [[place, {'colour': 'red'}]]})
+
+
+def test_a_version_2_file_is_refused_since_it_could_not_carry_places():
+    data = written(sellar_mdf(), implementations=False)
+    with pytest.raises(ValueError, match='version'):
+        read_json({**data, 'version': 2})
+
+
 def test_a_lambda_is_refused_and_the_structure_is_written_without_it():
     g = sellar_mdf()
     refused = list(violations(write_json, g, True))
@@ -176,12 +237,16 @@ def test_loading_imports_nothing():
 
 
 def test_a_slot_under_another_role_is_refused():
-    '''A slot's role is written for a reader; it must be the driver's own.'''
+    '''A slot's role is written for a reader; it must be one its family names, in a choice
+    the driver's own rule allows.'''
     data = written(solved())
     driven = next(e['definition']['node'] for e in data['nodes']
                   if e['definition'].get('node', {}).get('kind') == 'driven')
-    driven['data'][0]['role'] = 'Steps'
-    with pytest.raises(ValueError, match='data roles disagree'):
+    driven['places'][0]['role'] = 'Steps'
+    with pytest.raises(ValueError, match="must be given \\('Start',\\)"):
+        read_json(data)
+    driven['places'][0]['role'] = 'Trajectory'
+    with pytest.raises(ValueError, match='names a role its driver.s family, RootFinding, does not name'):
         read_json(data)
 
 
@@ -215,7 +280,7 @@ def test_the_codecs_are_the_ones_registered_for_the_places_and_the_node_names():
     assert (written(g)['places'], written(g)['labels']) == ('pytree', 'pytree')
 
 
-class Word(str):
+class Word(str, Segmented):
     '''A place no codec is registered for: its class names it.'''
 
     @property
@@ -271,7 +336,7 @@ def test_a_place_the_codec_found_cannot_write_is_refused_by_name():
 
 
 @dataclasses.dataclass(frozen=True)
-class Lookalike:
+class Lookalike(Segmented):
     '''Not a `VarPath` or a `NodePath`, with the segments of one.'''
     segments : tuple
 
@@ -314,7 +379,8 @@ class Local(NodeDefinition):
     owns  : tuple
 
     def relabel(self, renaming):
-        return type(self)(relabelled(self.reads, renaming), relabelled(self.owns, renaming))
+        return dataclasses.replace(self, reads=relabelled(self.reads, renaming),
+                                   owns=relabelled(self.owns, renaming))
 
 
 class Unspelled(Local):
@@ -333,7 +399,8 @@ class Stepped(NodeDefinition):
     dt    : float
 
     def relabel(self, renaming):
-        return Stepped(relabelled(self.reads, renaming), relabelled(self.owns, renaming), self.dt)
+        return dataclasses.replace(self, reads=relabelled(self.reads, renaming),
+                                   owns=relabelled(self.owns, renaming))
 
 
 class SteppedSpelling(Spelling[Stepped]):
@@ -413,7 +480,7 @@ class Approx(Rel):
 def test_a_new_relation_is_one_line_in_rels(monkeypatch):
     u, r = VarPath((DictKey('u'),)), VarPath((DictKey('r'),))
     g = graph_of({NodePath((DictKey('body'),)): FunctionalNode((u,), (r,)),
-                  NodePath((DictKey('near'),)): RelationalCondition((Relation(r, None, Approx),), (), (u,), ())})
+                  NodePath((DictKey('near'),)): AlgebraicCondition((Relation(r, None, Approx),), (), (u,), ())})
     with pytest.raises(TypeError, match='no spelling in `RELS`'):
         write_json(g)
     monkeypatch.setitem(RELS, 'approx', Approx)
@@ -425,9 +492,9 @@ def test_a_new_relation_is_one_line_in_rels(monkeypatch):
 def test_the_file_words_of_relations_and_senses_are_pinned():
     u, v, f, g = (VarPath((DictKey(k),)) for k in 'uvfg')
     graph = graph_of({NodePath((DictKey('body'),)): FunctionalNode((u, v), (f, g)),
-                      NodePath((DictKey('down'),)): RelationalCondition(
+                      NodePath((DictKey('down'),)): AlgebraicCondition(
                           (Relation(g, None, Le), Relation(g, u, Eq)), (Objective(f, Min),), (u,), ()),
-                      NodePath((DictKey('up'),)): RelationalCondition(
+                      NodePath((DictKey('up'),)): AlgebraicCondition(
                           (), (Objective(f, Max),), (v,), ())})
     data = written(graph)
     down, up = (data['nodes'][i]['definition'] for i in (1, 2))
@@ -439,7 +506,7 @@ def test_the_file_words_of_relations_and_senses_are_pinned():
 def test_a_word_no_table_holds_is_refused_naming_the_table():
     u, v, f, g = (VarPath((DictKey(k),)) for k in 'uvfg')
     graph = graph_of({NodePath((DictKey('body'),)): FunctionalNode((u, v), (f, g)),
-                      NodePath((DictKey('down'),)): RelationalCondition(
+                      NodePath((DictKey('down'),)): AlgebraicCondition(
                           (Relation(g, u, Eq),), (Objective(f, Min),), (u,), ())})
     for key, field, table in (('relations', 'op', 'RELS'), ('objectives', 'sense', 'SENSES')):
         data = written(graph)

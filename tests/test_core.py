@@ -7,43 +7,51 @@ to show the rules never learn what a real name is made of, and then holds the re
 to the laws the vocabulary states.
 '''
 
+from toy_places import Segmented
+from cottax.core import AbstractConditionalNode, ChoosesUnknowns
+from cottax.core import Dependencies, Nesting
+
 import dataclasses
 import itertools
 import random
 from dataclasses import dataclass
 
 import pytest
+from graphs import functional, refusals
 from jax.tree_util import GetAttrKey, SequenceKey
 
 from cottax.core.maths.places import comparable, is_prefix, overlaps
-from cottax.core.maths.graph import (
+from cottax.core.maths.valid import (
     OwnAroundOwner, OwnInsideOwner, OwnedTwice, OwnerInsideRead, ReadInsideOwner,
 )
 from cottax.core import (
-    AbstractGraph, NestingGraph, Combine, Condition, ConditionalNode, Cut, FunctionalNode,
-    Rename, Replace, SetOwnsInside, refusals,
-    Attribute, RemoveAttribute, SetAttribute, with_attributes,
-    Violation, NodeDefinition, Insert, Delete,
-    violations, comparables_in, first, prefixes,
-    answer_for_labels, answer_for_places, GraphWithValues,
+    Graph, Condition, ConditionalNode, Cut, FunctionalNode,
+    Rename, Replace, SetOwnsInside,
+    RemoveAttribute, SetAttribute,
+    Violation, NodeDefinition, Insert, Delete, Prune,
+    violations, comparables_in, first,
+    answer_for_labels, answer_for_places, Valid,
 )
-from cottax.core.maths.plan.primitive import (
-    Nest, Unnest, check_delete_keeps_nesting_whole, check_nesting, check_unnesting,
-)
+from cottax.core.plan import Edit, Fresh, Wired, unresolved
+from cottax.core.plan.edit import _misfits as misfits, unaccounted
+from cottax.core.plan.primitive_ops import Nest, Unnest
+from cottax.core.refusal_kinds import MadeNotHeld
 from cottax.core.refusal_kinds import DoesNotRead, ReadOnBothSides
-from cottax.core.maths.executable import ExecutableGraph
+from cottax.core.maths.executable import Executable
 from cottax.core.frozen import Answer, OrderedMap, answers
-from cottax.core.maths.nesting import (BoxOwnsNothing, NotAnEncloser, Unbound, check_blocks_own_something,
-                                      check_blocks_partition)
+from cottax.core.maths.valid import EndOwnsNothingInside, Unbound
 from cottax.pytree.path import VarPath
-from cottax.core import Attachment, Mint, Minting, relabelled
+from cottax.core import Mint, Minting
+from cottax.core.conditional import (
+    AssignDriver, Driver, DriverChoice, DriverFamily, PerCondition, Role, Side, UnassignDriver,
+)
 import purposes
 
 
 # ---------------------------------------------------------------- a toy place
 
 @dataclass(frozen=True)
-class Word:
+class Word(Segmented):
     '''
     A place as a word of plain strings. **The whole of `Place`**: one member, and a
     constructor taking a sequence of segments. Nothing here is a path, a pytree key or a
@@ -92,7 +100,7 @@ Declared = FunctionalNode
 '''A computation with nothing to call.'''
 
 
-class States(Condition):
+class States(ChoosesUnknowns):
     '''A bare condition: two bare tuples, and no relation anywhere. **The whole of a
     `Condition`** -- what it reads and owns inside -- so every rule in the layer runs on a
     condition node whose condition was never written as `lhs op rhs`.'''
@@ -101,11 +109,12 @@ class States(Condition):
     reads_outside = ()
     owns_outside  = ()
     def relabel(self, renaming): return self
-    def join(self, other):
-        '''The whole of what `Combine` asks of a kind -- no relation anywhere.'''
-        if not isinstance(other, States):
-            return NotImplemented
-        return States(self.reads_inside + other.reads_inside, self.owns_inside + other.owns_inside)
+    def with_owns_inside(self, owns_inside): return dataclasses.replace(self, owns_inside=owns_inside)
+
+
+class Hidden(States):
+    '''`States` whose inside holds no one value once it is done: a map over samples.'''
+    inside_readable_outside = False
 
 
 class Driven(Condition):
@@ -122,41 +131,48 @@ class Driven(Condition):
     def relabel(self, renaming): return self
 
 
-class Ports(Attachment):
-    '''An attachment as the maths sees it: places in and out, and no rule of its own --
-    what a driver is (a contract, its roles) is `driven/`'s, and the rules never ask.'''
-    reads : tuple = ()
-    owns  : tuple = ()
-    def relabel(self, renaming):
-        return Ports(relabelled(self.reads, renaming), relabelled(self.owns, renaming))
-    def violations_on(self, node):                          return iter(())
-    def join_violations(self, other, node, other_node):     return iter(())
-    def joined(self, other, node, other_node, joined):
-        return Ports(self.reads + other.reads, self.owns + other.owns)
+class Taken(PerCondition):
+    '''A datum a driver may be given: one place, read outside the node's cycle.'''
+    side = Side.IN
 
 
-class Note(Attribute):
+class Anything(DriverFamily):
+    '''A family answering any condition, offering `Taken`: a node's place rules are asked
+    before whether its driver fits.'''
+    accepts = staticmethod(lambda condition: True)
+    optional = (Taken,)
+
+
+class Elsewhere(Role):
+    '''A datum standing for something neither an unknown nor the problem: no place of its
+    own to name, so `AssignDriver` refuses it.'''
+    side = Side.IN
+    @classmethod
+    def index(cls, condition): return ('elsewhere',)
+
+
+class Stray(DriverFamily):
+    '''A family needing `Elsewhere`.'''
+    accepts = staticmethod(lambda condition: True)
+    requires = (Elsewhere,)
+
+
+def ported(reads=()):
+    '''A driver taking `reads`, its places read outside the node's cycle.'''
+    return Driver(Anything, OrderedMap({Taken: tuple(reads)}) if reads else OrderedMap())
+
+
+class Note:
     '''An attribute with no opinion on the node carrying it: a title, a tag.'''
 
 
-class Shaped(Attribute):
-    '''An attribute written for a node's shape: it fits a node reading one place.'''
-    @classmethod
-    def fits(cls, value, node): return len(node.reads) == 1
+class Shaped:
+    '''An attribute written for a node's shape -- which the maths never asks it about.'''
 
 
 class SetNote(SetAttribute):        kind = Note
 class DropNote(RemoveAttribute):    kind = Note
 class SetShaped(SetAttribute):      kind = Shaped
-
-
-class Forgets(NodeDefinition):
-    '''A kind whose `relabel` builds a fresh node, and so says nothing of what it carried.'''
-    reads : tuple = ()
-    owns  : tuple = ()
-    def relabel(self, renaming):
-        return Forgets(tuple(renaming.get(v, v) for v in self.reads),
-                       tuple(renaming.get(v, v) for v in self.owns))
 
 
 def body(reads, owns):          return declared(reads, owns)   # a body is no edge: the abstract sees a function
@@ -170,14 +186,14 @@ def driven(reads, owns, data=(), reports=()):
 
 def G(definitions, within=None):
     '''A nesting graph over two `OrderedMap`s: nothing on it is abstract.'''
-    return NestingGraph(AbstractGraph(OrderedMap(definitions)), OrderedMap(within or {}))
+    return Graph(OrderedMap(definitions), OrderedMap(within or {}))
 
 
 def proof(graph, op, define):
-    '''Why `op` of `define` does not apply to `graph`, and the rules of the bindings that
-    would result, as data.'''
-    return list(refusals(op(OrderedMap(define)), graph)) + \
-           list(violations(AbstractGraph, OrderedMap(graph.definitions | define)))
+    '''Why `op` of `define` does not apply to `graph`, or what `Valid` refuses of the graph
+    it leaves, as data -- the rules of the bindings that would result among them.'''
+    edit = op(OrderedMap(define))
+    return list(refusals(edit, graph)) or list(Valid.check(edit.apply(graph)))
 
 
 def on_insert(new, standing=None):
@@ -236,8 +252,8 @@ def test_a_lone_node_may_own_the_whole_structure():
 def test_components_ready_at_once_run_in_binding_order(bound, run):
     """Dependency order first, binding order among what is ready: a graph bound in
     dependency order runs as bound."""
-    g = AbstractGraph(OrderedMap({Word(n): declared(*io) for n, io in bound.items()}))
-    assert [c[0] for c in g.components] == [Word(n) for n in run]
+    g = Graph({Word(n): declared(*io) for n, io in bound.items()})
+    assert [c[0] for c in Dependencies.of(g).components] == [Word(n) for n in run]
 
 
 def test_a_rule_yields_data_and_never_a_sentence():
@@ -259,62 +275,22 @@ def test_a_read_inside_is_apart_from_every_read_outside_in_the_prefix_order(insi
     refused = [ReadOnBothSides(places(inside), places(outside))]
     assert list(violations(Driven, condition(inside, ['u']), (places(outside),))) == refused
     assert list(violations(ConditionalNode, condition(inside, ['u']),
-                           driver=Ports(places(outside)))) == refused
+                           driver=ported(places(outside)))) == refused
 
 
 def test_reads_apart_in_the_prefix_order_may_be_on_either_side():
     assert not list(violations(Driven, condition(['r.a'], ['u']), (places(['r.b']),)))
 
 
-def test_a_fold_is_generic_in_the_place_and_in_the_kind():
-    """
-    `Combine` is `core`'s because it reads no relation: it folds by the `+` the declared
-    kind provides, and knows nothing else about it. Here that is a toy condition node in a toy
-    place, and the fold still binds, keeps a binding and refuses a kind that is not it.
-    """
-    a, b, t = Word('a'), Word('b'), Word('t')
-    g = G({a: states(['y'], ['x']), b: states(['z'], ['w']), t: toy([], ['k'])})
-
-    fresh = Combine(Word('both'), (a, b), States).apply(g)
-    assert tuple(fresh.definitions) == (t, Word('both'))          # bound at the end
-    assert fresh[Word('both')].reads_inside == places(['y', 'z'])
-    assert fresh[Word('both')].owns_inside == places(['x', 'w'])
-
-    kept = Combine(a, (a, b), States).apply(g)
-    assert tuple(kept.definitions) == (a, t)                      # `a` where it was
-    assert kept[a] == g[a] + g[b]
-
-    with pytest.raises(TypeError, match='one kind only'):
-        Combine(a, (a, t), States).apply(g)
-
-
 def test_a_cut_refuses_the_producer_among_its_readers():
     """Renaming at the producer would move its *output*, leaving `var` a boundary input."""
     a, b = Word('a'), Word('b')
     g = G({a: toy(['x'], ['y']), b: toy(['y'], ['z'])})
-    hat = lambda w: Word(w.segments + ('hat',))
-    assert [type(v) for v in refusals(Cut(Word('y'), (a,), hat), g)] == [DoesNotRead]
+    hat = purposes.Copy()
+    assert [type(v) for v in refusals(Cut(Word('y'), (a,)), g)] == [DoesNotRead]
     with pytest.raises(ValueError, match='do not read'):
-        Cut(Word('y'), (a,), hat).apply(g)
-    assert list(refusals(Cut(Word('y'), (b,), hat), g)) == []            # the reader: fine
-
-
-def test_a_fold_is_asked_of_its_result_and_never_of_a_step_toward_it():
-    """`P -> h -> Q -> k -> R -> f -> P`, `Q` nested in `P`. Removing `R` alone would take
-    `Q` off `P`'s cycle; folding `R` into `P` keeps it on, and the result is the graph
-    written directly."""
-    P, h, Q, k, R, f = map(Word, ('P', 'h', 'Q', 'k', 'R', 'f'))
-    defs = {P: states(['c'], ['p']), h: toy(['p'], ['x1']), Q: states(['x1'], ['q']),
-            k: toy(['q'], ['x2']), R: states(['x2'], ['r']), f: toy(['r'], ['c'])}
-    g = G(defs, {Q: P})
-    folded = Combine(P, (P, R), States).apply(g)
-    direct = G({P: defs[P] + defs[R], h: defs[h], Q: defs[Q], k: defs[k], f: defs[f]}, {Q: P})
-    assert folded == direct
-    assert tuple(folded.definitions) == (P, h, Q, k, f)
-    alone = Delete((R,)).apply(g)                               # the step alone is carried ...
-    assert dict(alone.within) == {Q: P}
-    with pytest.raises(ValueError, match='not on one cycle'):
-        ExecutableGraph(alone)                                  # ... and refused as executable
+        Cut(Word('y'), (a,)).apply(g)
+    assert list(refusals(Cut(Word('y'), (b,)), g)) == []            # the reader: fine
 
 
 def test_an_ownership_violation_names_each_owner():
@@ -323,27 +299,75 @@ def test_an_ownership_violation_names_each_owner():
     found = proof(G({a: toy([], ['y'])}), Insert, {c: toy([], ['y'])})
     assert found == [OwnedTwice(place=Word('y'), node=c, other=a)]
     three = {a: toy([], ['y']), b: toy([], ['y']), c: toy([], ['y'])}
-    assert list(violations(AbstractGraph, OrderedMap(three))) == [
+    assert list(Valid.check(Graph(OrderedMap(three)))) == [
         OwnedTwice(place=Word('y'), node=b, other=a), OwnedTwice(place=Word('y'), node=c, other=a)]
     around = {a: toy([], ['s.u']), b: toy([], ['s.v']), c: toy([], ['s'])}
-    assert list(violations(AbstractGraph, OrderedMap(around))) == [
+    assert list(Valid.check(Graph(OrderedMap(around)))) == [
         OwnAroundOwner(Word('s'), Word('s.u'), c, a), OwnAroundOwner(Word('s'), Word('s.v'), c, b)]
 
 
 def test_a_nesting_with_a_bad_end_is_listed_not_raised():
     """A pair with a bad end is the one rule's that names it."""
     a, t = Word('a'), Word('t')
-    graph = AbstractGraph(OrderedMap({a: states([], ['x']), t: toy([], ['y'])}))
-    assert [type(v) for v in violations(NestingGraph, graph, OrderedMap({Word('zz'): a}))] == [Unbound]
-    assert [type(v) for v in violations(NestingGraph, graph, OrderedMap({t: a}))] == [NotAnEncloser]
+    graph = Graph({a: states([], ['x']), t: toy([], ['y'])})
+    assert [type(v) for v in Valid.check(Graph(graph.definitions, {Word('zz'): a}))] == [Unbound]
+    assert [type(v) for v in Valid.check(Graph(graph.definitions, {t: a}))] == [EndOwnsNothingInside]
 
 
-def test_a_contraction_refuses_a_block_owning_nothing():
+def test_what_a_box_must_be_its_kind_refuses():
+    '''A block owning nothing is no computation: the `FunctionalNode` box refuses it as it
+    is built. Contraction itself asks nothing of what a box is.'''
     a, b = Word('a'), Word('b')
     g = G({a: states(['x'], []), b: states(['y'], [])})
-    assert list(check_blocks_own_something(g, ((a, b),))) == [BoxOwnsNothing((a, b))]
-    with pytest.raises(ValueError, match='owns nothing'):
-        g.contract(((a, b),))
+    with pytest.raises(ValueError, match='must own at least one'):
+        g.contracted({a: (a, b)}, functional)
+    boxed = g.contracted({a: (a, b)}, lambda members, reads, owns: Toy(reads, owns))
+    assert boxed.nodes == (a,) and boxed[a].reads == places(['x', 'y'])
+
+
+# ---------------------------------------------------------------- what places carry
+
+def test_a_place_carries_attributes_read_by_key():
+    '''What a place carries is read by key, as a node's attributes are; one it does not carry
+    is refused, never `None`. A place carrying nothing has no entry: a graph given an empty one
+    is the graph given none.'''
+    x, y = Word('x'), Word('y')
+    nodes = {Word('a'): toy(['x'], ['y'])}
+    g = Graph(nodes, places={x: {Note: 'input'}, y: {}})
+    assert g.places[x][Note] == 'input'
+    with pytest.raises(KeyError):
+        g.places[x][Shaped]
+    with pytest.raises(KeyError):
+        g.places[y]
+    assert tuple(g.places) == (x,)
+    assert g == Graph(nodes, places={x: {Note: 'input'}}) and Graph(nodes) == Graph(nodes, places={y: {}})
+
+
+def test_an_entry_no_node_mentions_stays():
+    '''A place's entry is the graph's, not its nodes': one no node mentions is kept.'''
+    g = Graph({Word('a'): toy(['x'], ['y'])}, places={Word('w'): {Note: 'kept'}})
+    assert g.places[Word('w')][Note] == 'kept'
+
+
+def test_a_subgraph_keeps_what_its_places_carry_and_a_contraction_all():
+    '''A subgraph keeps the entries of the places its nodes mention; contracting renames no
+    place, so every entry stays.'''
+    a, b = Word('a'), Word('b')
+    x, z, w = Word('x'), Word('z'), Word('w')
+    g = Graph({a: toy(['x'], ['y']), b: toy(['y'], ['z'])},
+              places={x: {Note: 1}, z: {Note: 2}, w: {Note: 3}})
+    assert tuple(g.subgraph([a]).places) == (x,)
+    assert tuple(g.subgraph([b]).places) == (z,)
+    assert g.contracted({a: (a, b)}, lambda members, reads, owns: Toy(reads, owns)).places == g.places
+
+
+def test_a_drivers_places_are_variables_of_the_graph():
+    '''A driver's places are among the graph's variables: data read outside the node, reports
+    owned outside it (`ConditionalNode.reads_outside` / `owns_outside`). What accounting for
+    the places an edit makes relies on.'''
+    p = Word('p')
+    g = Graph({p: ConditionalNode(condition(['r'], ['u']), driver=ported(places(['t'])))})
+    assert Word('t') in g.variables
 
 
 class Said(Answer):
@@ -372,7 +396,7 @@ def test_what_a_condition_node_owns_inside_is_set_where_it_is_stored():
     a, b = Word('a'), Word('b')
     g = G({a: states(['y'], []), b: toy(['u'], ['y'])})
     set_ = SetOwnsInside(a, places(['u'])).apply(g)
-    assert set_[a] == states(['y'], ['u']) and set_.enclosers == (a,)
+    assert set_[a] == states(['y'], ['u']) and tuple(set_.definitions_of(AbstractConditionalNode)) == (a,)
     assert SetOwnsInside(a, ()).apply(set_)[a] == states(['y'], [])
     assert repr(SetOwnsInside(a, places(['u']))) == 'set_owns_inside(a <- u)'
 
@@ -391,37 +415,30 @@ def test_an_attribute_is_set_and_taken_off_and_is_in_equality():
     assert [type(v).__name__ for v in refusals(DropNote((a,)), g)] == ['AttributeNotSet']
 
 
-def test_what_a_node_carries_is_carried_through_an_edit_by_the_op_and_not_the_kind():
-    """`Forgets.relabel` builds a fresh node and says nothing of attributes: `Redefine` puts
-    back what the node carried. `Replace` hands a definition over, attributes and all."""
+def test_a_replaced_definition_is_handed_over_attributes_and_all():
+    """`Replace` hands a definition over, attributes and all: what the old one carried goes."""
     a = Word('a')
-    g = G({a: with_attributes(Forgets(places(['p']), places(['q'])), OrderedMap({Note: 'n'}))})
-    assert g[a].relabel({Word('p'): Word('r')}).attributes == OrderedMap()      # the kind forgets
-    renamed = Rename(a, ((Word('p'), Word('r')),)).apply(g)
-    assert renamed[a].reads == places(['r']) and renamed[a].attributes == g[a].attributes
-    replaced = Replace(a, toy(['p', 's'], ['q'])).apply(g)
+    g = G({a: dataclasses.replace(toy(['p'], ['q']), attributes=OrderedMap({Note: 'n'}))})
+    replaced = Replace({a: toy(['p', 's'], ['q'])}, made={Word('s'): Fresh()}).apply(g)
     assert replaced[a].reads == places(['p', 's']) and replaced[a].attributes == OrderedMap()
 
 
-def test_an_attribute_says_which_nodes_it_fits():
-    """Core cannot read an attribute, so it asks its key, of the node: one that does not
-    fit is never built, by hand or by an op -- which says so as data, before the graph is
-    touched -- and a key with no opinion fits every node."""
+def test_a_replace_states_only_the_places_it_introduces():
+    a = Word('a')
+    assert [type(v) for v in violations(Replace, {a: toy(['p'], ['q'])}, made={Word('z'): Fresh()})] == [MadeNotHeld]
+
+
+def test_the_maths_asks_an_attribute_nothing():
+    """Core cannot read an attribute, and asks nothing of one: any goes on any node, by hand
+    or by an op, and is carried through a rename. Whether one fits its node is the rule of
+    the layer defining it (an implementation's: `test_implementation`)."""
     a, b = Word('a'), Word('b')
     g = G({a: toy(['p'], ['q']), b: toy(['p', 's'], ['t'])})
-    with pytest.raises(TypeError, match='Shaped does not fit'):
-        with_attributes(g[b], OrderedMap({Shaped: 1}))
-    assert [(type(v).__name__, v.attribute) for v in refusals(SetShaped(OrderedMap({b: 1})), g)] \
-        == [('AttributeDoesNotFit', 'Shaped')]
+    assert dataclasses.replace(g[b], attributes={Shaped: 1}).attributes == OrderedMap({Shaped: 1})
+    assert list(refusals(SetShaped(OrderedMap({b: 1})), g)) == []
     shaped = SetShaped(OrderedMap({a: 1})).apply(g)
     assert Rename(a, ((Word('p'), Word('r')),)).apply(shaped)[a].attributes == OrderedMap({Shaped: 1})
     assert SetNote(OrderedMap({b: 'n'})).apply(g)[b].attributes == OrderedMap({Note: 'n'})
-
-
-def test_a_join_folds_no_attributes():
-    a, b = Word('a'), Word('b')
-    g = G({a: with_attributes(states(['y'], ['u']), OrderedMap({Note: 'n'})), b: states(['z'], ['v'])})
-    assert [type(v).__name__ for v in refusals(Combine(a, (a, b), States), g)] == ['CarriesAttributes']
 
 
 def test_every_case_a_rule_can_name_has_wording():
@@ -440,7 +457,8 @@ def test_every_case_a_rule_can_name_has_wording():
     a, b, t = Word('a'), Word('b'), Word('t')
     seen(proof(G({a: toy([], ['x'])}), Insert, {a: toy([], ['y'])}))       # name taken
     seen(refusals(Delete((b,)), G({a: toy([], ['x'])})))                  # not bound
-    seen(check_unnesting(Unnest(a), G({a: states([], ['x'])})))                     # not nested
+    seen(refusals(Unnest(a), G({a: states([], ['x'])})))                            # not nested
+    seen(refusals(Delete((a,)), G({a: states([], ['x']), b: states([], ['y'])}, {a: b})))  # one end stranded
     seen(proof(G({}), Insert, {a: toy([], ['s']), b: toy([], ['s'])}))
     seen(proof(G({}), Insert, {a: toy([], ['s']), b: toy([], ['s.u'])}))
     seen(proof(G({a: toy([], ['s'])}), Insert,   {b: toy([], ['s.u'])}))
@@ -459,69 +477,82 @@ def test_every_case_a_rule_can_name_has_wording():
     seen(violations(Driven, condition(['r'], ['u']), (places(['r']),)))     # r read inside and outside
     seen(violations(Insert, OrderedMap({})))                                   # nothing inserted
     seen(violations(Delete, ()))                                            # nothing deleted
-    seen(violations(Cut, Word('x'), (), lambda w: w))                       # a copy nothing reads
-    seen(violations(SetOwnsInside, a, places(['u', 'u'])))                  # a place owned inside twice
-    seen(violations(Combine, a, (b,), States))                              # fewer than two
-    seen(violations(Combine, a, (b, b), States))                            # a node twice
-    seen(violations(Combine, a, (a, b), Toy))                               # a kind with no `+`
+    seen(violations(Prune, ()))                                             # nothing kept
+    seen(refusals(Prune((Word('p'),)), G({a: toy(['p'], ['x'])})))          # an input kept
+    seen(violations(Cut, Word('x'), ()))                                    # a copy nothing reads
+    seen(violations(Replace, {a: toy(['p'], ['q'])}, made={Word('z'): Fresh()}))    # states a place it does not hold
     seen(violations(SetNote, OrderedMap()))                                            # names no node
-    seen(violations(Toy, places(['p', 'r']), places(['q']), attributes=OrderedMap({Shaped: 1})))   # does not fit
 
     # `checks_graph`: what an op needs of the graph, asked before it computes anything --
     # and asked for, which is what `refusals` is, so nothing here is built by hand.
-    hat  = lambda w: Word(w.segments + ('hat',))
-    onto = lambda w: Word('y')
+    hat  = purposes.Copy()
     g = G({a: states(['y'], ['u']), b: toy([], ['x'])})
     seen(refusals(SetOwnsInside(a, ()), G({a: driven(['y'], ['u'])})))  # a driven node derives it: not a choice
-    attached = dataclasses.replace(states(['y'], ['u']), driver=Ports())
+    attached = dataclasses.replace(states(['y'], ['u']), driver=ported())
     seen(refusals(SetOwnsInside(a, ()), G({a: attached})))                   # it carries a driver
-    seen(refusals(Combine(a, (a, b), States), G({a: attached, b: states(['z'], ['w'])})))  # driven with bare
+    seen(refusals(AssignDriver(b, DriverChoice(Anything)), g))               # not a condition node
+    seen(refusals(AssignDriver(a, DriverChoice(Anything)), G({a: attached})))  # a driver on it already
+    seen(refusals(AssignDriver(a, DriverChoice(Stray)), g))                  # a place standing for neither
+    seen(refusals(UnassignDriver(a), g))                                            # no driver to take off
     seen(refusals(Rename(b, ((Word('nope'), Word('q')),)), g))          # a place it has not got
-    seen(refusals(Cut(Word('free'), (b,), hat), g))                     # nothing produces it
-    seen(refusals(Cut(Word('x'), (a,), onto), g))                       # the minted name is taken
-    seen(refusals(Cut(Word('x'), (b,), hat), g))                        # `b` produces it, reads nothing
-    seen(refusals(Combine(a, (a, b), States), g))                       # `b` is a `Toy`
-    noted = G({a: with_attributes(states(['y'], ['u']), OrderedMap({Note: 'n'})), b: states(['z'], ['v']),
-               t: with_attributes(toy(['p'], ['q']), OrderedMap({Shaped: 1}))})
+    seen(refusals(Cut(Word('free'), (b,)), g))                     # nothing produces it
+    taken = G({a: toy(['x'], ['u']), b: toy([], ['x']), Word('c'): Toy((hat(Word('x')),), (Word('w'),))})
+    seen(refusals(Cut(Word('x'), (a,)), taken))                    # the minted name is taken
+    seen(refusals(Cut(Word('x'), (b,)), g))                        # `b` produces it, reads nothing
+    noted = G({a: dataclasses.replace(states(['y'], ['u']), attributes=OrderedMap({Note: 'n'})), b: states(['z'], ['v']),
+               t: dataclasses.replace(toy(['p'], ['q']), attributes=OrderedMap({Shaped: 1}))})
     seen(refusals(SetNote(OrderedMap({a: 'm'})), noted))                # carries one under that key already
     seen(refusals(DropNote((b,)), noted))                               # carries none to take off
-    seen(refusals(Combine(a, (a, b), States), noted))                   # what two nodes carry has no join
 
     cyc = {a: states(['y'], ['x']), b: states(['x'], ['y']), t: toy(['x'], ['w'])}
-    with pytest.raises(KeyError, match='not a node of this graph'):     # `check_nesting_ends_bound`, at construction
-        G({a: states([], ['x'])}, {a: b})
-    seen(check_delete_keeps_nesting_whole(Delete((a,)), G(cyc, {a: b})))  # one end lost
-    seen(violations(NestingGraph, G({a: states([], ['x'])}).graph, OrderedMap({a: b})))   # unbound
-    seen(violations(NestingGraph, G(cyc).graph, OrderedMap({a: t})))            # t not a problem
-    seen(check_nesting(Nest(a, b), G(cyc, {a: b})))                             # already
-    seen(violations(NestingGraph, G(cyc).graph, OrderedMap({a: a})))            # inside itself
-    seen(check_nesting(Nest(a, b), G(cyc, {b: a})))                             # loop
-    seen(violations(ExecutableGraph, G({a: states([], ['x']), b: states([], ['y'])}, {a: b})))   # unreachable
-    seen(check_blocks_own_something(G({a: states(['x'], []), b: states(['y'], [])}), ((a, b),)))  # a box owning nothing
-    seen(check_blocks_partition(G({a: toy([], ['x']), b: toy([], ['y'])}), ((a,), (a, b))))  # a short block, a node twice
+    with pytest.raises(KeyError, match='not a node of this graph'):     # `check_nesting_ends_bound`
+        Valid.prove(G({a: states([], ['x'])}, {a: b}))
+    seen(Valid.check(Graph(G({a: states([], ['x'])}).definitions, {a: b})))   # unbound
+    seen(Valid.check(Graph(G(cyc).definitions, {a: t})))            # t not a problem
+    seen(refusals(Nest(a, b), G(cyc, {a: b})))                                  # already
+    seen(Valid.check(Graph(G(cyc).definitions, {a: a})))            # inside itself
+    seen(Valid.check(Nest(a, b).apply(G(cyc, {b: a}))))                         # loop, on the result
+    seen(Executable.check(G({a: states([], ['x']), b: states([], ['y'])}, {a: b})))   # unreachable
+    seen(violations(Graph.boxed, G({a: states([], ['x']), b: states([], ['y'])}), {Word('p'): (a,), Word('q'): (a, b)}, functional))  # a short block, a node twice
     S = G
-    seen(violations(ExecutableGraph, S({a: body(['u'], ['x']), b: body(['x'], ['u'])})))     # coupled, no problem
-    seen(violations(ExecutableGraph, S({a: body(['u'], ['x']), b: body(['x'], ['u']),
+    seen(Executable.check(S({a: body(['u'], ['x']), b: body(['x'], ['u'])})))     # coupled, no problem
+    seen(Executable.check(S({a: body(['u'], ['x']), b: body(['x'], ['u']),
                                         t: driven(['x'], ['w'])})))                          # a-b still cyclic
-    seen(violations(ExecutableGraph, S({t: driven(['x'], ['w']), a: body([], ['x'])})))   # every condition constant: off the cycle
-    seen(violations(ExecutableGraph, S({t: driven([], ['w'])})))                   # no condition at all: off the cycle
-    seen(violations(ExecutableGraph, S({a: states([], ['x']), b: states([], ['y'])})))
-    seen(violations(ExecutableGraph, S({a: body([], ['x']), b: states(['x'], [])})))         # a bare condition
-    seen(violations(ExecutableGraph, S({t: driven(['k', 'y'], ['u']), a: body(['u'], ['y'])})))   # one constant
-    seen(violations(ExecutableGraph, S({t: driven(['x'], ['u'], ['g']), a: body(['u'], ['x', 'g'])})))   # g, read unheld, produced on t's cycle
-    seen(violations(ExecutableGraph, S({t: driven(['x'], ['u'], reports=['r']), a: body(['u', 'r'], ['x'])})))  # r, owned unanswered, read on t's cycle
-    seen(violations(ExecutableGraph, S({a: body(['u'], ['x']), b: body(['x'], ['u'])})))        # a cycle nobody answers
-    seen(violations(ExecutableGraph, S(cyc)))                                                   # unresolved: two outermost
-    seen(violations(ExecutableGraph, S({a: body(['u', 'w'], ['x']), b: body(['x'], ['u']),
+    seen(Executable.check(S({t: driven(['x'], ['w']), a: body([], ['x'])})))   # every condition constant: off the cycle
+    seen(Executable.check(S({t: driven([], ['w'])})))                   # no condition at all: off the cycle
+    seen(Executable.check(S({a: states([], ['x']), b: states([], ['y'])})))
+    seen(Executable.check(S({a: body([], ['x']), b: states(['x'], [])})))         # a bare condition
+    seen(Executable.check(S({t: driven(['k', 'y'], ['u']), a: body(['u'], ['y'])})))   # one constant
+    seen(Executable.check(S({t: driven(['x'], ['u'], ['g']), a: body(['u'], ['x', 'g'])})))   # g, read unheld, produced on t's cycle
+    seen(Executable.check(S({t: driven(['x'], ['u'], reports=['r']), a: body(['u', 'r'], ['x'])})))  # r, owned unanswered, read on t's cycle
+    seen(Executable.check(S({t: ConditionalNode(Hidden(places(['x']), places(['u']))), a: body(['u'], ['x']), b: body(['x'], ['w'])})))  # x, read off t's cycle
+    seen(Executable.check(S({a: body(['u'], ['x']), b: body(['x'], ['u'])})))        # a cycle nobody answers
+    seen(Executable.check(S(cyc)))                                                   # unresolved: two outermost
+    seen(Executable.check(S({a: body(['u', 'w'], ['x']), b: body(['x'], ['u']),
                                  t: driven(['x'], ['w'])})))                              # a-b still cyclic inside t
     seen(violations(answer_for_labels, Said, G({})))                                          # no node to ask
-    seen(violations(GraphWithValues, ExecutableGraph(G({a: body(['k'], ['x'])})),
-                    OrderedMap({Word('x'): 1.0, Word('z'): 2.0})))      # k missing, x owned, z none
+    with pytest.raises(ValueError) as twice:                            # an edit naming one node twice
+        Edit(remove=frozenset({a}), insert={a: toy([], ['x'])}).applied(G({a: toy([], ['x'])}))
+    seen(twice.value.violations)
+    x, c = Word('x'), Word('c')
+    seen(unaccounted(Edit(insert={a: toy([], ['x'])}), G({}), G({a: toy([], ['x'])})))  # x unaccounted
+    seen(unresolved(Graph({}, places={x: {Note: 1}, c: {Note: 2}}), {c: Wired(x)}))   # notes differ
+    from cottax.core.valued import Value, Valued, WithValues, WithoutValues
+    k, fed = Word('k'), G({a: toy(['k'], ['x'])})
+    seen(violations(WithValues, {}))                                     # names no place
+    seen(refusals(WithValues({Word('nowhere'): 1.0}), fed))             # a place the graph lacks
+    seen(refusals(WithValues({x: 1.0}), fed))                           # x computed
+    seen(refusals(WithValues({k: 2.0}), WithValues({k: 1.0}).apply(fed)))   # k valued already
+    seen(refusals(WithoutValues((k,)), fed))                            # k carries none
+    seen(Valued.check(fed))                                             # k unvalued
+    seen(Valued.check(Graph(fed.definitions, places={k: {Value: 1.0}, x: {Value: 2.0}})))  # x computed
 
     def finals(cls):
         return {s for c in cls.__subclasses__() for s in ({c} | finals(c))
-                if not s.__module__.startswith((              # those finals' cases are their own tests'
-                    'cottax.relational', 'cottax.ode', 'cottax.core.maths.cut_rules', 'cottax.core.driven', 'cottax.core.realisation', 'cottax.consumers.execution',
+                if s.__module__.startswith('cottax.')         # not a violation another test module defines
+                and not s.__module__.startswith((             # those finals' cases are their own tests'
+                    'cottax.algebraic', 'cottax.ode', 'cottax.recurrence', 'cottax.switch', 'cottax.core.conditional.driver', 'cottax.core.conditional.node',
+                    'cottax.core.conditional.proof', 'cottax.core.implementation', 'cottax.consumers.execution',
                     'cottax.consumers.json', 'cottax.consumers.pickle', 'cottax.consumers.visualization',
                     'cottax.consumers.declaration', 'cottax.consumers.surface', 'cottax.consumers.architectures',
                     'cottax.assemblies.jax',
@@ -540,7 +571,7 @@ def test_a_rewrite_can_mint_into_any_place():
     round-tripped fine and then raised `TypeError` the first time a condition node printed
     one, from `model/`'s own `__repr__`.
     '''
-    from cottax.relational import Eq, Relation, RelationalCondition
+    from cottax.algebraic import Eq, Relation, AlgebraicCondition
 
     from cottax.core import mint_of, unminted
 
@@ -549,7 +580,7 @@ def test_a_rewrite_can_mint_into_any_place():
     assert mint_of(hat) == purposes.Copy() and unminted(hat) == Word('s.u')
     assert mint_of(Word('s.u')) is None and unminted(Word('s.u')) == Word('s.u')
 
-    problem = RelationalCondition((Relation(Word('r'), None, Eq),), (), (hat,), ())
+    problem = AlgebraicCondition((Relation(Word('r'), None, Eq),), (), (hat,), ())
     assert problem.owns == (hat,)
     assert '^copy.s.u' in repr(problem), repr(problem)   # and it prints
 
@@ -568,7 +599,7 @@ def test_is_prefix_agrees_with_prefixes():
     # derived from the same single member, and they must agree.
     names = _random_paths(120)
     for a, b in itertools.islice(itertools.product(names, names), 8000):
-        assert is_prefix(a, b) == (a == b or a in list(prefixes(b)))
+        assert is_prefix(a, b) == (a == b or a in b.prefixes)
 
 
 def test_the_lookup_agrees_with_the_definition():
@@ -606,9 +637,9 @@ def test_overlaps_reports_the_same_pairs_either_way_round():
 def test_components_are_computed_from_ports_alone():
     '''`components` is a fact of the abstract graph, over its projection. So the
     projection is what to pin -- an edge is `owns` meeting `reads`, on toys.'''
-    from cottax.core.maths.graph import nx_dependencies
+    from cottax.core.maths.dependencies import nx_dependencies
     a, b, c = Word('a'), Word('b'), Word('c')
     defs = {a: toy(['y'], ['x']), b: toy(['x'], ['y']), c: toy(['y'], ['z'])}
-    assert set(nx_dependencies(defs).edges) == {(a, b), (b, a), (b, c)}
-    assert G(defs).graph.components == ((a, b), (c,))
-    assert G({b: defs[b], a: defs[a]}).graph.components == ((b, a),)      # members in the order given
+    assert set(nx_dependencies(G(defs)).edges) == {(a, b), (b, a), (b, c)}
+    assert Dependencies.of(G(defs)).components == ((a, b), (c,))
+    assert Dependencies.of(G({b: defs[b], a: defs[a]})).components == ((b, a),)      # members in the order given

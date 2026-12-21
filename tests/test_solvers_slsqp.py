@@ -11,21 +11,23 @@ import pytest
 from jax.tree_util import DictKey
 
 import equinox as eqx
-from cottax.core import FunctionalNode, GraphWithValues
-from cottax.relational import Min, Objective
+from cottax.core import FunctionalNode
+from cottax.algebraic import Min, Objective
 from cottax.core.frozen import OrderedMap
-from cottax.core.driven import driven
-from cottax.core.driven import Start, Steps
-from cottax.relational.contracts import ConstrainedMinimisation
-from cottax.consumers.execution import CallableGraph, run
+from cottax.core import ConditionalNode
+from cottax.core.conditional import Start, Steps
+from cottax.algebraic.contracts import ConstrainedMinimisation
+from cottax.consumers.execution import Runnable
+from cottax.core.valued import with_values
 import purposes
 from cottax.pytree.path import NodePath, VarPath
-from cottax.core.realisation import implemented
-from cottax.relational import Eq, Le, Relation, RelationalCondition
-from cottax.relational.consumers.execution.jax_solvers.canonical_nlp import Canonical, box, canonical
-from cottax.relational.consumers.execution.jax_solvers import ScipyMinimize
-from cottax.relational.consumers.execution.jax_solvers.host import HostProblem
-from graphs import graph_of
+from cottax.core.implementation import implemented
+from cottax.algebraic import Eq, Le, Relation, AlgebraicCondition
+from cottax.algebraic.consumers.execution.jax_solvers.canonical_nlp import Canonical, box, canonical
+from cottax.algebraic.consumers.execution.jax_solvers import ScipyMinimize
+from cottax.algebraic.consumers.execution.jax_solvers.host import HostProblem
+from graphs import graph_of, driven
+from cottax.consumers.execution import run
 
 
 @pytest.fixture(autouse=True)
@@ -65,18 +67,19 @@ def optimise(objective, design, relations, implementation, bounded=False, steps=
     parameters = tuple(b(u) for u in unknowns for b in (LOWER, UPPER)) if bounded else ()
     bounds     = tuple(r for u in unknowns for r in (Relation(LOWER(u), u, Le),
                                                      Relation(u, UPPER(u), Le))) if bounded else ()
-    condition  = RelationalCondition(tuple(relations) + bounds, (Objective(V(objective), Min),), unknowns,
+    condition  = AlgebraicCondition(tuple(relations) + bounds, (Objective(V(objective), Min),), unknowns,
                                      parameters)
     return implemented(
-        driven(condition, ConstrainedMinimisation(steps=steps),
-               (tuple(STARTS(u) for u in unknowns),), ((V('n'),),) if steps else ()),
+        driven(ConditionalNode(condition), ConstrainedMinimisation, OrderedMap({Start: tuple(STARTS(u) for u in unknowns)})
+               | OrderedMap({Steps: (V('n'),)} if steps else {})),
         implementation)
 
 
 def solve(nodes, values):
-    graph = CallableGraph(graph_of(OrderedMap(nodes)))
-    return run(GraphWithValues(graph, OrderedMap({k: jnp.asarray(v) if not isinstance(v, tuple)
-                                                  else v for k, v in values.items()})))
+    graph = graph_of(OrderedMap(nodes))
+    Runnable.prove(graph)
+    return run(with_values(graph, {k: jnp.asarray(v) if not isinstance(v, tuple)
+                                                  else v for k, v in values.items()}))
 
 
 # ---------------------------------------------------------------- the problem it answers
@@ -178,12 +181,12 @@ def test_the_jacobian_is_whichever_transform_the_implementation_holds():
 
 def test_a_limit_held_fixed_is_read_as_a_parameter():
     '''`(x - 5)^2` under `x <= g_max`, the limit a place the run is given: `x = g_max`.'''
-    condition = RelationalCondition((Relation(V('g'), V('g_max'), Le),), (Objective(V('f'), Min),), (V('x'),),
+    condition = AlgebraicCondition((Relation(V('g'), V('g_max'), Le),), (Objective(V('f'), Min),), (V('x'),),
                                     (V('g_max'),))
     out = solve({
         N('m')  : call(['x'], ['f', 'g'], lambda x: ((x - 5.0) ** 2, x)),
-        N('opt'): implemented(driven(condition, ConstrainedMinimisation(steps=False),
-                                           ((STARTS(V('x')),),), ()), ScipyMinimize()),
+        N('opt'): implemented(driven(ConditionalNode(condition), ConstrainedMinimisation,
+                                           {Start: (STARTS(V('x')),)}), ScipyMinimize()),
     }, {STARTS(V('x')): 0.0, V('g_max'): 2.0})
     assert float(out[V('x')]) == pytest.approx(2.0, abs=1e-6)
 
@@ -192,7 +195,7 @@ def test_a_bound_is_the_boxs_and_every_other_relation_the_forms():
     '''`lo <= x`, `x <= 0`, `0 <= y`, and a tighter `lo2 <= x`: the box holds the tightest
     of each side; the limit `g <= g_max` and the equality stay in the form.'''
     x, y = V('x'), V('y')
-    condition = RelationalCondition(
+    condition = AlgebraicCondition(
         (Relation(V('lo'), x, Le), Relation(x, None, Le), Relation(None, y, Le),
          Relation(V('lo2'), x, Le), Relation(V('g'), V('g_max'), Le), Relation(V('h'), None, Eq)),
         (Objective(V('f'), Min),), (x, y), (V('lo'), V('lo2'), V('g_max')))
@@ -252,16 +255,17 @@ def test_a_line_search_asks_values_it_never_differentiates(monkeypatch):
 @pytest.mark.slow
 def test_under_a_jit_it_runs_through_pure_callback_tracing_once():
     traces: list = []
-    graph = CallableGraph(graph_of(OrderedMap({
+    graph = graph_of(OrderedMap({
         N('m')  : call(['x', 'a'], ['f', 'g'], lambda x, a: ((x - a) ** 2, x - 1.0)),
         N('opt'): optimise('f', ['x'], (Relation(V('g'), None, Le),), ScipyMinimize(),
                            bounded=True, steps=True),
-    })))
+    }))
+    Runnable.prove(graph)
 
     @eqx.filter_jit
     def go(graph, values):
         traces.append(1)
-        out = run(GraphWithValues(graph, values))
+        out = run(with_values(graph, values))
         return out[V('x')], out[V('n')]
 
     for a, want in ((5.0, 1.0), (-2.0, -0.5)):
@@ -304,11 +308,12 @@ def test_under_a_jit_the_model_is_evaluated_on_the_gpu_and_not_the_callbacks_cpu
         return read(self, groups, limits)
 
     monkeypatch.setattr(HostProblem, '_read', recording)
-    graph = CallableGraph(graph_of(OrderedMap({
+    graph = graph_of(OrderedMap({
         N('m')  : call(['x', 'a'], ['f'], lambda x, a: jnp.sum((x - a) ** 2)),
         N('opt'): optimise('f', ['x'], (), ScipyMinimize()),
-    })))
-    x = eqx.filter_jit(lambda g, v: run(GraphWithValues(g, v))[V('x')])(
+    }))
+    Runnable.prove(graph)
+    x = eqx.filter_jit(lambda g, v: run(with_values(g, v))[V('x')])(
         graph, OrderedMap({V('a'): jnp.full(4, 3.0), STARTS(V('x')): jnp.zeros(4)}))
     assert x.tolist() == pytest.approx([3.0] * 4, abs=1e-6)
     assert platforms == {'gpu'}

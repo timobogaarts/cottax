@@ -7,11 +7,11 @@ from jax.tree_util import DictKey, GetAttrKey
 
 from cottax.core import FunctionalNode
 from cottax.core.frozen import OrderedMap
-from cottax.core.maths.plan import Cut
+from cottax.core.plan import Cut
 import purposes
 from cottax.pytree.path import NodePath, VarPath
-from cottax.core.realisation import implemented
-from cottax.relational import Eq, Relation, RelationalCondition
+from cottax.core.implementation import implemented
+from cottax.algebraic import Eq, Relation, AlgebraicCondition
 from cottax.consumers.visualization.matrix import (by_namespace, grouped_struct, matrix_struct,
                                          namespace_of, render_matrix_svg)
 from cottax.consumers.visualization.interactive import render_html
@@ -47,8 +47,8 @@ def sellar():
 
 @pytest.fixture
 def closed(sellar):
-    cut = Cut(V('y2'), (N('d', 'one'),), HAT)(sellar)
-    fp = RelationalCondition((Relation(HAT(V('y2')), V('y2'), Eq),), (), (HAT(V('y2')),), ())
+    cut = Cut(V('y2'), (N('d', 'one'),)).apply(sellar)
+    fp = AlgebraicCondition((Relation(HAT(V('y2')), V('y2'), Eq),), (), (HAT(V('y2')),), ())
     return graph_of(OrderedMap({**cut.definitions, N('fp'): fp}))
 
 

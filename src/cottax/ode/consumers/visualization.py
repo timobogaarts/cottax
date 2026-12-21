@@ -4,7 +4,7 @@ the names its vocabulary mints are written (`MintDrawing`).'''
 from ...core.frozen import answers
 from ...consumers.visualization.interface import MintDrawing, NodeDrawing
 from ...consumers.visualization.interface_types import Around, Drawn, Kind, Slot, Text
-from ..mints import Initial, Rate
+from ..mints import Rate
 from ..ode_condition import OdeCondition
 
 
@@ -20,13 +20,6 @@ class RateDrawing(MintDrawing):
     plain = Around('rate({})')
     latex = Around(r'\dot{{{}}}')
 
-
-@answers(Initial)
-class InitialDrawing(MintDrawing):
-    '''A state's initial value: `x₀`.'''
-
-    plain = Around('{}₀')
-    latex = Around(r'{{{}}}_0')
 
 RATE    = Text('ẋ =', r'\dot{x} =')
 INITIAL = Text('x(t₀) =', r'x(t_0) =')

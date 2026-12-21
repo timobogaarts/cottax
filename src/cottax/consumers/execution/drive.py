@@ -1,62 +1,89 @@
-'''`Drive`: every undriven problem driven, and implemented, by the first implementation accepting
-it; a driven one implemented by the first implementing its contract.'''
+'''
+Bulk assignment of drive from an Implementation that is accepted.
+'''
 
-from collections.abc import Callable
+from collections.abc import Iterator
 
-from ...core import NestingGraph, ComposedOp, GraphOp
+from ...core import Graph, Composite, GraphOp, Label, Place, Violation
 from ...core.frozen import OrderedMap
-from ...core.driven import Assign
-from ...core import is_driven, kind_of
-from ...core.driven import DriverContract
-from ...core.realisation import Implement, is_implemented
+from ...core import ConditionalNode, drivers_in
+from ...core.conditional import AssignDriver, DriverChoice, DriverFamily, Role
+from ...core.implementation import Implement, is_implemented
 from .interface import DriverImplementation
-from .refusals import NoDefaultContract, NoneAccepts, NoneImplements
+from .refusals import NoneAccepts, NoneImplements, NotOptionalAnywhere
 
 
-class Drive(ComposedOp):
-    '''Every problem no driver answers yet, driven by the first implementation whose
-    contract accepts its shape, under the first of `contracts` it implements, at the places
-    `places(at, unknowns, contract)` gives (its data and its reports, as `Assign` takes
-    them), and implemented by it. A problem already driven and not implemented is implemented
-    by the first implementation whose `implements` covers its contract; one already
-    implemented is left alone.'''
+def check_each_served(op: 'Drive', graph: Graph) -> Iterator[Violation]:
+    '''Each problem not yet implemented has a backend among `implementations`: one whose
+    family accepts it, or, driven already, one serving its family.'''
+    for p, node in op.pending(graph).items():
+        if op.backend(node) is None:
+            yield (NoneImplements(p, node.driver.family.__name__) if node.driver is not None
+                   else NoneAccepts(p, node))
+
+
+def check_optional_listed_somewhere(op: 'Drive', graph: Graph) -> Iterator[Violation]:
+    '''Each role asked is optional in the family of some problem it drives: one no problem
+    lists would be asked for and placed nowhere.'''
+    if wired := op.wired(graph):
+        listed = {r for family in wired.values() for r in family.optional}
+        if extra := tuple(r.__name__ for r in op.optional_chosen if r not in listed):
+            yield NotOptionalAnywhere(repr(op), extra)
+
+
+def check_implementations_serve(op: 'Drive', graph: Graph) -> Iterator[Violation]:
+    '''Each backend picked supports the optional roles its problem's driver uses -- the one placed here, or
+    the one already on the problem -- asked before the graph is touched.'''
+    wired = op.wired(graph)
+    for p, implementation in op.picked(graph).items():
+        choice = op.choice_for(wired[p]) if p in wired else graph[p].driver.choice
+        yield from implementation.check_serves(p, choice)
+
+
+class Drive[N: Label, V: Place](Composite[N, V]):
+    '''
+    Assign a Driver to each unimplemented conditional node.
+
+    The first implementation that is accepted is chosen.
+    '''
 
     implementations : tuple[DriverImplementation, ...]
-    contracts       : tuple[DriverContract, ...]
-    places          : Callable[[object, tuple, DriverContract], tuple[tuple, tuple]]
+    optional_chosen : tuple[type[Role], ...] = ()
+    '''The optional roles wired on each problem whose family lists them optional; one no
+    problem lists is refused.'''
 
-    def composed(self, graph: NestingGraph) -> tuple[GraphOp, ...]:
-        undriven = {p for p in graph.enclosers if not is_driven(graph[p])}
-        picked = OrderedMap((p, self.chosen(p, node) if p in undriven
-                             else self.covering(p, node.driver.contract))
-                            for p in graph.enclosers
-                            if not is_implemented(node := graph[p]))
-        def assigned(p, implementation: DriverImplementation) -> Assign:
-            driver = self.contract_for(implementation)
-            return Assign(p, driver, *self.places(p, graph[p].owns_inside, driver))
-        return (*(assigned(p, i) for p, i in picked.items() if p in undriven),
+    checks_graph = (check_each_served, check_optional_listed_somewhere, check_implementations_serve)
+
+    def pending(self, graph: Graph[N, V]) -> OrderedMap[N, ConditionalNode[V]]:
+        '''Every condition node not yet implemented.'''
+        return OrderedMap((p, node) for p, node in graph.definitions_of(ConditionalNode).items()
+                          if not is_implemented(node))
+
+    def backend(self, node: ConditionalNode[V]) -> DriverImplementation | None:
+        '''The first backend serving `node`: of its family if driven, else accepting it.'''
+        fits = ((lambda i: i.family is node.driver.family) if node.driver is not None
+                else (lambda i: i.family.accepts(node.condition)))
+        return next((i for i in self.implementations if fits(i)), None)
+
+    def picked(self, graph: Graph[N, V]) -> OrderedMap[N, DriverImplementation]:
+        '''Per problem not yet implemented, its backend; one with none is `check_each_served`'s.'''
+        return OrderedMap((p, i) for p, node in self.pending(graph).items()
+                          if (i := self.backend(node)) is not None)
+
+    def wired(self, graph: Graph[N, V]) -> OrderedMap[N, type[DriverFamily]]:
+        '''Per problem it drives, the family it is placed under.'''
+        driven = drivers_in(graph)
+        return OrderedMap((p, i.family) for p, i in self.picked(graph).items() if p not in driven)
+
+    def choice_for(self, family: type[DriverFamily]) -> DriverChoice:
+        '''`family` with what of `optional_chosen` it lists as optional.'''
+        return DriverChoice(family, tuple(r for r in self.optional_chosen if r in family.optional))
+
+    def _ops(self, graph: Graph[N, V]) -> tuple[GraphOp[N, V], ...]:
+        picked = self.picked(graph)
+        return (*(AssignDriver(p, self.choice_for(family))
+                  for p, family in self.wired(graph).items()),
                 *((Implement(picked),) if picked else ()))
-
-    def chosen(self, name, problem) -> DriverImplementation:
-        '''The first implementation whose contract accepts the problem's condition.'''
-        for implementation in self.implementations:
-            if implementation.implements.accepts(kind_of(problem)):
-                return implementation
-        raise NoneAccepts(name, problem).raised
-
-    def covering(self, name, contract: DriverContract) -> DriverImplementation:
-        '''The first implementation of `contract`, a problem's already.'''
-        for implementation in self.implementations:
-            if isinstance(contract, implementation.implements):
-                return implementation
-        raise NoneImplements(name, type(contract).__name__).raised
-
-    def contract_for(self, implementation: DriverImplementation) -> DriverContract:
-        '''The default contract an implementation answers: the first it implements.'''
-        for contract in self.contracts:
-            if isinstance(contract, implementation.implements):
-                return contract
-        raise NoDefaultContract(implementation, implementation.implements.__name__).raised
 
 
 __all__ = ['Drive']

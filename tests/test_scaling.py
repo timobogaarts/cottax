@@ -1,5 +1,5 @@
 '''
-A driver's `Scaling`: one value at one place, opted into by the contract. What each key means
+A driver's `Scaling`: one value at one place, opted into by the driver family. What each key means
 and which are refused, the arithmetic SLSQP is handed, and a real IDF through the surface:
 written by name, given as a value, computed by a node, and written out. Float64.
 '''
@@ -15,14 +15,14 @@ from cottax.assemblies.jax import flat
 from cottax.consumers.json import read_json, write_json
 from cottax.core.frozen import OrderedMap
 from cottax.pytree.path import VarPath
-from cottax.relational import Eq, Le, Max, Min, Objective, Relation, RelationalCondition, Scaling
-from cottax.relational.consumers.execution.jax_solvers import scipy_minimize
-from cottax.relational.consumers.execution.jax_solvers.canonical_nlp import (
+from cottax.algebraic import Eq, Le, Max, Min, Objective, Relation, AlgebraicCondition, Scaling
+from cottax.algebraic.consumers.execution.jax_solvers import scipy_minimize
+from cottax.algebraic.consumers.execution.jax_solvers.canonical_nlp import (
     Box, Canonical, canonical, scaled, scaled_unknowns, unscaled_unknowns,
 )
-from cottax.relational.contracts import CONTRACTS, ConstrainedMinimisation, Scales
-from cottax.core.driven import Start
-from cottax.relational.programme import (
+from cottax.algebraic.contracts import ConstrainedMinimisation, Scales
+from cottax.core.conditional import Start, DriverChoice
+from cottax.algebraic.programme import (
     ScaleOnABound, ScaleOnNoConstraint, ScaleOnNoUnknown, check_scaling, scales_by_group,
 )
 from jax.tree_util import DictKey
@@ -42,7 +42,7 @@ x, f, g, h, hi, k = map(V, ('x', 'f', 'g', 'h', 'hi', 'k'))
 below = Relation(g, hi, Le)
 held  = Relation(h, k, Eq)
 bound = Relation(x, hi, Le)
-FORM  = RelationalCondition((below, held, Relation(g, None, Le), bound), (Objective(f, Min),),
+FORM  = AlgebraicCondition((below, held, Relation(g, None, Le), bound), (Objective(f, Min),),
                             (x,), (hi, k))
 
 
@@ -61,7 +61,7 @@ def test_a_place_means_every_constraint_about_it_and_a_relation_itself():
 
 def test_a_refused_place_says_how_to_key_a_constraint_about_it_on_another_side():
     '''`g <= h` is about `g`: `h` means nothing here, and its `Relation` is the way to it.'''
-    form = RelationalCondition((Relation(g, h, Le),), (), (x,), ())
+    form = AlgebraicCondition((Relation(g, h, Le),), (), (x,), ())
     with pytest.raises(ValueError, match='keyed by its `Relation`'):
         scales_by_group(form, Scaling(constraints=OrderedMap({h: 2.0})))
     exact = Scaling(constraints=OrderedMap({Relation(g, h, Le): 2.0}))
@@ -71,7 +71,7 @@ def test_a_refused_place_says_how_to_key_a_constraint_about_it_on_another_side()
 def test_a_side_of_zero_or_a_parameter_is_no_subject():
     first_side_zero = Relation(None, g, Le)
     first_side_parameter = Relation(k, h, Eq)
-    form = RelationalCondition((first_side_zero, first_side_parameter), (), (x,), (k,))
+    form = AlgebraicCondition((first_side_zero, first_side_parameter), (), (x,), (k,))
     scaling = Scaling(constraints=OrderedMap({g: 2.0, h: 3.0}))
     assert scales_by_group(form, scaling)[1:] == ((3.0,), (2.0,))
 
@@ -92,7 +92,7 @@ def test_a_key_saying_nothing_of_this_problem_is_refused(scaling, refusal):
 # ---------------------------------------------------------------- the arithmetic
 
 def test_each_is_read_over_its_scale_and_the_box_over_its_unknowns():
-    form = RelationalCondition((Relation(h, None, Eq), Relation(g, None, Le), bound,
+    form = AlgebraicCondition((Relation(h, None, Eq), Relation(g, None, Le), bound,
                                 Relation(V('lo'), x, Le)),
                                (Objective(f, Min),), (x,), (hi, V('lo')))
     scaling = Scaling(OrderedMap({x: 2.0}), 10.0, OrderedMap({h: 4.0, g: 5.0}))
@@ -106,7 +106,7 @@ def test_each_is_read_over_its_scale_and_the_box_over_its_unknowns():
 
 def test_nothing_stated_changes_nothing():
     '''The very values, not values equal to them: an int stays one, no dtype moves.'''
-    form = RelationalCondition((Relation(h, None, Eq),), (Objective(f, Min),), (x,), ())
+    form = AlgebraicCondition((Relation(h, None, Eq),), (Objective(f, Min),), (x,), ())
     values = tuple({f: 3, h: 4}[p] for p in form.reads)
     read, _ = scaled(form, (1,), values, Scaling())
     assert read == canonical(form, (1,), values)
@@ -114,7 +114,7 @@ def test_nothing_stated_changes_nothing():
 
 
 def test_a_scale_goes_by_its_magnitude_and_keeps_the_sense_of_a_row():
-    form = RelationalCondition((Relation(g, None, Le),), (Objective(f, Min),), (x,), ())
+    form = AlgebraicCondition((Relation(g, None, Le),), (Objective(f, Min),), (x,), ())
     values = tuple({f: 4.0, g: 6.0}[p] for p in form.reads)
     scaling = Scaling(objective=-2.0, constraints=OrderedMap({g: -3.0}))
     read, _ = scaled(form, (1.0,), values, scaling)
@@ -124,7 +124,7 @@ def test_a_scale_goes_by_its_magnitude_and_keeps_the_sense_of_a_row():
 
 def test_a_maximised_objective_stays_negated_under_a_negative_scale():
     '''Canonically minimised first, then over the magnitude: the sign is the sense's alone.'''
-    form = RelationalCondition((), (Objective(f, Max),), (x,), ())
+    form = AlgebraicCondition((), (Objective(f, Max),), (x,), ())
     read, _ = scaled(form, (1.0,), (4.0,), Scaling(objective=-2.0))
     assert read.objectives == (-2.0,)
 
@@ -132,13 +132,13 @@ def test_a_maximised_objective_stays_negated_under_a_negative_scale():
 def test_a_scale_broadcasts_to_what_it_scales_and_never_the_reverse():
     '''A scale per entry of a scalar unknown is refused here: it would turn the start into a
     vector, and fail far away in the solver.'''
-    form = RelationalCondition((), (Objective(f, Min),), (x,), ())
+    form = AlgebraicCondition((), (Objective(f, Min),), (x,), ())
     with pytest.raises(ValueError, match='broadcast'):
         scaled_unknowns(form, (1.0,), Scaling(OrderedMap({x: jnp.asarray([2.0, 3.0])})))
 
 
 def test_a_single_bound_on_an_array_unknown_takes_each_entrys_scale():
-    form = RelationalCondition((bound,), (Objective(f, Min),), (x,), (hi,))
+    form = AlgebraicCondition((bound,), (Objective(f, Min),), (x,), (hi,))
     at = {f: 0.0, hi: 4.0}
     _, limits = scaled(form, (jnp.ones(2),), tuple(at[p] for p in form.reads),
                        Scaling(OrderedMap({x: jnp.asarray([2.0, 4.0])})))
@@ -152,7 +152,7 @@ def test_anything_but_a_scaling_is_refused_by_name():
 
 
 def test_an_unknowns_scale_is_undone_exactly_and_may_be_per_entry_or_per_leaf():
-    form = RelationalCondition((), (Objective(f, Min),), (x,), ())
+    form = AlgebraicCondition((), (Objective(f, Min),), (x,), ())
     array = jnp.asarray([1.0, 2.0])
     for value, scale in ((array, 2.0), (array, jnp.asarray([2.0, 4.0])),
                          ({'a': 1.0, 'b': 2.0}, 2.0), ({'a': 1.0, 'b': 2.0}, {'a': 2.0, 'b': 4.0})):
@@ -163,7 +163,7 @@ def test_an_unknowns_scale_is_undone_exactly_and_may_be_per_entry_or_per_leaf():
 
 
 def test_a_scale_does_not_raise_a_lower_precision():
-    form = RelationalCondition((), (Objective(f, Min),), (x,), ())
+    form = AlgebraicCondition((), (Objective(f, Min),), (x,), ())
     single = jnp.asarray(1.0, jnp.float32)
     (solved,) = scaled_unknowns(form, (single,), Scaling(OrderedMap({x: 2.0})))
     assert solved.dtype == jnp.float32
@@ -204,19 +204,22 @@ STARTS = {'z': 0.0, COPY: M}
 OF_M = flat.scaling(unknowns={COPY: M}, constraints={COPY: M})
 
 
-def test_the_default_contract_takes_no_scales():
-    assert ConstrainedMinimisation(steps=False).takes == (Start,)
-    assert ConstrainedMinimisation(steps=False, scaled=True).takes == (Start, Scales)
-    assert ConstrainedMinimisation(steps=False) in CONTRACTS
+def test_the_family_takes_scales_only_when_asked():
+    '''`Scales` is optional data of the family: placed when asked for, and not required.'''
+    family = ConstrainedMinimisation
+    assert DriverChoice(family, ()).roles == (Start,) and DriverChoice(family, (Scales,)).roles == (Start, Scales)
+    assert Scales in family.optional
+    assert Scales in study(optional=(cx.Scales,)).graph[cx.absolute.node('OPT')].driver.data
+    assert Scales not in study().graph[cx.absolute.node('OPT')].driver.data
     with pytest.raises(KeyError, match='takes Start'):
         flat.run(study(), {cx.Start: STARTS, Scales: {'z': OF_M}})
 
 
 def test_a_scaling_gets_the_answer_a_badly_scaled_idf_otherwise_misses():
     '''Unscaled, scipy calls `y2`'s relation met while it is still far off.'''
-    without = flat.run(study(contracts=cx.SCALED), {cx.Start: STARTS, Scales: {'z': Scaling()}})
+    without = flat.run(study(optional=(cx.Scales,)), {cx.Start: STARTS, Scales: {'z': Scaling()}})
     plain   = flat.run(study(), {cx.Start: STARTS})
-    out     = flat.run(study(contracts=cx.SCALED), {cx.Start: STARTS, Scales: {'z': OF_M}})
+    out     = flat.run(study(optional=(cx.Scales,)), {cx.Start: STARTS, Scales: {'z': OF_M}})
     assert float(without['z']) == float(plain['z'])
     assert abs(float(plain['z']) - 1.0) > 1e-3
     assert float(out['z']) == pytest.approx(1.0, abs=1e-6)
@@ -225,7 +228,7 @@ def test_a_scaling_gets_the_answer_a_badly_scaled_idf_otherwise_misses():
 
 
 def test_a_scaling_and_its_scales_may_be_traced():
-    ran = study(contracts=cx.SCALED)
+    ran = study(optional=(cx.Scales,))
     def solved(scale):
         return flat.run(ran, {cx.Start: STARTS, Scales: {'z': flat.scaling(
             unknowns={COPY: scale}, constraints={COPY: scale})}})['z']
@@ -238,7 +241,7 @@ def test_a_scaling_and_its_scales_may_be_traced():
 def test_a_scale_neither_finite_nor_non_zero_is_refused_by_name(scale, traced, of):
     '''Not a solver's failure to converge at the end of its iterations: under a jit too, where
     the scale is traced and SLSQP runs inside a callback.'''
-    ran = study(contracts=cx.SCALED)
+    ran = study(optional=(cx.Scales,))
     def solved(s):
         return flat.run(ran, {cx.Start: STARTS, Scales: {'z': flat.scaling(
             unknowns={COPY: s} if of == 'unknown' else {},
@@ -265,7 +268,7 @@ def test_scipy_is_handed_everything_in_the_scaling(monkeypatch):
 
     opt = flat.optimise(minimise='f', design={'x': (None, 4.0)},
                         subject_to=flat.requirement(flat.place('h')))
-    ran = cx.absolute.declare(model, {'OPT': opt}) + flat.drive(cx.ScipyMinimize(), contracts=cx.SCALED)
+    ran = cx.absolute.declare(model, {'OPT': opt}) + flat.drive(cx.ScipyMinimize(), optional=(cx.Scales,))
     out = flat.run(ran, {cx.Start: {'x': 0.0}, Scales: {'x': flat.scaling(
         unknowns={'x': 2.0}, objective=3.0, constraints={'h': 1e8})}})
     assert handed == {'objective': 3.0, 'bounds': [(None, 2.0)], 'residual': [[-1.0]]}
@@ -274,7 +277,7 @@ def test_scipy_is_handed_everything_in_the_scaling(monkeypatch):
 
 def test_a_key_of_another_architecture_is_refused_when_it_runs():
     '''Written for IDF's copy: MDF's problem has no such unknown or constraint.'''
-    ran = study(architecture=flat.mdf, contracts=cx.SCALED)
+    ran = study(architecture=flat.mdf, optional=(cx.Scales,))
     with pytest.raises(ValueError, match='a scale at'):
         flat.run(ran, {cx.Start: {'z': 0.0, COPY: M}, Scales: {'z': OF_M}})
 
@@ -282,11 +285,11 @@ def test_a_key_of_another_architecture_is_refused_when_it_runs():
 # ---------------------------------------------------------------- at a place of the graph
 
 def test_a_scaling_is_a_read_of_the_graph_and_drawn():
-    ran = study(contracts=cx.SCALED)
+    ran = study(optional=(cx.Scales,))
     place = flat.place(cx.scales('OPT'))
-    assert place in ran.graph.graph.boundary_inputs
+    assert place in ran.graph.boundary_inputs
     assert 'scales' in cx.render_xdsm_svg(ran)
-    assert place not in study().graph.graph.boundary_inputs
+    assert place not in study().graph.boundary_inputs
 
 
 def test_a_node_may_compute_the_scaling():
@@ -295,7 +298,7 @@ def test_a_node_may_compute_the_scaling():
     def scaling_from(magnitude):
         return flat.scaling(unknowns={COPY: magnitude}, constraints={COPY: magnitude})
 
-    ran = study(scaling_from, contracts=cx.SCALED)
+    ran = study(scaling_from, optional=(cx.Scales,))
     out = flat.run(ran, {cx.Inputs: {'magnitude': M}, cx.Start: STARTS})
     assert float(out['z']) == pytest.approx(1.0, abs=1e-6)
     with pytest.raises(ValueError, match='it takes no value'):
@@ -308,29 +311,14 @@ def test_a_scale_read_from_the_solve_itself_is_refused():
     def scaling_from(y2):
         return flat.scaling(unknowns={COPY: y2})
 
-    with pytest.raises(ValueError, match='driver'):
-        flat.run(study(scaling_from, contracts=cx.SCALED), {cx.Start: STARTS})
+    with pytest.raises(ValueError, match='read before the block runs'):
+        flat.run(study(scaling_from, optional=(cx.Scales,)), {cx.Start: STARTS})
 
 
 # ---------------------------------------------------------------- written out
 
-def test_a_scaled_contract_is_written_and_read_back():
-    written = json.loads(json.dumps(write_json(study(contracts=cx.SCALED).graph, False)))
-    back = read_json(written)
-    opt = cx.absolute.node('OPT')
-    assert back[opt].driver.contract == ConstrainedMinimisation(steps=False, scaled=True)
-
-
-def test_a_contract_written_before_scaled_existed_reads_back_unscaled():
-    written = json.loads(json.dumps(write_json(study().graph, False)))
-    def without(node):
-        if isinstance(node, dict):
-            node.get('fields', {}).pop('scaled', None)
-            for v in node.values():
-                without(v)
-        elif isinstance(node, list):
-            for v in node:
-                without(v)
-    without(written)
+def test_a_scaled_driver_is_written_and_read_back():
+    '''The scales are a role the driver is placed at, written by name like any other.'''
+    written = json.loads(json.dumps(write_json(study(optional=(cx.Scales,)).graph, False)))
     back = read_json(written)[cx.absolute.node('OPT')]
-    assert back.driver.contract == ConstrainedMinimisation(steps=False)
+    assert back.driver.family is ConstrainedMinimisation and Scales in back.driver.data

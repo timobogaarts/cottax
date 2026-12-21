@@ -1,41 +1,43 @@
 '''
 MDAO architectures as one op each, over the cut rules and a `Closing` handed in:
 
-    Plan(g) + MDF(GaussSeidel(), cx.closing, opt) + Assign(...)
+    Plan(g) + MDF(GaussSeidel(), cx.closing, opt) + AssignDriver(...)
     Plan(g) + MDA(GaussSeidel(), cx.closing)                       # no optimiser: an analysis
     Plan(g) + CloseFunctionalCycles(GaussSeidel(), cx.closing)     # a bare cut, no architecture
 '''
 
 from abc import abstractmethod
 from dataclasses import field
-from collections.abc import Generator, Iterator, Sequence
+from collections.abc import Iterator, Sequence
 from typing import Any, ClassVar
 
 from ...core import (
-    AbstractConditionalNode, Combine, CutRule, FunctionalNode, Label, kind_of, NestingGraph, Opened, Place, ToCut, Violation,
-    is_encloser, cuts_per_cycle, GraphOp, Nest, StagedOp, refusals,
-)
-from ...core.frozen import AbstractVar, Frozen, OrderedMap, answer, first
+    AbstractConditionalNode, ConditionalNode, FunctionalNode, Label, Graph, Place, Violation,
+    enclosers, owns_inside, Composite, GraphOp, Nest, Dependencies, Nesting, Valid, in_turn)
+from ...core.frozen import AbstractVar, Frozen, OrderedMap, answer
 from .closing import closed
+from .combine import Combine
+from .cut_rules import CutRule, Opened, ToCut, cuts_per_cycle
 from .interface import Closing, ModelReading
 from .refusals import BodyShared, NestedAlready, NotCombinable, TopNotAProblem, TopUnbound
 
 
 # ---------------------------------------------------------------- what a problem is, asked
 
-def not_implicit[N: Label](graph: NestingGraph[N, Any], problem: N) -> tuple[Violation, ...]:
+def not_implicit[N: Label](graph: Graph[N, Any], problem: N) -> tuple[Violation, ...]:
     '''Why the problem is not an implicit model, by its `ModelReading`; refused if none.'''
-    return tuple(answer(ModelReading, kind_of(graph[problem])).not_implicit(graph, problem))
+    return tuple(answer(ModelReading, graph[problem].condition).not_implicit(graph, problem))
 
 
-def body_of_problem[N: Label](graph: NestingGraph[N, Any], problem: N) -> tuple[N, ...]:
+def body_of_problem[N: Label](graph: Graph[N, Any], problem: N) -> tuple[N, ...]:
     '''The function nodes that are the problem's own, by its `ModelReading`.'''
-    return answer(ModelReading, kind_of(graph[problem])).body(graph, problem)
+    return answer(ModelReading, graph[problem].condition).body(graph, problem)
 
 
 def combines_as(node: Any) -> type | None:
     '''The kind `node` folds as, `None` where it folds into nothing or nobody answers.'''
-    found = answer(ModelReading, subject := kind_of(node), None)
+    subject = node.condition if isinstance(node, ConditionalNode) else node
+    found = answer(ModelReading, subject, None)
     return None if found is None else found.combines_as(subject)
 
 
@@ -46,15 +48,15 @@ def _spelled(kind: type | None) -> str:
 # ---------------------------------------------------------------- one problem inside another
 
 
-def lies_inside[N: Label](graph: NestingGraph[N, Any], inner: N, outer: N,
+def lies_inside[N: Label](graph: Graph[N, Any], inner: N, outer: N,
                           bodies: dict[N, tuple[N, ...]]) -> bool:
     '''`inner` and its whole body on `outer`'s cycle, and its body part of `outer`'s, which
     holds more: it can be placed nowhere but inside `outer`.'''
     own, other = set(bodies[inner]), set(bodies[outer])
-    return own < other and {inner, *own} <= set(graph.cycle_of(outer))
+    return own < other and {inner, *own} <= set(Nesting.of(graph).cycle_of(outer))
 
 
-def inside[N: Label](graph: NestingGraph[N, Any], bodies: dict[N, tuple[N, ...]]) -> OrderedMap[N, N]:
+def inside[N: Label](graph: Graph[N, Any], bodies: dict[N, tuple[N, ...]]) -> OrderedMap[N, N]:
     '''Each problem lying wholly inside another's body, and the least such other, the one it
     is nested in; in binding order. The pairs are a forest, a body growing up each chain.'''
     out = {}
@@ -73,7 +75,7 @@ def chain[N: Label](pairs: OrderedMap[N, N], p: N) -> tuple[N, ...]:
     return tuple(out)
 
 
-def shared_bodies[N: Label](graph: NestingGraph[N, Any], bodies: dict[N, tuple[N, ...]]
+def shared_bodies[N: Label](graph: Graph[N, Any], bodies: dict[N, tuple[N, ...]]
                             ) -> Iterator[Violation]:
     '''Two problems sharing a body node, neither inside the other at any depth.'''
     pairs = inside(graph, bodies)
@@ -91,7 +93,7 @@ def shared_bodies[N: Label](graph: NestingGraph[N, Any], bodies: dict[N, tuple[N
             claimed.setdefault(b, []).append(p)
 
 
-def folded_as[N: Label](op: 'Architecture', graph: NestingGraph[N, Any], into: N,
+def folded_as[N: Label](op: 'Architecture', graph: Graph[N, Any], into: N,
                         nodes: Sequence[N]) -> type:
     '''The kind `into` combines as, every one of `nodes` combining as it; else refused.'''
     kind = combines_as(graph[into])
@@ -101,7 +103,7 @@ def folded_as[N: Label](op: 'Architecture', graph: NestingGraph[N, Any], into: N
     return kind
 
 
-def combined[N: Label](op: 'Architecture', graph: NestingGraph[N, Any], into: N,
+def combined[N: Label](op: 'Architecture', graph: Graph[N, Any], into: N,
                        nodes: Sequence[N]) -> tuple[GraphOp, ...]:
     '''`nodes` combined into `into`, their first, as `folded_as` says: one `Combine`, or
     none for one node.'''
@@ -133,12 +135,12 @@ class Resolution[N: Label, V: Place](Frozen):
     '''What resolved the cycles off the scope's: the analysis's closures and placing.'''
     closures  : tuple[GraphOp[N, V], ...]
     '''What the cutting bound, one closure per group: what the `Closing` returned.'''
-    opened    : NestingGraph[N, V]
+    opened    : Graph[N, V]
     '''The graph after those two and before any problem is placed.'''
     combining : tuple[GraphOp[N, V], ...]
     '''The ops placing the problems: each lying inside another's body nested there, then the
     final's own, placing the closures and the declared problems.'''
-    graph     : NestingGraph[N, V]
+    graph     : Graph[N, V]
     '''The result.'''
 
 # ---------------------------------------------------------------- which solves are boxes
@@ -147,19 +149,33 @@ class Boxes[N: Label, V: Place](Frozen):
     '''Which problems of the graph handed are seen as one function each.'''
 
     @abstractmethod
-    def folded(self, graph: NestingGraph[N, V]) -> tuple[N, ...]:
+    def folded(self, graph: Graph[N, V]) -> tuple[N, ...]:
         '''The problems to fold, in binding order.'''
 
 
 # ---------------------------------------------------------------- the skeleton
 
 
-def check_nothing_nested(op: 'Architecture', graph: NestingGraph) -> Iterator[Violation]:
+def check_design_bound(op: 'Architecture', graph: Graph) -> Iterator[Violation]:
+    '''Every problem of the design (the top) is a node of the graph.'''
+    for n in op.design:
+        if n not in graph:
+            yield TopUnbound(str(n))
+
+
+def check_design_is_problem(op: 'Architecture', graph: Graph) -> Iterator[Violation]:
+    '''Every problem of the design is a problem: it owns something inside.'''
+    for n in op.design:
+        if n in graph and not owns_inside(graph[n]):
+            yield TopNotAProblem(str(n))
+
+
+def check_nothing_nested(op: 'Architecture', graph: Graph) -> Iterator[Violation]:
     if graph.within:
         yield NestedAlready(tuple((str(i), str(o)) for i, o in graph.within.items()))
 
 
-def check_implicit_models(op: 'Architecture', graph: NestingGraph) -> Iterator[Violation]:
+def check_implicit_models(op: 'Architecture', graph: Graph) -> Iterator[Violation]:
     '''
     - An implicit model in its own language (`ModelReading.not_implicit`); where the final
       combines what is declared, combining as the top does
@@ -169,9 +185,9 @@ def check_implicit_models(op: 'Architecture', graph: NestingGraph) -> Iterator[V
     '''
     own = set(op.design)
     into = combines_as(graph[op.design[0]]) if op.design and op.design[0] in graph else None
-    free = NestingGraph(graph.graph.subgraph(n for n in graph.nodes if n not in own), OrderedMap())
+    free = Graph(graph.subgraph(n for n in graph.nodes if n not in own).definitions)
     bodies: dict = {}
-    for p in free.enclosers:
+    for p in enclosers(free.definitions):
         if refused := not_implicit(free, p):
             yield from refused
             continue
@@ -184,12 +200,13 @@ def check_implicit_models(op: 'Architecture', graph: NestingGraph) -> Iterator[V
     yield from shared_bodies(free, bodies)
 
 
-class Architecture[N: Label, V: Place](StagedOp[N, V]):
+class Architecture[N: Label, V: Place](Composite[N, V]):
     '''
     An MDAO architecture, with a top (`Monolithic`) or without (`Coupled`).
 
-    A `StagedOp`, since each stage is decided off the graph the one before leaves; like
-    any composition it proves nothing of its own, every op it applies being checked.
+    A `Composite` decided in stages, each a `Composite` of its own decided off the graph
+    the one before leaves (`_Outside`, `_Cutting`, `_Placing`); like any composition it
+    proves nothing of its own, every op it applies being checked.
 
     1. what the level absorbs is combined (`absorbing`), and every cycle then off the
        level's own is resolved (`outside`);
@@ -215,98 +232,138 @@ class Architecture[N: Label, V: Place](StagedOp[N, V]):
     combine as the top does; a level that only nests them says `False`, and then takes a
     problem combining as nothing.'''
 
-    checks_graph = (check_nothing_nested, check_implicit_models)
+    needs = Valid
+
+    checks_graph = (check_design_bound, check_design_is_problem, check_nothing_nested,
+                    check_implicit_models)
 
     @abstractmethod
-    def scope(self, graph: NestingGraph[N, V]) -> NestingGraph[N, V]:
+    def scope(self, graph: Graph[N, V]) -> Graph[N, V]:
         '''The graph the cutting sees, and whose cycles are placed.'''
 
     @abstractmethod
-    def outside(self, graph: NestingGraph[N, V]) -> tuple[GraphOp[N, V], ...]:
+    def outside(self, graph: Graph[N, V]) -> tuple[GraphOp[N, V], ...]:
         '''What resolves the cycles the scope leaves out, once absorbed.'''
 
     @abstractmethod
-    def absorbing(self, graph: NestingGraph[N, V]) -> tuple[GraphOp[N, V], ...]:
+    def absorbing(self, graph: Graph[N, V]) -> tuple[GraphOp[N, V], ...]:
         '''What is combined before anything is cut.'''
 
     @abstractmethod
-    def combining(self, opened: NestingGraph[N, V], closures: Sequence[N]
+    def combining(self, opened: Graph[N, V], closures: Sequence[N]
                   ) -> Sequence[GraphOp[N, V]]:
         '''The ops placing what lies in the scope, read off `opened`, the graph the
         cutting leaves; `closures` is the problems it bound.'''
 
-    def stages(self, graph: NestingGraph[N, V]
-               ) -> Generator[Sequence[GraphOp[N, V]], NestingGraph[N, V], None]:
-        '''Absorb; resolve what then lies outside; cut and close the scope of what is
-        left; place every problem on its cycles, the closures being the problems the
-        cutting bound.'''
-        absorbed = yield self.absorbing(graph)
-        resolved = yield self.outside(absorbed)
-        scope    = self.scope(resolved)
-        opened   = yield closed(cuts_per_cycle_boxed(scope, self.boxes, self.rule), self.closing)
-        nested   = yield self.nesting_inside(scope)
-        yield self.combining(nested, tuple(p for p in opened.enclosers if p not in set(resolved.enclosers)))
+    def _ops(self, graph: Graph[N, V]) -> Sequence[GraphOp[N, V]]:
+        '''Absorb; then the stages, each decided off the graph the last left: resolve what
+        lies outside; cut and close the scope; place every problem on its cycles.'''
+        return (*self.absorbing(graph), _Outside(self))
 
-    def nesting_inside(self, scope: NestingGraph[N, V]) -> tuple[GraphOp[N, V], ...]:
+    def cutting(self, resolved: Graph[N, V]
+                ) -> tuple[tuple[GraphOp[N, V], ...], tuple[GraphOp[N, V], ...]]:
+        '''Off `resolved`: the closures of the scope's cut cycles, then the nesting of each
+        problem lying inside another's body, both read before anything is cut.'''
+        scope = self.scope(resolved)
+        return (closed(cuts_per_cycle_boxed(scope, self.boxes, self.rule), self.closing),
+                self.nesting_inside(scope))
+
+    def placing(self, nested: Graph[N, V], resolved: Graph[N, V]) -> tuple[GraphOp[N, V], ...]:
+        '''The final's ops placing every problem, off `nested`; the closures are the
+        problems `nested` has and `resolved`, the graph before the cutting, had not.'''
+        before = set(enclosers(resolved.definitions))
+        return tuple(self.combining(nested, tuple(p for p in enclosers(nested.definitions)
+                                                  if p not in before)))
+
+    def nesting_inside(self, scope: Graph[N, V]) -> tuple[GraphOp[N, V], ...]:
         '''Each problem of the scope lying wholly inside another's body nested there, read
         before anything is cut; none where the final combines declared problems.'''
         if self.combines_declared:
             return ()
-        pairs = inside(scope, {p: body_of_problem(scope, p) for p in scope.enclosers})
+        pairs = inside(scope, {p: body_of_problem(scope, p) for p in enclosers(scope.definitions)})
         return tuple(Nest(i, o) for i, o in pairs.items())
 
-    def resolution(self, graph: NestingGraph[N, V]) -> Resolution[N, V]:
+    def resolution(self, graph: Graph[N, V]) -> Resolution[N, V]:
         '''The whole derivation: each stage's ops and the graph it leaves. Refused as
         `apply` refuses.'''
-        first(refusals(self, graph))
-        absorbed, outside, closures, nested, combining = self.staged(graph)
-        return Resolution(absorbed.ops, outside.ops, closures.ops, closures.graph,
-                          (*nested.ops, *combining.ops), combining.graph)
+        self.apply(graph)
+        absorbed = tuple(self.absorbing(graph))
+        resolved = in_turn(absorbed, graph)[0]
+        outside  = tuple(self.outside(resolved))
+        resolved = in_turn(outside, resolved)[0]
+        closures, nesting = self.cutting(resolved)
+        opened   = in_turn(closures, resolved)[0]
+        nested   = in_turn(nesting, opened)[0]
+        placing  = self.placing(nested, resolved)
+        return Resolution(absorbed, outside, closures, opened, (*nesting, *placing),
+                          in_turn(placing, nested)[0])
 
-    def cycles_under(self, opened: NestingGraph[N, V], closures: Sequence[N]
+    def cycles_under(self, opened: Graph[N, V], closures: Sequence[N]
                      ) -> tuple[OnCycle[N], ...]:
         '''Per cycle of the scope in `opened`, the problems on it: the closures the
         cutting bound and the ones the model declared, but those already nested.'''
         bound = set(closures)
         under = self.scope(opened)
         out = []
-        for cycle in under.graph.cycles:
-            problems = [p for p in cycle if is_encloser(under[p]) and p not in under.within]
-            out.append(OnCycle(tuple(p for p in problems if p in bound),
-                               tuple(p for p in problems if p not in bound)))
+        for cycle in Dependencies.of(under).cycles:
+            heads = [p for p in cycle if owns_inside(under[p]) and p not in under.within]
+            out.append(OnCycle(tuple(p for p in heads if p in bound),
+                               tuple(p for p in heads if p not in bound)))
         return tuple(out)
+
+
+# ---------------------------------------------------------------- the stages
+
+class _Outside[N: Label, V: Place](Composite[N, V]):
+    '''What resolves the cycles off the scope's, then the cutting.'''
+    arch : Architecture[N, V]
+    def _ops(self, graph: Graph[N, V]) -> Sequence[GraphOp[N, V]]:
+        return (*self.arch.outside(graph), _Cutting(self.arch))
+    def __repr__(self) -> str:
+        return 'outside'
+
+
+class _Cutting[N: Label, V: Place](Composite[N, V]):
+    '''The scope cut and closed, what lies inside another's body nested; then the placing,
+    told the graph before the cutting.'''
+    arch : Architecture[N, V]
+    def _ops(self, graph: Graph[N, V]) -> Sequence[GraphOp[N, V]]:
+        closures, nesting = self.arch.cutting(graph)
+        return (*closures, *nesting, _Placing(self.arch, graph))
+    def __repr__(self) -> str:
+        return 'cutting'
+
+
+class _Placing[N: Label, V: Place](Composite[N, V]):
+    '''The final's ops placing every problem on its cycles.'''
+    arch     : Architecture[N, V]
+    resolved : Graph[N, V]
+    '''The graph before the cutting: what tells the closures apart.'''
+    def _ops(self, graph: Graph[N, V]) -> Sequence[GraphOp[N, V]]:
+        return self.arch.placing(graph, self.resolved)
+    def __repr__(self) -> str:
+        return 'placing'
 
 
 # ---------------------------------------------------------------- the two scopes
 
 
-def check_top_bound(op: 'Monolithic', graph: NestingGraph) -> Iterator[Violation]:
-    if op.top not in graph.definitions:
-        yield TopUnbound(str(op.top))
-
-
-def check_top_is_problem(op: 'Monolithic', graph: NestingGraph) -> Iterator[Violation]:
-    if op.top in graph and not is_encloser(graph[op.top]):
-        yield TopNotAProblem(str(op.top))
-
-
-def check_top_combinable(op: 'Monolithic', graph: NestingGraph) -> Iterator[Violation]:
+def check_top_combinable(op: 'Monolithic', graph: Graph) -> Iterator[Violation]:
     '''The top is combined with what it absorbs and, by the final, with closures or
     declared problems: it combines as some kind, and what it absorbs as the same.'''
-    if op.top in graph and is_encloser(graph[op.top]):
+    if op.top in graph and owns_inside(graph[op.top]):
         kind = combines_as(graph[op.top])
         for n in (op.top, *reached_requirements(graph, op.top)):
             if (found := combines_as(graph[n])) is None or kind is not None and found is not kind:
                 yield NotCombinable(str(n), _spelled(found), repr(op), str(op.top))
 
 
-def reached_requirements[N: Label, V: Place](graph: NestingGraph[N, V], top: N) -> tuple[N, ...]:
+def reached_requirements[N: Label, V: Place](graph: Graph[N, V], top: N) -> tuple[N, ...]:
     '''Every requirement whose conditions the design of `top` reaches.'''
-    reach  = set(graph.graph.reach(graph[top].owns_inside))
-    owners = graph.graph.owners
-    return tuple(r for r, d in graph.definitions.items()
-                 if isinstance(d, AbstractConditionalNode) and not d.owns_inside
-                 and all(owners.get(c) in reach for c in d.reads_inside))
+    reach  = set(Dependencies.of(graph).reach(graph[top].owns_inside))
+    owners = Dependencies.of(graph).owner
+    return tuple(r for r, d in graph.definitions_of(AbstractConditionalNode).items()
+                 if not d.owns_inside and all(owners.get(c) in reach for c in d.reads_inside))
 
 
 class Monolithic[N: Label, V: Place](Architecture[N, V]):
@@ -320,26 +377,26 @@ class Monolithic[N: Label, V: Place](Architecture[N, V]):
     '''What resolves every cycle off the top's; `None` is an `MDA` with this rule and
     closing.'''
 
-    checks_graph = (check_top_bound, check_top_is_problem, check_top_combinable)
+    checks_graph = (check_top_combinable,)
 
     @property
     def design(self) -> tuple[N, ...]:
         return (self.top,)
 
-    def scope(self, graph: NestingGraph[N, V]) -> NestingGraph[N, V]:
-        return graph.interior(self.top)
+    def scope(self, graph: Graph[N, V]) -> Graph[N, V]:
+        return Nesting.of(graph).interior(self.top)
 
-    def outside(self, graph: NestingGraph[N, V]) -> tuple[GraphOp[N, V], ...]:
+    def outside(self, graph: Graph[N, V]) -> tuple[GraphOp[N, V], ...]:
         '''The analysis over the graph with the top's cycle taken out, its ops applied
         to the whole: a cycle off the top's is a component of its own.'''
-        on  = set(graph.cycle_of(self.top))
+        on  = set(Nesting.of(graph).cycle_of(self.top))
         off = graph.subgraph(n for n in graph.nodes if n not in on)
         if not off.nodes:
             return ()
         r = (self.analysis or MDA(self.rule, self.closing)).resolution(off)
         return (*r.absorbed, *r.outside, *r.closures, *r.combining)
 
-    def absorbing(self, graph: NestingGraph[N, V]) -> tuple[GraphOp[N, V], ...]:
+    def absorbing(self, graph: Graph[N, V]) -> tuple[GraphOp[N, V], ...]:
         '''Every requirement whose conditions the design of `top` reaches, combined
         into `top`: one `Combine`, or nothing.'''
         found = (self.top, *reached_requirements(graph, self.top))
@@ -357,13 +414,13 @@ class Coupled[N: Label, V: Place](Architecture[N, V]):
 
     design = ()
 
-    def scope(self, graph: NestingGraph[N, V]) -> NestingGraph[N, V]:
+    def scope(self, graph: Graph[N, V]) -> Graph[N, V]:
         return graph
 
-    def outside(self, graph: NestingGraph[N, V]) -> tuple[GraphOp[N, V], ...]:
+    def outside(self, graph: Graph[N, V]) -> tuple[GraphOp[N, V], ...]:
         return ()
 
-    def absorbing(self, graph: NestingGraph[N, V]) -> tuple[GraphOp[N, V], ...]:
+    def absorbing(self, graph: Graph[N, V]) -> tuple[GraphOp[N, V], ...]:
         return ()
 
     def _repr(self) -> str:
@@ -417,7 +474,7 @@ class Analysis[N: Label, V: Place](Coupled[N, V]):
                 for op in one_mda(self, opened, cycle, None)]
 
 
-def one_mda[N: Label](op: Architecture, opened: NestingGraph[N, Any], cycle: OnCycle[N],
+def one_mda[N: Label](op: Architecture, opened: Graph[N, Any], cycle: OnCycle[N],
                       within: N | None) -> tuple[GraphOp, ...]:
     '''A cycle's closures folded into its first, the MDA, nested in `within` if given, and
     each declared problem nested in the MDA; with no closure, each nested in `within`, or
@@ -432,37 +489,44 @@ def one_mda[N: Label](op: Architecture, opened: NestingGraph[N, Any], cycle: OnC
 # ---------------------------------------------------------------- boxes cyclic
 
 
-def cuts_per_cycle_boxed[N: Label, V: Place](graph: NestingGraph[N, V], boxes: Boxes[N, V],
+def _as_function[N: Label, V: Place](members: tuple[N, ...], reads: tuple[V, ...],
+                                     owns: tuple[V, ...]) -> FunctionalNode[V]:
+    '''A box as a computation: what `cuts_per_cycle` keeps.'''
+    return FunctionalNode(reads, owns)
+
+
+def cuts_per_cycle_boxed[N: Label, V: Place](graph: Graph[N, V], boxes: Boxes[N, V],
                                              rule: CutRule[N, V]) -> tuple[Opened[N, V], ...]:
     '''
     `cuts_per_cycle` over the graph with each selected problem contracted with its
-    body (`NestingGraph.contract`), together with every problem lying inside it; a body no
-    selected problem brings is contracted alone, so nothing inside a body is cut. Every
+    body (`Graph.contracted`, each box a `FunctionalNode`, so the cut analysis sees it), together
+    with every problem lying inside it; a body no selected problem brings is contracted
+    alone, so nothing inside a body is cut. Every
     box is mapped back to its members: on a cycle, its function nodes in binding order;
     as a reader, those that read the variable -- under `check_implicit_models` always its
     body, since a problem reads nothing from outside its box. In the graph's own names.
     '''
-    bodies = {p: body_of_problem(graph, p) for p in graph.enclosers}
+    bodies = {p: body_of_problem(graph, p) for p in enclosers(graph.definitions)}
     pairs  = inside(graph, bodies)
     trees: dict = {}
-    for p in graph.enclosers:
+    for p in enclosers(graph.definitions):
         trees.setdefault(chain(pairs, p)[-1], []).append(p)
     folded = set(boxes.folded(graph))
-    blocks = tuple((*tree, *bodies[root]) if folded & set(tree) else bodies[root]
-                   for root, tree in trees.items() if folded & set(tree) or len(bodies[root]) > 1)
-    if not blocks:
+    members = {min(block, key=graph.nodes.index): block                         # a box named after its first member
+               for block in ((*tree, *bodies[root]) if folded & set(tree) else bodies[root]
+                             for root, tree in trees.items() if folded & set(tree) or len(bodies[root]) > 1)}
+    if not members:
         return cuts_per_cycle(graph, rule)
-    members = {min(block, key=graph.nodes.index): block for block in blocks}    # a box is named after its first member
     return tuple((tuple(sorted((m for n in cycle for m in members.get(n, (n,))
                                 if isinstance(graph[m], FunctionalNode)), key=graph.nodes.index)),
                   tuple({var: tuple(m for r in readers for m in members.get(r, (r,))
                                     if var in graph[m].reads)
                          for var, readers in group.items()}
                         for group in groups))
-                 for cycle, groups in cuts_per_cycle(graph.contract(blocks), rule))
+                 for cycle, groups in cuts_per_cycle(graph.contracted(members, _as_function), rule))
 
 
-def per_functional_cycle_boxed[N: Label, V: Place](graph: NestingGraph[N, V], boxes: Boxes[N, V],
+def per_functional_cycle_boxed[N: Label, V: Place](graph: Graph[N, V], boxes: Boxes[N, V],
                                                    rule: CutRule[N, V]) -> tuple[ToCut[N, V], ...]:
     '''`cuts_per_cycle_boxed`'s groups, every cycle's in a row.'''
     return tuple(group for _, groups in cuts_per_cycle_boxed(graph, boxes, rule) for group in groups)
@@ -473,7 +537,7 @@ def per_functional_cycle_boxed[N: Label, V: Place](graph: NestingGraph[N, V], bo
 class Bodies[N: Label, V: Place](Boxes[N, V]):
     '''None: the function nodes alone are seen.'''
 
-    def folded(self, graph: NestingGraph[N, V]) -> tuple[N, ...]:
+    def folded(self, graph: Graph[N, V]) -> tuple[N, ...]:
         return ()
 
     def __repr__(self) -> str:
@@ -484,8 +548,8 @@ class Disciplines[N: Label, V: Place](Boxes[N, V]):
     '''Every problem of the graph handed -- a discipline under `check_implicit_models`,
     and under an architecture every implicit model in its scope.'''
 
-    def folded(self, graph: NestingGraph[N, V]) -> tuple[N, ...]:
-        return graph.enclosers
+    def folded(self, graph: Graph[N, V]) -> tuple[N, ...]:
+        return enclosers(graph.definitions)
 
     def __repr__(self) -> str:
         return 'disciplines'
@@ -496,7 +560,7 @@ class Solves[N: Label, V: Place](Boxes[N, V]):
 
     names : tuple[N, ...]
 
-    def folded(self, graph: NestingGraph[N, V]) -> tuple[N, ...]:
+    def folded(self, graph: Graph[N, V]) -> tuple[N, ...]:
         return self.names
 
     def __repr__(self) -> str:

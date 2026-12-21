@@ -43,26 +43,37 @@ class ImplementsAnother(Violation):
     driver     : str
     implements : str
     error    = TypeError
-    template = ('{node!r} is driven by a {driver}, and its implementation implements a '
-                '{implements}: what runs it is not what was accepted')
+    template = ('{node!r} is driven by {driver}, and its implementation serves {implements}: '
+                'what runs it is not the family chosen -- `UnassignDriver` the node and `AssignDriver` another to change it')
 
 
-class DataMissing(Violation):
+class NotSupported(Violation):
+    '''A role the driver asks of its family's optional roles that its backend does not serve: a report
+    it cannot make, or optional data it would drop without a word.'''
     node           : object
     implementation : str
     roles          : tuple
     error    = TypeError
-    template = ('{node!r} is run by {implementation}, which needs data its driver does not '
-                'take: {roles}')
+    template = ('{node!r} asks its driver for {roles!r}, which {implementation} does not '
+                'support')
 
 
-class ReportUnavailable(Violation):
-    node           : object
+class SupportsWhatIsNotOptional(Violation):
+    '''A backend supporting a role its family does not list as optional: never asked for.'''
+    implementation : str
+    roles          : tuple
+    family         : str
+    error    = TypeError
+    template = '{implementation} supports {roles!r}, which {family} does not list as optional'
+
+
+class SupportsWithoutNeeds(Violation):
+    '''A backend supporting a report but not the data it needs: it could never make it.'''
     implementation : str
     roles          : tuple
     error    = TypeError
-    template = ('{node!r} asks its driver for reports {implementation} cannot produce: '
-                '{roles}')
+    template = ('{implementation} supports reports needing {roles!r}, and not those: support '
+                'them too')
 
 
 class NoneAccepts(Violation):
@@ -73,18 +84,18 @@ class NoneAccepts(Violation):
 
 
 class NoneImplements(Violation):
-    node     : object
-    contract : str
+    node   : object
+    family : str
     error    = ValueError
-    template = '{node!r}: no implementation given implements its contract, a {contract}'
+    template = '{node!r}: no implementation given serves its family, {family}'
 
 
-class NoDefaultContract(Violation):
-    implementation : object
-    implements     : str
-    error    = TypeError
-    template = ('{implementation!r} implements {implements}, which has no default contract: '
-                '`Assign` it by hand')
+class NotOptionalAnywhere(Violation):
+    op    : str
+    roles : tuple
+    error    = ValueError
+    template = ('{op} asks for {roles!r}, which no problem it drives lists as optional: it would be '
+                'placed nowhere')
 
 
 class ReturnedUnlike(Violation):
@@ -97,31 +108,16 @@ class ReturnedUnlike(Violation):
                 'one value per output, in order -- one output takes the whole return value')
 
 
-class TraceFailed(Violation):
-    node   : object
-    reason : str
-    error    = TypeError
-    template = ('{node!r} fails when traced at these shapes ({reason}): a body jax cannot '
-                'trace, or shapes that do not match')
-
-
-class ProvedBelow(Violation):
-    proof : str
-    error    = TypeError
-    template = ('a run takes a `CallableGraph`, and the graph is a {proof}: prove it a '
-                '`CallableGraph`')
-
-
-class Unhashable(Violation):
-    node   : object
-    kind   : str
-    count  : int
-    leaves : str
-    error    = TypeError
-    template = ('{node!r}: a {kind} holding {count} unhashable leaf/leaves ({leaves}) cannot '
-                'be a jit cache key. A value carried in the graph is an input the graph does '
-                'not name -- give it an output on a node of its own, so it can be supplied '
-                'without rebuilding')
+class AnsweredUnlike(Violation):
+    node           : object
+    implementation : str
+    count          : int
+    answered       : tuple
+    got            : str
+    error    = ValueError
+    template = ('{node!r}: {implementation} returned {got} for the {count} it answers, '
+                '{answered!r}: a backend returns a tuple, one value per place of '
+                '`posed.answered`, in order')
 
 
 class BodyByIdentity(Violation):
@@ -194,8 +190,16 @@ class Unvalued(Violation):
 class NoSlotFor(Violation):
     role : str
     error    = TypeError
-    template = ('{role} by structure: a {role} is one per problem, at no unknown\'s place in a '
+    template = ('{role} by structure: a {role} is one per condition, at no unknown\'s place in a '
                 'structure -- give or read it by name')
+
+
+class InsideOnly(Violation):
+    place    : object
+    encloser : object
+    error    = KeyError
+    template = ('{place!r} has a value only inside {encloser!r}, another each time that runs its '
+                'inside, so the run gives none: read what {encloser!r} owns outside instead')
 
 
 class NoRoleAt(Violation):
@@ -214,10 +218,10 @@ class NoneTakes(Violation):
 
 __all__ = [
     'ForeignPlace', 'NotCallable', 'NotADriverImplementation',
-    'ImplementsAnother', 'DataMissing', 'ReportUnavailable', 'NoneAccepts', 'NoneImplements',
-    'NoDefaultContract',
-    'ReturnedUnlike', 'TraceFailed', 'ProvedBelow', 'Unhashable',
+    'ImplementsAnother', 'NotSupported', 'SupportsWhatIsNotOptional', 'SupportsWithoutNeeds', 'NoneAccepts', 'NoneImplements',
+    'NotOptionalAnywhere',
+    'ReturnedUnlike', 'AnsweredUnlike',
     'BodyByIdentity', 'PartialBody',
-    'NotDriverData', 'NotAnUnknown', 'TakesNoValue', 'NotAnInput', 'ValuedTwice', 'Unvalued', 'NoSlotFor', 'NoRoleAt',
+    'NotDriverData', 'NotAnUnknown', 'TakesNoValue', 'NotAnInput', 'ValuedTwice', 'Unvalued', 'NoSlotFor', 'InsideOnly', 'NoRoleAt',
     'NoneTakes',
 ]

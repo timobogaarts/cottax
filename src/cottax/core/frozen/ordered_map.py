@@ -106,3 +106,9 @@ class OrderedMap[K: Hashable, V](Mapping[K, V]):
         object.__setattr__(m, '_keys',   keys)
         object.__setattr__(m, '_values', tuple(values))
         return m
+
+
+def as_ordered_map[K: Hashable, V](entries: 'Mapping[K, V] | Iterable[tuple[K, V]]') -> OrderedMap[K, V]:
+    '''`entries` as an `OrderedMap`, in the order written; one already is given back itself,
+    its memos kept. What a `converted` field holding a mapping converts with.'''
+    return entries if isinstance(entries, OrderedMap) else OrderedMap(entries)

@@ -6,7 +6,7 @@ the `Notation`s a `Formatter` writes a minted name in.
 from __future__ import annotations
 
 from ...core.frozen import Frozen
-from ...core import Place
+from ...core import Label, Place
 
 
 class Kind(Frozen):
@@ -47,10 +47,22 @@ class Slot(Frozen):
 
 class Drawn(Frozen):
     '''How one condition node is drawn: its category (`None`: none, a grey problem) and
-    its slots, in the order its driver is handed them.'''
+    its slots, in the order its driver is handed them. The first `alternatives` of them are
+    ones of which a run takes one, as a switch does an arm: a page lets one be picked.'''
 
-    kind  : Kind | None
-    slots : tuple[Slot, ...]
+    kind         : Kind | None
+    slots        : tuple[Slot, ...]
+    alternatives : int = 0
+
+
+class Section(Frozen):
+    '''A part of what a condition node holds inside, ringed apart from the rest: `label` is
+    what a key says of it, after the node's name, and `needed_by` which of its alternatives
+    (`Drawn.alternatives`) need it, where it has any.'''
+
+    label     : str
+    nodes     : tuple[Label, ...]
+    needed_by : tuple[int, ...] = ()
 
 
 class Notation(Frozen):
@@ -78,4 +90,4 @@ class Accent(Notation):
     spelled : str
 
 
-__all__ = ['Kind', 'Text', 'Slot', 'Drawn', 'Notation', 'Around', 'Accent']
+__all__ = ['Kind', 'Text', 'Slot', 'Drawn', 'Section', 'Notation', 'Around', 'Accent']

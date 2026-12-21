@@ -1,50 +1,55 @@
-'''Every refusal kind the maths defines, for a study matching a refusal by kind.'''
+'''Every refusal kind the maths, the plan and the condition node define, for a study
+matching a refusal by kind.'''
 
-from .maths.cut_rules import CycleTooLarge, KeyRepeats, NoRule, OrderMismatch, SeveralRules
 from .maths.definition import (
-    AttributeDoesNotFit, OwnInsideRead, OwnsNested, OwnsTwice, ReadInsideOwn,
+    OwnInsideRead, OwnsNested, OwnsTwice, ReadInsideOwn,
     ReadsOwn,
 )
-from .maths.dispatch import NothingToAsk
+from .maths.answers import NothingToAsk
 from .maths.executable import (
-    Constant, NoProblem, OutsideCycle, OwnReadInsideCycle, ReadInsideCycle, RequirementUnanswered,
-    SeveralOutermost, StillCyclic,
+    Constant, InsideReadOutside, NoEncloser, OutsideCycle, OwnReadInsideCycle, ReadInsideCycle,
+    RequirementUnanswered, SeveralOutermost, StillCyclic, Unreachable,
 )
-from .maths.graph import (
+from .maths.valid import (
     OwnAroundOwner, OwnedTwice, OwnerInsideRead, OwnInsideOwner, ReadInsideOwner,
 )
-from .maths.conditional import DrivenOnOneSide
 from .maths.kinds import OwnsNothing, ReadOnBothSides, StatesNothing
-from .maths.nesting import (
-    BlockTooSmall, BoxOwnsNothing, NestingLoop, NodeInTwoBlocks, NotAnEncloser, SelfNested, Unbound,
-    Unreachable,
+from .maths.valid import EndOwnsNothingInside, NestingLoop, SelfNested, Unbound
+from .plan.primitive_ops import (
+    MadeNotHeld, NoPlaceNamed, PlaceAttributeAlreadySet, PlaceAttributeNotSet, PlaceUnknown, Stranded,
 )
-from .maths.plan.ops import (
-    AlreadyCut, AttributeAlreadySet, AttributeNotSet, DoesNotRead, NoAttributeNamed,
-    NoReaders, NotProduced, NotRenamed, OwnedInsideTwice, OwnsInsideDriven, OwnsInsideNotAChoice,
+from .plan.composite_ops import (
+    AlreadyCut, AttributeAlreadySet, AttributeNotSet,
+    DoesNotRead, KeepsNothing, KeepsUncomputed, NoAttributeNamed, NoReaders, NotProduced, NotRenamed,
 )
-from .maths.plan.primitive import (
-    AlreadyNested, CarriesAttributes, NameTaken, NodeTwice, NotAddable, NotBound,
-    NotNested, NotOfKind, NothingDeleted, NothingInserted, NothingToCombine, Stranded,
+from .conditional.ops import OwnsInsideDriven, OwnsInsideNotAChoice
+from .conditional.driver import (
+    DataNeeds, NeedNotListed, NeedsNotData, NotARole, NotNamed, RoleHoldsFields, RoleListedTwice, RoleMissing,
+    RoleUnfinished, RequiresAReport,
 )
-from .maths.valued import InputMissing, NotAPlace, OwnedGiven
+from .conditional.node import IndexRepeats, NotAccepted, RoleMisplaced, RoleNotHeld
+from .conditional.ops import DrivenTwice, NotAConditionalNode, NotDriven, SubjectUnplaced
+from .conditional.proof import Undriven
+from .maths.graph import BlockTooSmall, NameTaken, NodeInTwoBlocks, NotBound
+from .plan.edit import AlreadyNested, FactsUnaccounted, NamedTwice, NotNested
+from .plan.places import WiredDiffer
 
 __all__ = [
-    'CycleTooLarge', 'KeyRepeats', 'NoRule', 'OrderMismatch', 'SeveralRules',
-    'AttributeDoesNotFit',
     'OwnInsideRead', 'OwnsNested', 'OwnsTwice', 'ReadInsideOwn', 'ReadsOwn',
     'NothingToAsk',
-    'Constant', 'NoProblem', 'OutsideCycle', 'OwnReadInsideCycle', 'ReadInsideCycle',
+    'Constant', 'InsideReadOutside', 'NoEncloser', 'OutsideCycle', 'OwnReadInsideCycle', 'ReadInsideCycle',
     'RequirementUnanswered', 'SeveralOutermost', 'StillCyclic',
     'OwnAroundOwner', 'OwnedTwice', 'OwnerInsideRead', 'OwnInsideOwner', 'ReadInsideOwner',
-    'DrivenOnOneSide', 'OwnsNothing', 'ReadOnBothSides', 'StatesNothing',
-    'BlockTooSmall', 'BoxOwnsNothing', 'NestingLoop', 'NodeInTwoBlocks', 'NotAnEncloser',
+    'OwnsNothing', 'ReadOnBothSides', 'StatesNothing',
+    'BlockTooSmall', 'NestingLoop', 'NodeInTwoBlocks', 'EndOwnsNothingInside',
     'SelfNested', 'Unbound', 'Unreachable',
-    'AlreadyCut', 'DoesNotRead', 'NoReaders', 'NotProduced', 'NotRenamed', 'OwnedInsideTwice',
+    'AlreadyCut', 'Stranded', 'MadeNotHeld', 'DoesNotRead', 'NoReaders', 'NotProduced', 'NotRenamed', 'KeepsNothing', 'KeepsUncomputed',
     'OwnsInsideDriven', 'OwnsInsideNotAChoice',
+    'DataNeeds', 'IndexRepeats', 'NeedsNotData', 'NotAccepted', 'NotNamed',
+    'NeedNotListed', 'RoleListedTwice', 'RoleMisplaced', 'RoleMissing', 'RoleNotHeld', 'RoleUnfinished', 'RequiresAReport',
+    'DrivenTwice', 'SubjectUnplaced', 'NotARole', 'RoleHoldsFields', 'NotAConditionalNode', 'NotDriven', 'Undriven',
     'AttributeAlreadySet', 'AttributeNotSet', 'NoAttributeNamed',
-    'CarriesAttributes',
-    'AlreadyNested', 'NameTaken', 'NodeTwice', 'NotAddable', 'NotBound', 'NotNested',
-    'NotOfKind', 'NothingDeleted', 'NothingInserted', 'NothingToCombine', 'Stranded',
-    'InputMissing', 'NotAPlace', 'OwnedGiven',
+    'AlreadyNested', 'NameTaken', 'NamedTwice', 'NotBound', 'NotNested',
+    'FactsUnaccounted', 'WiredDiffer',
+    'NoPlaceNamed', 'PlaceUnknown', 'PlaceAttributeAlreadySet', 'PlaceAttributeNotSet',
 ]

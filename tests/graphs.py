@@ -1,16 +1,18 @@
-'''The graph constructors the tests share.'''
+'''The graph constructors the tests share, and `refusals`.'''
 
+import dataclasses
 from typing import Any
 
 from jax.tree_util import GetAttrKey, tree_leaves_with_path
 
 from cottax.core.frozen import OrderedMap
-from cottax.core.maths.graph import AbstractGraph
-from cottax.core.maths.nesting import NestingGraph
+
+from cottax.core.maths.graph import Graph
 from cottax.core import Condition, ConditionalNode, FunctionalNode, NodeDefinition
-from cottax.core.realisation import implemented
+from cottax.core.conditional import Driver
+from cottax.core.implementation import implemented
 from cottax.pytree.path import NodePath, VarPath
-from cottax.relational import Eq, Min, Objective, Relation, RelationalCondition
+from cottax.algebraic import Eq, Min, Objective, Relation, AlgebraicCondition
 
 
 def node_of(definition):
@@ -18,15 +20,21 @@ def node_of(definition):
     return ConditionalNode(definition) if isinstance(definition, Condition) else definition
 
 
-def graph_of(definitions, within=()) -> NestingGraph:
+def interior(reads, owns, fn) -> Graph:
+    '''An interior of one node, `fn` of `reads`: what a problem written in closed form is posed with.'''
+    return Graph(OrderedMap({NodePath((GetAttrKey('body'),)):
+                             implemented(FunctionalNode(tuple(reads), tuple(owns)), fn)}))
+
+
+def graph_of(definitions, within=()) -> Graph:
     '''A nesting graph over its bindings and its pairs, each a mapping or pairs; a bare
     condition is bound as the node holding it (`node_of`).'''
     pairs = definitions.items() if hasattr(definitions, 'items') else definitions
-    return NestingGraph(AbstractGraph(OrderedMap((n, node_of(d)) for n, d in pairs)),
+    return Graph(OrderedMap((n, node_of(d)) for n, d in pairs),
                         OrderedMap(within))
 
 
-def three_problems(*nesting: tuple[str, str]) -> NestingGraph:
+def three_problems(*nesting: tuple[str, str]) -> Graph:
     '''
     Three problems on one cycle, shaped as ASO: `p` minimises `f` over `z`, the fixed point
     `q` holds its copy `yh` of `y1`, and `r` minimises `f` over `x`. `a` reads `yh` and `b`
@@ -40,9 +48,9 @@ def three_problems(*nesting: tuple[str, str]) -> NestingGraph:
         return implemented(FunctionalNode(tuple(map(V, reads)), tuple(map(V, owns))),
                                    lambda *a: 0.0)
     return graph_of({
-        N('p')  : RelationalCondition((), (Objective(V('f'), Min),), (V('z'),), ()),
-        N('q')  : RelationalCondition((Relation(V('yh'), V('y1'), Eq),), (), (V('yh'),), ()),
-        N('r')  : RelationalCondition((), (Objective(V('f'), Min),), (V('x'),), ()),
+        N('p')  : AlgebraicCondition((), (Objective(V('f'), Min),), (V('z'),), ()),
+        N('q')  : AlgebraicCondition((Relation(V('yh'), V('y1'), Eq),), (), (V('yh'),), ()),
+        N('r')  : AlgebraicCondition((), (Objective(V('f'), Min),), (V('x'),), ()),
         N('a')  : call(['z', 'yh'], ['y2']),
         N('b')  : call(['z', 'x', 'y2'], ['y1']),
         N('obj'): call(['x', 'y1', 'y2'], ['f']),
@@ -60,7 +68,7 @@ NESTED_BESIDE_P = (('r', 'q'),)
 problem answers.'''
 
 
-def graph_from_pytree(pytree: Any) -> NestingGraph:
+def graph_from_pytree(pytree: Any) -> Graph:
     '''A graph of the node definitions in a pytree, each named by its key path, in
     flatten order (a dict's keys sorted).'''
     def is_node(x: Any) -> bool:
@@ -69,3 +77,34 @@ def graph_from_pytree(pytree: Any) -> NestingGraph:
     return graph_of((NodePath(keys), leaf)
                     for keys, leaf in tree_leaves_with_path(pytree, is_leaf=is_node)
                     if is_node(leaf))
+
+
+def functional(members, reads, owns) -> FunctionalNode:
+    '''A box as a computation, for `Graph.contracted`: what the cut analysis keeps.'''
+    return FunctionalNode(reads, owns)
+
+
+def driven(node: ConditionalNode, family, places=()) -> ConditionalNode:
+    '''`node` with a `family` driver, its roles at `places`: a fixture's driven node, built by
+    hand rather than by `AssignDriver`.'''
+    return dataclasses.replace(node, driver=Driver(family, places))
+
+
+def raised(fn, *args, **kwargs) -> tuple:
+    '''Why `fn(*args, **kwargs)` is refused, as data: the refusal's `violations`, empty when
+    it is not.'''
+    try:
+        fn(*args, **kwargs)
+    except Exception as exception:
+        if hasattr(exception, 'violations'):
+            return exception.violations
+        if hasattr(exception, 'violation'):                 # raised alone, by `Violation.raised`
+            return (exception.violation,)
+        raise
+    return ()
+
+
+def refusals(op, graph) -> tuple:
+    '''Why `op` does not apply to `graph`, as data: the refusal's `violations`, empty when
+    it applies.'''
+    return raised(op.apply, graph)

@@ -2,9 +2,10 @@
 
 import dataclasses
 from collections.abc import Iterator, Mapping
+from typing import ClassVar
 
 from ..frozen import AbstractVar, Violation
-from .definition import NodeDefinition, Renaming, attributes_text, relabelled
+from .definition import NodeDefinition, Renaming, relabelled
 from .places import Label, Place, overlaps
 
 # ---------------------------------------------------------------- the two branches
@@ -35,13 +36,12 @@ class FunctionalNode[V: Place](NodeDefinition[V]):
 
     def __repr__(self) -> str:
         return (f'FunctionalNode({", ".join(str(v) for v in self.reads)} -> '
-                f'{", ".join(str(v) for v in self.owns)}){attributes_text(self)}')
+                f'{", ".join(str(v) for v in self.owns)})')
 
 
 def check_states_something(c: 'AbstractConditionalNode') -> Iterator[Violation]:
     '''A condition owns or reads something inside: one with neither has no edges to a
-    cycle, and is in no graph's structure. It reads only the four names, so whatever has them
-    may ask it (`conditional.Condition` does).
+    cycle, and is in no graph's structure. 
 
     O^in_n ≠ ∅  or  I^in_n ≠ ∅  ∀ n ∊ N_C
     '''
@@ -74,6 +74,11 @@ class AbstractConditionalNode[V: Place](NodeDefinition[V]):
     reads_inside : AbstractVar[tuple[V, ...]]
     reads_outside: AbstractVar[tuple[V, ...]]
 
+    inside_readable_outside : ClassVar[bool] = True
+    '''Whether a node off the cycle may read what is inside: true where each place inside holds
+    one value once this is done (a solve, an ODE), false where it does not (a design of
+    experiments, a switch).'''
+
     checks = (check_states_something, check_reads_on_one_side)
 
     @property
@@ -83,15 +88,17 @@ class AbstractConditionalNode[V: Place](NodeDefinition[V]):
 
 
 # ---------------------------------------------------------------- the predicates
-def is_encloser(d: object) -> bool:
-    """An encloser: a condition node that owns something inside, and so has a cycle around
-    it -- a solve, an integration. n ∊ N_P = {n ∊ N_C : O^in_n ≠ ∅}."""
-    return isinstance(d, AbstractConditionalNode) and bool(d.owns_inside)
+def owns_inside[V: Place](d: object) -> tuple[V, ...]:
+    """What a node hands to the cycle around it (if a AbstractConditionalNode)
+    n ∊ N_P = {n ∊ N_C : O^in_n ≠ ∅}."""
+    return d.owns_inside if isinstance(d, AbstractConditionalNode) else ()
 
 
 def enclosers[N: Label](definitions: Mapping[N, NodeDefinition]) -> tuple[N, ...]:
-    """The enclosers among `definitions`, in the order given."""
-    return tuple(n for n, d in definitions.items() if is_encloser(d))
+    '''
+    All AbstractConditionalNodes that have owns inside (are enclosers)
+    '''    
+    return tuple(n for n, d in definitions.items() if owns_inside(d))
 
 
 # ----------------------------------------------------------------- violation finals

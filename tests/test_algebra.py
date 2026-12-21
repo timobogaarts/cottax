@@ -1,5 +1,5 @@
 '''
-The structural algebra on `NestingGraph`: binding, ordering, condensation, reachability, reduction.
+The structural algebra on `Graph`: binding, ordering, condensation, reachability, reduction.
 
 Names are built by hand from key entries, as in `test_paths.py`: the core takes a
 `VarPath` or a `NodePath` and lifts nothing, so a test that wrote `'d1'` would be
@@ -10,14 +10,15 @@ import jax
 import pytest
 from jax.tree_util import GetAttrKey
 
-from cottax.core.frozen import OrderedMap
+from cottax.core.frozen import OrderedMap, violations
 from cottax.pytree.path import NodePath, VarPath
-from cottax.core import FunctionalNode, body_of, enclosers
-from cottax.core.maths.nesting import BlockTooSmall, NodeInTwoBlocks, check_blocks_partition
-from cottax.core.realisation import implemented
-from cottax.relational import Eq, Relation, RelationalCondition
+from cottax.core import FunctionalNode, body, AbstractConditionalNode, Dependencies, Nesting, Valid
+from cottax.core.maths.graph import BlockTooSmall, Graph, NameTaken, NodeInTwoBlocks
+from cottax.core.implementation import implemented
+from cottax.algebraic import Eq, Relation, AlgebraicCondition
 from cottax.consumers.visualization.sequencing import entries
-from graphs import graph_of
+from graphs import functional, graph_of, refusals
+from cottax.core import Contract, Plan
 
 
 def V(*keys) -> VarPath:
@@ -76,7 +77,7 @@ def test_a_graph_binds_names_to_nodes(sellar):
 
 def test_a_variable_still_has_exactly_one_producer():
     with pytest.raises(ValueError, match='owned by both'):
-        graph_of(OrderedMap({N('a'): source('x'), N('b'): source('x')}))
+        Valid.prove(graph_of(OrderedMap({N('a'): source('x'), N('b'): source('x')})))
 
 
 def nested(reads, owns):
@@ -89,8 +90,8 @@ def test_one_producer_is_by_containment_not_only_by_equality():
     # `.s` already holds `.s.u`'s storage, so two nodes would determine one place. The
     # same violation as owning the same name, one step up the prefix order.
     with pytest.raises(ValueError, match='lies inside'):
-        graph_of(OrderedMap({N('a'): nested([], [('s',)]),
-                        N('b'): nested([], [('s', 'u')])}))
+        Valid.prove(graph_of(OrderedMap({N('a'): nested([], [('s',)]),
+                        N('b'): nested([], [('s', 'u')])})))
 
 
 def test_a_read_inside_an_output_is_refused():
@@ -98,15 +99,15 @@ def test_a_read_inside_an_output_is_refused():
     # and `b`'s dependency on `a` would vanish rather than be refused. Projection is
     # what would make it legal, and it is not implemented.
     with pytest.raises(ValueError, match='would silently be a boundary input'):
-        graph_of(OrderedMap({N('a'): nested([], [('s',)]),
-                        N('b'): nested([('s', 'u')], [('y',)])}))
+        Valid.prove(graph_of(OrderedMap({N('a'): nested([], [('s',)]),
+                        N('b'): nested([('s', 'u')], [('y',)])})))
 
 
 def test_an_output_inside_a_read_is_refused():
     # The mirror: `b` reads `.s` wholesale, so it would silently miss `.s.u`.
     with pytest.raises(ValueError, match='would silently miss this output'):
-        graph_of(OrderedMap({N('a'): nested([], [('s', 'u')]),
-                        N('b'): nested([('s',)], [('y',)])}))
+        Valid.prove(graph_of(OrderedMap({N('a'): nested([], [('s', 'u')]),
+                        N('b'): nested([('s',)], [('y',)])})))
 
 
 def test_resolving_an_unknown_name_says_so(sellar):
@@ -149,36 +150,36 @@ def test_a_graph_is_hashable(sellar):
 
 # ---------------------------------------------------------------- ordering
 
-def test_topological_order_is_dependency_order(chain):
-    assert names(chain.graph.topological_order) == ['.a', '.b', '.c']
+def test_components_order_is_dependency_order(chain):
+    assert names(Dependencies.of(chain).components_order) == ['.a', '.b', '.c']
 
 
-def test_topological_order_raises_on_a_cycle_by_name(sellar):
-    with pytest.raises(ValueError, match=r"\(NodePath\(\.d1\), NodePath\(\.d2\)\)"):
-        sellar.graph.topological_order
+def test_a_cycle_is_named_by_its_members(sellar):
+    assert [names(c) for c in Dependencies.of(sellar).cycles] == [['.d1', '.d2']]
+    assert not Dependencies.of(sellar).is_acyclic
 
 
 def test_condensation_groups_the_cycle(sellar):
-    assert [names(c) for c in sellar.graph.components] == [
+    assert [names(c) for c in Dependencies.of(sellar).components] == [
         ['.z'], ['.d1', '.d2'], ['.obj'], ['.con']]
 
 
 def test_condensation_of_an_acyclic_graph_is_a_topological_order(chain):
-    assert chain.graph.is_acyclic
-    assert [names(c) for c in chain.graph.components] == [['.a'], ['.b'], ['.c']]
+    assert Dependencies.of(chain).is_acyclic
+    assert [names(c) for c in Dependencies.of(chain).components] == [['.a'], ['.b'], ['.c']]
 
 
 def test_run_order_is_a_query(sellar):
     # Every node once, in dependency order -- what a drawing puts on its diagonal
     # (`sequencing.ordered_graph` rebinds a graph in it); the graph itself keeps binding order.
-    assert names(sellar.graph.components_order) == ['.z', '.d1', '.d2', '.obj', '.con']
+    assert names(Dependencies.of(sellar).components_order) == ['.z', '.d1', '.d2', '.obj', '.con']
 
 
 # ---------------------------------------------------------------- coupling
 
 def test_cycles_are_the_coupled_components(sellar):
-    assert [names(c) for c in sellar.graph.cycles] == [['.d1', '.d2']]
-    assert not sellar.graph.is_acyclic
+    assert [names(c) for c in Dependencies.of(sellar).cycles] == [['.d1', '.d2']]
+    assert not Dependencies.of(sellar).is_acyclic
 
 
 def test_a_node_may_not_read_what_it_owns():
@@ -192,46 +193,46 @@ def test_a_node_may_not_read_what_it_owns():
 # ---------------------------------------------------------------- reachability
 
 def test_reach_is_transitive(chain):
-    assert names(chain.graph.reach([V('a')])) == ['.c', '.b']       # binding order
+    assert names(Dependencies.of(chain).reach([V('a')])) == ['.c', '.b']       # binding order
 
 
 def test_owning_a_varying_variable_does_not_dirty_the_owner(chain):
     # The driven case: `b`'s value changes for reasons outside `b`, so `b` itself
     # need not re-run -- only what reads it.
-    assert names(chain.graph.reach([V('b')])) == ['.c']
+    assert names(Dependencies.of(chain).reach([V('b')])) == ['.c']
 
 
 def test_reach_reaches_round_a_cycle(sellar):
     # `d1` owns y1 and so is not dirtied directly, but `d2` reads y1 and `d1` reads
     # what `d2` owns.
-    assert names(sellar.graph.reach([V('y1')])) == ['.d1', '.d2', '.obj', '.con']
+    assert names(Dependencies.of(sellar).reach([V('y1')])) == ['.d1', '.d2', '.obj', '.con']
 
 
 def test_reach_rejects_a_name_that_is_not_a_variable(sellar):
     with pytest.raises(KeyError, match='nope'):
-        sellar.graph.reach([V('nope')])
+        Dependencies.of(sellar).reach([V('nope')])
 
 
 def test_ancestors_and_descendants_are_inclusive(sellar):
-    assert names(sellar.graph.ancestors([N('obj')])) == ['.z', '.d1', '.d2', '.obj']
-    assert names(sellar.graph.descendants([N('d1')])) == ['.d1', '.d2', '.obj', '.con']
+    assert names(Dependencies.of(sellar).ancestors([N('obj')])) == ['.z', '.d1', '.d2', '.obj']
+    assert names(Dependencies.of(sellar).descendants([N('d1')])) == ['.d1', '.d2', '.obj', '.con']
 
 
 def test_the_two_namespaces_do_not_meet_in_a_query(sellar):
     # A name that is not one is simply not in the graph, and no query may be lenient
     # about which namespace it was handed.
     with pytest.raises(KeyError, match='not node'):
-        sellar.graph.ancestors([V('obj')])
+        Dependencies.of(sellar).ancestors([V('obj')])
     with pytest.raises(KeyError, match='not variable'):
-        sellar.graph.reach([N('y1')])
+        Dependencies.of(sellar).reach([N('y1')])
 
 
 # ---------------------------------------------------------------- reduction
 
 def test_subgraph_leaves_severed_reads_as_unowned_inputs(sellar):
     sub = sellar.subgraph([N('obj')])
-    assert set(sub.graph.boundary_inputs) == {V('z'), V('y1'), V('y2')}
-    assert sub.graph.boundary_outputs == (V('f'),)
+    assert set(sub.boundary_inputs) == {V('z'), V('y1'), V('y2')}
+    assert sub.boundary_outputs == (V('f'),)
 
 
 def test_subgraph_rejects_an_unknown_node(sellar):
@@ -265,37 +266,37 @@ def test_the_levels_are_the_components_with_nothing_nested(sellar):
 
 def test_the_body_drops_the_problem_and_leaves_what_it_owned_unowned():
     # The unknown becomes a boundary input, which is what a residual guess is.
-    problem = RelationalCondition((Relation(V('r_u'), None, Eq),), (), (V('u'),), ())
+    problem = AlgebraicCondition((Relation(V('r_u'), None, Eq),), (), (V('u'),), ())
     g = graph_of(OrderedMap({N('a'): call(['u'], ['r_u']), N('close'): problem}))
-    assert names(enclosers(g.definitions)) == ['.close']
-    assert names(body_of(g).nodes) == ['.a']
-    assert body_of(g).graph.boundary_inputs == (V('u'),)
+    assert names(tuple(g.definitions_of(AbstractConditionalNode))) == ['.close']
+    assert names(body(g).nodes) == ['.a']
+    assert body(g).boundary_inputs == (V('u'),)
 
 
 def test_closing_readers_is_the_set_that_closes_the_loop(sellar):
-    assert names(sellar.graph.closing_readers(V('y1'))) == ['.d2']
-    assert sellar.graph.closing_readers(V('f')) == ()
+    assert names(Dependencies.of(sellar).closing_readers(V('y1'))) == ['.d2']
+    assert Dependencies.of(sellar).closing_readers(V('f')) == ()
 
 
 def test_feedback_variables_are_the_ones_a_cut_could_name(sellar):
     # `y1` and `y2` close the d1/d2 loop; `z` feeds it and `f` hangs off it.
-    assert sellar.graph.feedback_variables == (V('y1'), V('y2'))
+    assert Dependencies.of(sellar).feedback_variables == (V('y1'), V('y2'))
 
 
 def test_an_acyclic_graph_has_no_feedback_variables(chain):
-    assert chain.graph.feedback_variables == ()
+    assert Dependencies.of(chain).feedback_variables == ()
 
 
 def test_a_feedback_variable_is_one_with_closing_readers(sellar):
     # The two halves of a cut: which variables, and for one of them which readers.
-    assert set(sellar.graph.feedback_variables) == {
-        var for var in sellar.graph.owned_variables if sellar.graph.closing_readers(var)
+    assert set(Dependencies.of(sellar).feedback_variables) == {
+        var for var in sellar.owned_variables if Dependencies.of(sellar).closing_readers(var)
     }
 
 
 def test_closing_readers_needs_a_producer(sellar):
     with pytest.raises(KeyError, match='no producer'):
-        sellar.graph.closing_readers(V('z2'))
+        Dependencies.of(sellar).closing_readers(V('z2'))
 
 
 # ---------------------------------------------------------------- contraction
@@ -303,32 +304,58 @@ def test_closing_readers_needs_a_producer(sellar):
 def test_contract_is_the_quotient_by_the_blocks(sellar):
     '''One node per block, reading what the block reads from outside and owning what
     it owns, bound at the first member's place; the other members gone.'''
-    g = sellar.contract(((N('d2'), N('d1')),))
+    g = sellar.contracted({N('d1'): (N('d2'), N('d1'))}, functional)
     assert g.nodes == (N('z'), N('d1'), N('obj'), N('con'))
     assert g[N('d1')] == FunctionalNode((V('z'),), (V('y1'), V('y2')))     # y1 / y2 internal, not read
-    assert g.graph.is_acyclic
-    assert sellar.contract(()) == sellar
+    assert Dependencies.of(g).is_acyclic
+    assert sellar.contracted({}, functional) == sellar
+
+
+def test_a_box_is_bound_at_the_name_it_is_given_new_or_a_members_never_another_nodes(sellar):
+    '''A box named after a member takes its place; one at a new name is appended, as an
+    edit inserts it. A name another node holds is refused, as an insert's is.'''
+    g = sellar.contracted({N('disciplines'): (N('d2'), N('d1'))}, functional)
+    assert g.nodes == (N('z'), N('obj'), N('con'), N('disciplines'))
+    assert g[N('disciplines')] == FunctionalNode((V('z'),), (V('y1'), V('y2')))
+    assert list(violations(Graph.boxed, sellar, {N('obj'): (N('d1'), N('d2'))}, functional)) \
+        == [NameTaken(N('obj'))]
+    with pytest.raises(ValueError, match='obj.*is already bound'):
+        sellar.contracted({N('obj'): (N('d1'), N('d2'))}, functional)
+
+
+def test_contract_is_the_contraction_as_a_step_of_a_plan(sellar):
+    '''The op leaves the graph the query does, at a member's name and at a new one, and is
+    one step of the plan; what the query refuses the op refuses, noted with it.'''
+    for blocks in ({N('d1'): (N('d2'), N('d1'))}, {N('disciplines'): (N('d2'), N('d1'))}):
+        op = Contract(OrderedMap(blocks), functional)
+        assert op.apply(sellar) == sellar.contracted(blocks, functional)
+        assert (Plan(sellar) + op).ops == (op,)
+    bad = Contract({N('obj'): (N('d1'), N('d2'))}, functional)
+    assert refusals(bad, sellar) == (NameTaken(N('obj')),)
+    with pytest.raises(ValueError) as refused:
+        bad.apply(sellar)
+    assert refused.value.__notes__[-1].startswith('refused by contract(')
 
 
 def test_contract_coarsens_and_never_refines(sellar):
     '''A path through a box may appear where none was: `obj` and `con` in one box
     puts `con` downstream of `y2`, which it never read.'''
-    g = sellar.contract(((N('obj'), N('con')),))
+    g = sellar.contracted({N('obj'): (N('obj'), N('con'))}, functional)
     assert g[N('obj')] == FunctionalNode((V('z'), V('y1'), V('y2')), (V('f'), V('c')))
-    assert set(g.graph.descendants([N('d2')])) >= {N('obj')}
-    assert set(sellar.graph.descendants([N('d2')])) >= {N('obj'), N('con')}
+    assert set(Dependencies.of(g).descendants([N('d2')])) >= {N('obj')}
+    assert set(Dependencies.of(sellar).descendants([N('d2')])) >= {N('obj'), N('con')}
 
 
 def test_contract_refuses_a_short_block_a_node_in_two_blocks_and_an_unknown_one(sellar):
     '''A block of one is the identity or a change of kind, neither a view's to make;
     `Combine` refuses the same.'''
     for short in ((N('d1'),), (N('d1'), N('d1')), ()):
-        assert list(check_blocks_partition(sellar, (short,))) == [BlockTooSmall(short)]
+        assert list(violations(Graph.boxed, sellar, {N('box'): short}, functional)) == [BlockTooSmall(short)]
         with pytest.raises(ValueError, match='is not two nodes'):
-            sellar.contract((short,))
-    twice = ((N('d1'), N('d2')), (N('d2'), N('obj')))
-    assert list(check_blocks_partition(sellar, twice)) == [NodeInTwoBlocks((N('d2'),))]
+            sellar.contracted({N('box'): short}, functional)
+    twice = {N('d1'): (N('d1'), N('d2')), N('obj'): (N('d2'), N('obj'))}
+    assert list(violations(Graph.boxed, sellar, twice, functional)) == [NodeInTwoBlocks((N('d2'),))]
     with pytest.raises(ValueError, match='each in two blocks'):
-        sellar.contract(twice)
+        sellar.contracted(twice, functional)
     with pytest.raises(KeyError, match='nope'):
-        sellar.contract(((N('d1'), N('nope')),))
+        sellar.contracted({N('d1'): (N('d1'), N('nope'))}, functional)

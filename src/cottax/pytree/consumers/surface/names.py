@@ -7,7 +7,7 @@ in full (`InFull`).
 
 from collections.abc import Iterator
 
-from ....core import Violation
+from ....core import PlaceOfNode, Violation
 from ....core.frozen import answers, choice
 from ....pytree.path import DictKey, GetAttrKey, KeyEntry, NodePath, SequenceKey, VarPath
 from ....consumers.surface.interface import DerivedNames, Locator, Written
@@ -26,11 +26,16 @@ class PytreeDerivedNames(DerivedNames[NodePath, VarPath]):
     def node_at(self, place: VarPath) -> NodePath:
         return NodePath(place.segments)
 
-    def place_at(self, node: NodePath) -> VarPath:
-        return VarPath(node.segments)
-
     def node_in_tree(self, steps: tuple[Step, ...]) -> NodePath:
         return NodePath(tuple(map(key_of, steps)))
+
+
+@answers(NodePath)
+class PytreePlaceOfNode(PlaceOfNode[NodePath, VarPath]):
+    '''A node name gives the place of its keys: where a driver's per-condition data sits.'''
+
+    def place_of(self, node: NodePath) -> VarPath:
+        return VarPath(node.segments)
 
 
 @answers(Keys)

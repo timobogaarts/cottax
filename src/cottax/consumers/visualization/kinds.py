@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 
-from ...core import AbstractConditionalNode, NodeDefinition
+from ...core import AbstractConditionalNode, Graph, Label, Nesting, NodeDefinition
 from .interface_types import Drawn, Kind
-from .lookup import drawn
+from .lookup import drawn, part_legend, sections, spell_plain
 from .refusals import NamedAlike
 from .sequencing import Block, Cycle, Solve, Unresolved
 from .style import Style
@@ -76,6 +76,38 @@ def ring_stroke(btype: str | None, kinds: Mapping[str, Kind], style: Style) -> s
     if not answered(btype) or btype == 'unsettled':
         return style.unanswered
     return style.paint(kinds[btype].colour if btype in kinds else None)[1]
+
+
+def part_records(graph: Graph, blocks: Iterable[Block]) -> tuple[dict, ...]:
+    '''Per block of `graph` what a struct's record says of it beside a solve's, empty but for
+    one ringing a part of a solve: `part` its name, `legend` what a key says of its like, and
+    `type` the category of the problem it is a part of, in whose colour it is drawn, dashed.'''
+    return tuple({} if b.part is None else
+                 {'ring': 'part', 'part': f'{spell_plain(b.part.problem)}: {b.part.label}',
+                  'legend': part_legend(graph[b.part.problem]),
+                  'type': problem_type_of(graph[b.part.problem])}
+                 for b in blocks)
+
+
+def picks(graph: Graph, order: Iterable[Label]) -> list[dict]:
+    '''
+    What a page lets be picked in `graph`: per condition node running one of several
+    alternatives (`Drawn.alternatives`) its `name`, its `options`, each numbered and with the
+    places it gives, and `needed`, by its place in `order`, which options each node inside is
+    needed by.
+    '''
+    at, nesting, out = {n: i for i, n in enumerate(order)}, Nesting.of(graph), []
+    for name in at:
+        found = drawn_of(graph[name])
+        if found is None or not found.alternatives:
+            continue
+        out.append({
+            'name': spell_plain(name),
+            'options': [f'{i}: {", ".join(map(spell_plain, slot.reads))}'
+                        for i, slot in enumerate(found.slots[:found.alternatives])],
+            'needed': {at[n]: list(s.needed_by)
+                       for s in sections(graph[name], nesting.interior(name)) for n in s.nodes}})
+    return out
 
 
 def category_of(node: NodeDefinition) -> Kind | None:

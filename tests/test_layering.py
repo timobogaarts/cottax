@@ -91,62 +91,144 @@ def _is_answer_module(module: str) -> bool:
 # ================================================================ 1. core
 
 MATHS = ('cottax.core.maths', 'cottax.core.frozen')
+PLAN = (*MATHS, 'cottax.core.plan')
+DOOR = (*PLAN, 'cottax.core.conditional')
+'''What the front door `cottax.core` gives: the maths (its mints and answers too), the plan
+over the maths, the condition node over the plan, and `frozen`.'''
+DEFINING = ('cottax.core.maths', 'cottax.core.plan', 'cottax.core.conditional')
+'''The layers whose names the front door gives, and whose refusal kinds `refusal_kinds` holds.'''
 CORE = (('cottax.core.maths', MATHS), ('cottax.core.frozen', ('cottax.core.frozen',)),
-        ('cottax.core.refusal_kinds', (*MATHS, 'cottax.core.refusal_kinds')),
-        ('cottax.core.driven', (*MATHS, 'cottax.core.driven')),
-        ('cottax.core.realisation', (*MATHS, 'cottax.core.driven', 'cottax.core.realisation')))
-'''Each layer of core and what of cottax it may import; `refusals`, the maths' kinds, the maths.
-`driven` and `realisation` may also take names from the front door `cottax.core`, which is
-the maths alone.'''
+        ('cottax.core.plan', PLAN),
+        ('cottax.core.conditional', (*PLAN, 'cottax.core.conditional')),
+        ('cottax.core.refusal_kinds', (*DOOR, 'cottax.core.refusal_kinds')),
+        ('cottax.core.implementation', (*DOOR, 'cottax.core.implementation')),
+        ('cottax.core.valued', (*DOOR, 'cottax.core.valued')))
+'''Each layer of core and what of cottax it may import, in order: the maths, its mints and
+answers in it; the plan over it; the condition node, its driver with it; `refusals`, their kinds. `implementation` may also take
+names from the front door `cottax.core`, which is `DOOR`. `valued` too.'''
 
 
 def _core_allows(module: str) -> tuple[str, ...]:
     if module == 'cottax.core':
-        return MATHS
+        return DOOR
     return next((a for package, a in CORE if _under(module, package)), ())
 
 
 def _core_import(module: str, name: str) -> bool:
     if not name.startswith('cottax'):
         return name.split('.')[0] in (*sys.stdlib_module_names, 'networkx')
-    front = name == 'cottax.core' and module != 'cottax.core' and not _under(module, *MATHS)
+    front = name == 'cottax.core' and module != 'cottax.core' and not _under(module, *DOOR)
     return front or _under(name, *_core_allows(module))
 
 
 def test_core_imports_its_layers_in_order_and_only_the_stdlib_and_networkx():
-    '''Rule 1. `frozen` imports nothing else of cottax; the maths `frozen`; `driven` the maths;
-    `realisation` the maths and `driven`; the front door the maths. Every module of core is in
-    one of these layers, and imports nothing outside the standard library but networkx.'''
+    '''Rule 1. `frozen` imports nothing else of cottax; the maths `frozen`; the
+    plan the maths; the condition node and its driver the plan; `implementation` those; the front door those
+    three. Every module of core is in one of these layers, and imports nothing
+    outside the standard library but networkx.'''
     core = [m for m in MODULES if _under(m, 'cottax.core')]
     assert [m for m in core if not _core_allows(m)] == []
     assert _offences(core, _core_import) == {}
 
 
 def test_core_refusals_holds_every_kind_the_maths_defines():
-    '''Rule 1. `core.refusal_kinds` is a study's door to the maths' refusal kinds: its `__all__` is
-    every `Violation` defined under `core/maths/`, and each is the class defined there.'''
+    '''Rule 1. `core.refusal_kinds` is a study's door to the refusal kinds of the layers the
+    front door gives: its `__all__` is every `Violation` defined under `core/maths/`,
+    `core/plan/` and `core/conditional/`, and each is the class defined there.'''
     from cottax.core import Violation
     import cottax.core.refusal_kinds as refusals
-    defined = {n: v for m in MODULES if _under(m, 'cottax.core.maths')
+    defined = {n: v for m in MODULES if _under(m, *DEFINING)
                for n, v in vars(importlib.import_module(m)).items()
                if isinstance(v, type) and issubclass(v, Violation) and v.__module__ == m}
     assert sorted(refusals.__all__) == sorted(defined)
     assert {n: getattr(refusals, n) for n in refusals.__all__} == defined
 
 
+REMEMBERED = {
+    ('cottax.core.maths.rules', '_satisfies'),
+    ('cottax.core.maths.graph', '_view'),
+    ('cottax.core.valued', 'without_values'),
+    ('cottax.consumers.execution.engines.jax', '_split'),
+    ('cottax.consumers.execution.engines.jax', '_split_definitions'),
+}
+'''Every function `remembered` on a value, by module: what a value keeps besides its fields
+and its own `cached_property`s, written from outside its class. One added is added here.'''
+
+
+def _remembered_uses(tree: ast.AST) -> tuple[set[str], list[str]]:
+    '''The functions `tree` decorates with a bare `@remembered`, and every other use of the
+    name: a call, an alias on import, or the name passed or bound anywhere else.'''
+    decorated, other = set(), []
+    plain = set()                                   # the decorator nodes themselves
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for d in node.decorator_list:
+                if isinstance(d, ast.Name) and d.id == 'remembered':
+                    decorated.add(node.name)
+                    plain.add(id(d))
+        elif isinstance(node, ast.alias) and node.name == 'remembered' and node.asname:
+            other.append(f'imported as {node.asname}')
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id == 'remembered' and id(node) not in plain:
+            other.append(f'line {node.lineno}')
+        elif isinstance(node, ast.Attribute) and node.attr == 'remembered':
+            other.append(f'line {node.lineno}: .remembered')
+    return decorated, other
+
+
+def test_what_is_remembered_on_a_value_is_listed_in_one_place():
+    '''`remembered` is used as a bare decorator on a `def` and nothing else -- no call, no
+    alias, no attribute access -- so every use is seen here, and every use is listed.'''
+    src = pathlib.Path(__file__).parent.parent / 'src'
+    found, misuse = set(), {}
+    for path in src.rglob('*.py'):
+        module = '.'.join(path.relative_to(src).with_suffix('').parts).removesuffix('.__init__')
+        if module == 'cottax.core.frozen.base':
+            continue                                # where it is defined
+        decorated, other = _remembered_uses(ast.parse(path.read_text()))
+        found |= {(module, name) for name in decorated}
+        if other:
+            misuse[module] = other
+    assert misuse == {}
+    assert found == REMEMBERED
+
+
+def test_a_view_is_built_only_by_of():
+    '''A `View` is got with `View.of`, which keeps one per graph: nowhere in `src` is a view
+    class called directly -- only `_view`, in `graph.py`, builds one.'''
+    from cottax.core import View
+    for m in MODULES:
+        importlib.import_module(m)
+    def every(cls):
+        for sub in cls.__subclasses__():
+            yield sub
+            yield from every(sub)
+    views = {c.__name__ for c in every(View)}
+    src = pathlib.Path(__file__).parent.parent / 'src'
+    built = {}
+    for path in src.rglob('*.py'):
+        if path.name == 'graph.py' and path.parent.name == 'maths':
+            continue
+        for node in ast.walk(ast.parse(path.read_text())):
+            if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                    and node.func.id in views):
+                built.setdefault(str(path.relative_to(src)), []).append(node.lineno)
+    assert views >= {'Dependencies', 'Nesting'} and built == {}
+
+
 def test_a_name_the_core_door_gives_is_imported_from_it():
-    '''Rule 1. Outside the maths, a name the front door `cottax.core` gives is imported from
-    the door, never from the maths module defining it (a lazy import too); a name it does not
-    give, a rule, is imported from its own module.'''
+    '''Rule 1. Outside the layers the front door gives, a name it gives is imported from the
+    door, never from the module defining it (a lazy import too); a name it does not give, a
+    rule, is imported from its own module.'''
     import cottax.core as door
     given = {k for k in vars(door) if not k.startswith('_')}
     found = {}
     for m, path in MODULES.items():
-        if m == 'cottax.core' or _under(m, 'cottax.core.maths'):
+        if m == 'cottax.core' or _under(m, *DEFINING):
             continue
         for node in ast.walk(ast.parse(path.read_text())):
             if (isinstance(node, ast.ImportFrom)
-                    and _under(_resolved(node, m, path.name == '__init__.py'), 'cottax.core.maths')
+                    and _under(_resolved(node, m, path.name == '__init__.py'), *DEFINING)
                     and (bad := {a.name for a in node.names} & given)):
                 found.setdefault(m, set()).update(bad)
     assert found == {}
@@ -154,26 +236,20 @@ def test_a_name_the_core_door_gives_is_imported_from_it():
 
 # ================================================================ 2. the features
 
-DRIVEN = {'cottax.relational.contracts': 'the shipped contracts are `DriverContract`s',
-          'cottax.ode.contracts':        'the integrator and its roles'}
-'''The modules of a feature outside its `consumers/` that also import `core.driven`.'''
-
-
 def _feature_import(module: str, name: str) -> bool:
     feature = module.split('.')[1]
     if _under(name, ASSEMBLY, *(f'cottax.{f}' for f in FEATURES if f != feature)):
         return False
     if _is_answer_module(module) or not name.startswith('cottax'):
         return True
-    return (name == 'cottax.core' or _under(name, *MATHS)
-            or _under(name, f'cottax.{feature}') and not _under(name, f'cottax.{feature}.consumers')
-            or module in DRIVEN and _under(name, 'cottax.core.driven'))
+    return (name == 'cottax.core' or _under(name, *DOOR)
+            or _under(name, f'cottax.{feature}') and not _under(name, f'cottax.{feature}.consumers'))
 
 
 def test_a_feature_imports_no_other_and_outside_its_consumers_the_maths_alone():
-    '''Rule 2. No feature imports another, nor the assembly. Outside its `consumers/` it imports of
-    cottax the maths and itself, not its own `consumers/` and no consumer; `DRIVEN` also
-    `core.driven`.'''
+    '''Rule 2. No feature imports another, nor the assembly. Outside its `consumers/` it imports
+    of cottax the front door's layers (`DOOR`) and itself, not its own `consumers/` and no
+    consumer.'''
     assert _offences([m for m in MODULES if _under(m, *(f'cottax.{f}' for f in FEATURES))],
                      _feature_import) == {}
 
@@ -234,6 +310,15 @@ def test_a_consumer_uses_another_through_its_doors():
 USES_NONE = ('cottax.consumers.surface',)
 '''The consumers using no other: reading what a study writes into names is apart from what
 declares, answers or runs a model, each a part of a surface.'''
+
+
+def test_running_a_graph_needs_no_surface():
+    '''Rule 4. Of execution, only `part`, what a surface joins, imports the surface, and nothing
+    else of execution imports `part`.'''
+    part = 'cottax.consumers.execution.part'
+    modules = [m for m in MODULES if _under(m, 'cottax.consumers.execution') and m != part]
+    assert _offences(modules, lambda m, n: not _under(n, 'cottax.consumers.surface', part),
+                     lazy_too=True) == {}
 
 
 def test_a_consumer_using_none_imports_no_other():
@@ -325,7 +410,7 @@ ASSEMBLY_DEFINES = {'Scope', 'ShippedSurface', '__getattr__', '_drawn', 'render_
                     'render_xdsm_svg', 'render_matrix_svg', 'draw', 'to_dot', 'render'}
 '''Every class and function the assembly defines itself: the shipped surface and a scope of
 it, `Diffrax` imported when asked for, and the drawings taking a `Declared`. Anything else it
-holds is an import, or a value (`flat`, `absolute`, `CONTRACTS`, each shipped purpose).'''
+holds is an import, or a value (`flat`, `absolute`, each shipped purpose).'''
 
 
 def test_an_init_exports_only_what_its_package_defines():
@@ -345,10 +430,10 @@ def test_the_assembly_defines_only_what_is_pinned():
             if callable(v) and getattr(v, '__module__', None) == ASSEMBLY} == ASSEMBLY_DEFINES
 
 
-CONDITION_NODES = {'declare', 'requirement', 'satisfy', 'optimise', 'run', 'valued', 'assess',
+CONDITION_NODES = {'declare', 'requirement', 'satisfy', 'optimise', 'run', 'resolve', 'assess',
                    'copy', 'reading', 'parameter_reads', 'term', 'per_place', 'scaling'}
 '''What a part offers beside the kinds it declares (`declares`) and the ops it builds: the
-model declared, relational's condition nodes, a run on values written by name or held in a
+model declared, algebraic's condition nodes, a run on values written by name or held in a
 caller's structure, a driver's scales written by name for such a run, where its cuts put a
 copy, and a declaring part's conventions, changed or asked.'''
 
@@ -395,18 +480,15 @@ RUNS = tuple(f'cottax.{f}.consumers.execution' for f in FEATURES)
 '''What runs numerics: a feature's answer to the run.'''
 
 NUMERICS = {
-    'jax':           (*RUNS, *SHARED, 'cottax.pytree.consumers.declaration',
-                      'cottax.consumers.execution.jax_jit'),
+    'jax':           (*RUNS, *SHARED, 'cottax.consumers.execution.engines.jax'),
     'optimistix':    RUNS,
     'diffrax':       RUNS,
     'scipy':         RUNS,
-    'jax.tree_util': (*RUNS, *SHARED, 'cottax.pytree', 'cottax.consumers.execution'),
+    'jax.tree_util': (*RUNS, *SHARED, 'cottax.pytree', 'cottax.consumers.execution.engines'),
 }
 '''Where each library may be imported. jax also by the support a feature's answers share
-(`SHARED`) and by a declared model crossing a
-trace (`traced`, each given value an array) and the abstract walk (`jax_jit.Traced`);
-`jax.tree_util`, jax as a pytree library, also
-by the pytree place and the run (the jit proof).'''
+(`SHARED`) and by the jax engine; `jax.tree_util`, jax as a pytree library, also by the
+pytree place.'''
 
 
 def _numerics_import(module: str, name: str) -> bool:
@@ -427,6 +509,9 @@ EXTRAS = ('diffrax',)
 
 
 def _dotted(obj) -> str:
+    '''A class's, or a pair's (answered per two classes), module and qualified name.'''
+    if isinstance(obj, tuple):
+        return '(' + ', '.join(map(_dotted, obj)) + ')'
     return f'{obj.__module__}.{obj.__qualname__}'
 
 

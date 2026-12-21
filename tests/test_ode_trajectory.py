@@ -1,10 +1,14 @@
 '''
-An ODE's trajectory, a report of its contract: `Integration(trajectory=True)` takes the
-`Times` saved at and reports each state's `Trajectory`. Asked for by the declaration
-(`rate(..., record=, times=)`, the ODE declared driven, so a model reading a history is
-coupled to it from the start) or by the contract handed to `Drive`. Declared through a
+An ODE's trajectory, a report `Integration` may make: asked for, it reports each state's
+`Trajectory` and takes the `Times` saved at. Asked for by the declaration (`rate(...,
+record=, times=)`, the ODE declared driven, so a model reading a history is coupled to it
+from the start) or by the roles `Drive` is asked to wire. Declared through a
 surface joining the vocabularies, as `tests/test_ode.py` is; run with `-s` for the numbers.
 '''
+
+import dataclasses
+from cottax.core import Dependencies
+from proofs import recalled
 
 import math
 import re
@@ -17,30 +21,33 @@ import pytest
 import cottax.assemblies.jax as cx
 import purposes
 
-from cottax.core import Combine, ConditionalNode, ExecutableGraph, GaussSeidel, GraphWithValues
+from cottax.core import ConditionalNode, Executable
+from cottax.consumers.architectures.cut_rules import GaussSeidel
+from cottax.consumers.architectures import Combine
 from cottax.core.frozen import OrderedMap, answer, choice, violations
-from cottax.core.maths.plan import Plan, refusals
-from cottax.core.driven import Assign, driven as with_driver, DrivenGraph, Start
-from cottax.core.realisation import Implement
+from cottax.core.plan import Plan, Rename
+from graphs import refusals, driven as with_driver
+from cottax.core.conditional import AssignDriver, Driven, Start, Driver, DriverChoice
+from cottax.core.implementation import Implement
 from cottax.consumers.architectures import IDF, MDF, SAND, AtFirstMember
 from cottax.consumers.architectures.refusals import NotCombinable
 from cottax.consumers.declaration import declare
-from cottax.consumers.execution import CallableGraph, Drive, run
+from cottax.consumers.execution import Runnable, Drive
+from cottax.core.valued import Value, with_values
 from cottax.consumers.execution.interface import DriverImplementation
-from cottax.consumers.execution.refusals import NoneImplements, ReportUnavailable
+from cottax.consumers.execution.refusals import NoneImplements, NotSupported
 from cottax.consumers.json import read_json, write_json
 from cottax.consumers.visualization import render_html, render_matrix_svg, render_xdsm_svg, to_dot
 from cottax.consumers.visualization.xdsm import xdsm_struct
 from cottax.pytree.consumers.surface import node_of as node
 from cottax.pytree.path import NodePath, VarPath
-from cottax.relational.consumers.architectures import FixedPointClosing
-from cottax.relational.contracts import CONTRACTS as RELATIONAL_CONTRACTS, RootFinder
+from cottax.algebraic.consumers.architectures import FixedPointClosing
+from cottax.algebraic.contracts import RootFinding
 from cottax.ode import Dt, OdeCondition
-from cottax.ode.contracts import (
-    CONTRACTS as ODE_CONTRACTS, Integration, Integrator, Times, Trajectory,
-)
+from cottax.ode.contracts import Integration, Times, Trajectory
 from cottax.ode.consumers.declaration import NotAState, Rate, RecordUnpaired
 from cottax.ode.consumers.visualization import INTEGRATE
+from cottax.consumers.execution import run
 import cottax.ode.consumers  # noqa: F401  registers its answers
 import cottax.pytree.consumers  # noqa: F401  a tree's structure
 
@@ -52,9 +59,9 @@ def x64():
 
 
 s = cx.flat
-'''The shipped surface over a plain dict, relational's and the ODE's parts among its own.'''
+'''The shipped surface over a plain dict, algebraic's and the ODE's parts among its own.'''
 
-RECORDING = Integration(trajectory=True)
+RECORDING = Integration
 
 
 def diffrax_run(**settings):
@@ -64,8 +71,8 @@ def diffrax_run(**settings):
     return Diffrax(**{'rtol': 1e-10, 'atol': 1e-10, **settings})
 
 
-def drive(*implementations, contracts=ODE_CONTRACTS) -> Drive:
-    return Drive(implementations, (*RELATIONAL_CONTRACTS, *contracts), s.role_places)
+def drive(*implementations, optional=()) -> Drive:
+    return Drive(implementations, optional)
 
 
 def problem(at: str) -> NodePath:
@@ -73,13 +80,15 @@ def problem(at: str) -> NodePath:
     return s.node(cx.solve(name))
 
 
-def per_problem(purpose, at: str) -> VarPath:
-    '''Where a per-problem role of the ODE beside `at` sits by default: `^times.^solve.at`.'''
+def per_condition(purpose, at: str) -> VarPath:
+    '''Where a per-condition role of the ODE beside `at` sits by default: `^times.^solve.at`.'''
     return s.place(purpose(VarPath(problem(at).segments)))
 
 
-def driven(*models, implementation, **kw) -> CallableGraph:
-    return CallableGraph((Plan(declare(*models).graph) + drive(implementation, **kw)).graph)
+def driven(*models, implementation, **kw) -> Runnable:
+    built = (Plan(declare(*models).graph) + drive(implementation, **kw)).graph
+    Runnable.prove(built)
+    return built
 
 
 def values(**by_name) -> OrderedMap:
@@ -122,11 +131,12 @@ def test_a_history_declares_the_ode_driven_its_initial_values_and_span_on_the_co
     ode = g[problem('oscillator')]
     undriven = declare(s.rate(oscillator.fn, 'x', 'v', initial={'x': 'x0', 'v': 'v0'},
                               span='span')).graph[problem('oscillator')]
-    assert ode.driver.contract == RECORDING and ode.condition == undriven.condition
+    assert ode.driver.family is RECORDING and ode.condition == undriven.condition
     assert ode.condition.reads_outside == (s.place('x0'), s.place('v0'), s.place('span'))
-    assert (ode.driver.contract.takes, ode.driver.contract.reports) == ((Times,), (Trajectory,))
-    assert ode.driver.data == ((s.place('times'),),)
-    assert ode.driver.reports == ((s.place('xs'), s.place(cx.trajectory('v'))),)
+    assert (RECORDING.optional, DriverChoice(RECORDING, (Trajectory,)).roles) == (
+        (Trajectory, Times), (Trajectory, Times))
+    assert ode.driver.data == OrderedMap({Times: (s.place('times'),)})
+    assert ode.driver.reports == OrderedMap({Trajectory: (s.place('xs'), s.place(cx.trajectory('v')))})
     assert declare(s.rate(bare.fn, 'x', span='span')).graph[problem('bare')] == ConditionalNode(
         OdeCondition((Dt(s.place('x'), s.place(cx.rate('x')), s.place(cx.initial('x'))),),
                      s.place('span')))
@@ -138,34 +148,30 @@ def test_a_history_declares_the_ode_driven_its_initial_values_and_span_on_the_co
 def test_a_renamed_ode_keeps_its_driver_and_what_it_carries():
     '''`OdeCondition` rebuilds itself from scratch when relabelled; the driver's places are
     renamed alike and the attributes stay, since `relabel` is the node's.'''
-    from cottax.core import Attribute, with_attributes
-    class Note(Attribute): ...
-    ode   = with_attributes(declare(oscillator).graph[problem('oscillator')],
-                            OrderedMap({Note: 'n'}))
+    class Note: ...
+    ode   = dataclasses.replace(declare(oscillator).graph[problem('oscillator')],
+                            attributes=OrderedMap({Note: 'n'}))
     moved = ode.relabel({s.place('times'): s.place('ts'), s.place('x0'): s.place('x_init')})
-    assert moved.driver.data == ((s.place('ts'),),) and moved.attributes == ode.attributes
+    assert moved.driver.data == OrderedMap({Times: (s.place('ts'),)}) and moved.attributes == ode.attributes
     assert moved.condition.reads_outside == (s.place('x_init'), s.place('v0'), s.place('span'))
     assert moved.reads_outside == moved.condition.reads_outside + (s.place('ts'),)
 
 
-def test_a_driven_ode_does_not_join_a_relational_condition_whatever_drives_it():
-    '''The kinds are asked first: an ODE and a relation have no join, driven or not.'''
-    from cottax.relational import Eq, Relation, RelationalCondition
-    ode = declare(oscillator).graph[problem('oscillator')]
-    with pytest.raises(TypeError, match='unsupported operand'):
-        ode + RelationalCondition((Relation(s.place('q'), None, Eq),), (), (s.place('p'),), ())
+def valued(graph) -> list:
+    '''The places carrying a value, in the order they were written.'''
+    return [p for p, entry in graph.places.items() if Value in entry]
 
 
 def test_a_value_written_for_a_place_of_the_driver_is_given_zero_too():
     rate = s.rate(bare.fn, 'x', record='xs', times=jnp.linspace(0.0, 1.0, 3), initial=0.0,
                   span=jnp.array([0.0, 1.0]))
     d = declare(rate)
-    assert list(d.given) == [s.place(cx.times('x')), s.place(cx.span('x')),
-                             s.place(cx.initial('x'))]
-    assert d.given[s.place(cx.initial('x'))] == 0.0
+    times, span = per_condition(cx.times, 'bare'), per_condition(cx.span, 'bare')
+    assert valued(d.graph) == [times, span, s.place(cx.initial('x'))]
+    assert d.graph.places[s.place(cx.initial('x'))][Value] == 0.0
     ode = d.graph[problem('bare')]
-    assert ode.driver.data == ((s.place(cx.times('x')),),)
-    assert ode.condition.reads_outside == (s.place(cx.initial('x')), s.place(cx.span('x')))
+    assert ode.driver.data == OrderedMap({Times: (times,)})
+    assert ode.condition.reads_outside == (s.place(cx.initial('x')), span)
 
 
 def test_a_record_without_times_or_a_place_not_a_state_is_refused_by_its_kind():
@@ -187,10 +193,10 @@ def test_a_record_without_times_or_a_place_not_a_state_is_refused_by_its_kind():
 
 def test_1_decay_the_history_against_the_exponential_the_final_state_unchanged():
     ts = jnp.linspace(0.0, 2.0, 5)
-    out = run(GraphWithValues(driven(decay, implementation=diffrax_run()), values(
+    out = run(with_values(driven(decay, implementation=diffrax_run()), values(
         k=0.5, x0=1.0, span=(0.0, 2.0), times=ts)))
-    without = run(GraphWithValues(driven(bare, implementation=diffrax_run()), OrderedMap({
-        s.place('k'): 0.5, s.place(cx.initial('x')): 1.0, s.place(cx.span('x')): (0.0, 2.0)})))
+    without = run(with_values(driven(bare, implementation=diffrax_run()), {
+        s.place('k'): 0.5, s.place(cx.initial('x')): 1.0, s.place(cx.span('x')): (0.0, 2.0)}))
     xs, err = out[s.place('xs')], float(jnp.max(jnp.abs(out[s.place('xs')] - jnp.exp(-0.5 * ts))))
     print(f'\n[1] xs={xs.tolist()}\n    max |xs - exp(-kt)| = {err:.2e}; final with '
           f'{float(out[s.place("x")])!r}, without {float(without[s.place("x")])!r}')
@@ -204,16 +210,16 @@ def test_1_decay_the_history_against_the_exponential_the_final_state_unchanged()
 
 def test_2_two_states_an_array_state_and_a_pytree_state():
     ts = jnp.linspace(0.0, 1.5, 7)
-    out = run(GraphWithValues(driven(oscillator, implementation=diffrax_run()), values(
+    out = run(with_values(driven(oscillator, implementation=diffrax_run()), values(
         w=2.0, x0=1.0, v0=0.0, span=(0.0, 1.5), times=ts)))
     xs, vs = out[s.place('xs')], out[s.place(cx.trajectory('v'))]
     assert jnp.allclose(xs, jnp.cos(2 * ts), atol=1e-8)
     assert jnp.allclose(vs, -2 * jnp.sin(2 * ts), atol=1e-8)
     k = jnp.array([0.5, 1.0, 2.0])
-    xa = run(GraphWithValues(driven(decay, implementation=diffrax_run()), values(
+    xa = run(with_values(driven(decay, implementation=diffrax_run()), values(
         k=k, x0=jnp.ones(3), span=(0.0, 1.0), times=ts[:4] / 1.5)))[s.place('xs')]
     assert jnp.allclose(xa, jnp.exp(-(ts[:4] / 1.5)[:, None] * k), rtol=1e-8)
-    zs = run(GraphWithValues(driven(spin, implementation=diffrax_run()), values(
+    zs = run(with_values(driven(spin, implementation=diffrax_run()), values(
         w=jnp.array([1.0, 3.0]), z0={'phase': jnp.zeros(2), 'amplitude': 1.0},
         span=(0.0, 2.0), times=jnp.linspace(0.0, 2.0, 3))))[s.place('zs')]
     shapes = jax.tree.map(jnp.shape, zs)
@@ -243,7 +249,7 @@ def test_3_times_written_as_an_array_are_given():
     d = declare(s.rate(bare.fn, 'x', record={'x': 'xs'}, times=ts, initial='x0', span='span'))
     tree = s.run(d + drive(diffrax_run()),
                  read_from={cx.Inputs: {'k': 0.5, 'x0': 1.0, 'span': (0.0, 2.0)}})
-    assert list(d.given) == [s.place(cx.times('x'))]
+    assert valued(d.graph) == [per_condition(cx.times, 'bare')]
     assert jnp.allclose(tree['xs'], jnp.exp(-0.5 * ts), rtol=1e-9)
 
 
@@ -257,11 +263,12 @@ def remembering(y, ys):
 
 def test_4_the_history_couples_its_reader_to_the_ode_from_the_declaration():
     g = declare(decay, area).graph
-    print(f'\n[4] area reads from {[str(n) for n in g.graph.ancestors((node("area"),))]}')
-    assert g.graph.ancestors((node('area'),)) == (node('decay'), problem('decay'), node('area'))
-    assert g.graph.owners[s.place('xs')] == problem('decay')
-    assert ExecutableGraph(g).graph == g and DrivenGraph(g).graph == g
-    kinds = [type(v).__name__ for v in violations(ExecutableGraph, declare(remembering).graph)]
+    print(f'\n[4] area reads from {[str(n) for n in Dependencies.of(g).ancestors((node("area"),))]}')
+    assert Dependencies.of(g).ancestors((node('area'),)) == (node('decay'), problem('decay'), node('area'))
+    assert Dependencies.of(g).owner[s.place('xs')] == problem('decay')
+    Driven.prove(g)
+    assert recalled(g, Executable)
+    kinds = [type(v).__name__ for v in Executable.check(declare(remembering).graph)]
     print(f'    a rate reading its own history: {kinds}')
     assert kinds == ['OwnReadInsideCycle']
 
@@ -277,20 +284,20 @@ def fitted():
     return declare(decay, misfit, {'opt': s.optimise(design=('k',), minimise='f')})
 
 
-CLOSING = FixedPointClosing(purposes.Copy(), AtFirstMember(purposes.Closure()))
+CLOSING = FixedPointClosing(AtFirstMember(purposes.Closure()))
 
 
 @pytest.mark.slow
 @pytest.mark.parametrize('final', [MDF, IDF])
 def test_5_an_architecture_first_then_drive_fits_the_rate_to_the_history(final):
-    from cottax.relational.consumers.execution.jax_solvers import BFGS
+    from cottax.algebraic.consumers.execution.jax_solvers import BFGS
     plan = Plan(fitted().graph) + final(GaussSeidel(), CLOSING, node('opt'))
     assert dict(plan.graph.within) == {problem('decay'): node('opt')}
-    ExecutableGraph(plan.graph)
+    Executable.prove(plan.graph)
     plan += drive(BFGS(rtol=1e-10, atol=1e-10), diffrax_run())
     ts = jnp.linspace(0.0, 2.0, 9)
     state = {'k': 0.1, 'x0': 1.0, 'span': (0.0, 2.0), 'times': ts, 'data': jnp.exp(-0.7 * ts)}
-    tree = s.run(CallableGraph(plan.graph), read_from={cx.Inputs: state, Start: state})
+    tree = s.run(plan.graph, read_from={cx.Inputs: state, Start: state})
     print(f'\n[5] {final.__name__}: k={float(tree["k"])!r} (0.7), f={float(tree["f"]):.2e}')
     assert tree['k'] == pytest.approx(0.7, rel=1e-6)
 
@@ -302,21 +309,22 @@ def test_5_sand_refuses_a_recording_ode_as_any():
 
 # ================================================================ 6. the mechanism, no sugar
 
-@s.function('area', reads={'xs': s.place(cx.trajectory('x')), 'ts': per_problem(cx.times, 'bare')})
+@s.function('area', reads={'xs': s.place(cx.trajectory('x')), 'ts': per_condition(cx.times, 'bare')})
 def area_of_bare(xs, ts):
     return jnp.trapezoid(xs, ts)
 
 
-def test_6_the_flagged_contract_handed_to_drive_or_assigned_by_hand():
+def test_6_the_trajectory_asked_of_drive_or_assigned_by_hand():
     ts = jnp.linspace(0.0, 2.0, 201)
     inputs = OrderedMap({s.place('k'): 0.5, s.place(cx.initial('x')): 1.0,
-                         s.place(cx.span('x')): (0.0, 2.0), per_problem(cx.times, 'bare'): ts})
-    by_drive = driven(bare, area_of_bare, implementation=diffrax_run(), contracts=(RECORDING,))
+                         s.place(cx.span('x')): (0.0, 2.0), per_condition(cx.times, 'bare'): ts})
+    by_drive = driven(bare, area_of_bare, implementation=diffrax_run(), optional=(Trajectory,))
     at, g = problem('bare'), declare(bare, area_of_bare).graph
-    by_hand = CallableGraph((Plan(g) + Assign(at, RECORDING, *s.role_places(
-        at, g[at].owns_inside, RECORDING)) + Implement(OrderedMap({at: diffrax_run()}))).graph)
-    assert by_drive.graph == by_hand.graph
-    out = run(GraphWithValues(by_drive, inputs))
+    by_hand = (Plan(g) + s.assign(at, RECORDING, optional=(Trajectory,))
+               + Implement({at: diffrax_run()})).graph
+    Runnable.prove(by_hand)
+    assert by_drive == by_hand
+    out = run(with_values(by_drive, inputs))
     exact = (1 - math.exp(-1.0)) / 0.5
     print(f'\n[6] area={float(out[s.place("area")])!r}, exact {exact!r}')
     assert out[s.place('area')] == pytest.approx(exact, rel=1e-4)
@@ -325,7 +333,7 @@ def test_6_the_flagged_contract_handed_to_drive_or_assigned_by_hand():
 # ================================================================ 7. derivatives and jit
 
 def area_in(graph, ts):
-    return lambda k: run(GraphWithValues(graph, values(k=k, x0=1.0, span=(0.0, 2.0),
+    return lambda k: run(with_values(graph, values(k=k, x0=1.0, span=(0.0, 2.0),
                                                        times=ts)))[s.place('area')]
 
 
@@ -348,7 +356,7 @@ def test_7_jitted_once_across_new_rates_and_new_times_of_one_length():
     @eqx.filter_jit
     def go(graph, values):
         traces.append(1)
-        return run(GraphWithValues(graph, values))[s.place('xs')]
+        return run(with_values(graph, values))[s.place('xs')]
 
     def at(k, ts):
         return values(k=jnp.asarray(k), x0=jnp.asarray(1.0),
@@ -365,10 +373,9 @@ def test_7_jitted_once_across_new_rates_and_new_times_of_one_length():
 # ================================================================ 8. refusals
 
 @choice(DriverImplementation)
-class EndOnly(DriverImplementation[Integrator]):
+class EndOnly(DriverImplementation):
     '''Forward Euler to the end alone: it reports no history.'''
-    needs    = frozenset()
-    provides = frozenset()
+    family   = Integration
     steps    : int
 
     def __call__(self, posed, context, data):
@@ -381,31 +388,41 @@ class EndOnly(DriverImplementation[Integrator]):
 
 
 @choice(DriverImplementation)
-class Bisection(DriverImplementation[RootFinder]):
-    '''Implements a root finder, and so no integrator.'''
-    needs    = frozenset()
-    provides = frozenset()
+class Bisection(DriverImplementation):
+    '''Serves root finding, and so no integration.'''
+    family = RootFinding
 
     def __call__(self, posed, context, data):
         raise NotImplementedError
 
 
-def test_8_an_implementation_without_the_report_is_refused_by_the_proof():
-    g = (Plan(declare(decay).graph) + Drive((EndOnly(10),), (), s.role_places)).graph
-    assert [type(v) for v in violations(CallableGraph, g)] == [ReportUnavailable]
-    assert CallableGraph((Plan(declare(bare).graph)
-                          + Drive((EndOnly(10),), ODE_CONTRACTS, s.role_places)).graph)
+def test_8_an_implementation_without_the_report_is_refused_by_drive_and_by_the_proof():
+    '''`Drive` asks before the graph is touched; implemented by hand, the proof refuses it.'''
+    with pytest.raises(TypeError, match='EndOnly does not support'):
+        Plan(declare(decay).graph) + Drive((EndOnly(10),))
+    g = (Plan(declare(decay).graph) + Implement({problem('decay'): EndOnly(10)})).graph
+    assert [type(v) for v in Runnable.check(g)] == [NotSupported]
+    Runnable.prove((Plan(declare(bare).graph)
+           + Drive((EndOnly(10),))).graph)
 
 
-def test_8_drive_on_a_contracted_problem_nothing_given_implements_is_refused():
+def test_8_drive_on_a_driven_problem_nothing_given_serves_is_refused():
     refused = NoneImplements(problem('decay'), 'Integration')
     with pytest.raises(ValueError, match=re.escape(refused.message)):
-        Plan(declare(decay).graph) + Drive((Bisection(),), RELATIONAL_CONTRACTS, s.role_places)
+        Plan(declare(decay).graph) + Drive((Bisection(),))
 
 
 def test_8_drive_leaves_a_problem_already_implemented_alone():
-    once = (Plan(declare(decay).graph) + Drive((EndOnly(10),), (), s.role_places)).graph
-    assert (Plan(once) + Drive((EndOnly(20),), (), s.role_places)).graph == once
+    once = (Plan(declare(bare).graph) + Drive((EndOnly(10),))).graph
+    assert (Plan(once) + Drive((EndOnly(20),))).graph == once
+
+
+def test_8_an_ask_no_problem_offers_is_refused():
+    '''Asked for, and no problem driven here lists it optional: it would be placed nowhere.'''
+    from cottax.consumers.execution.refusals import NotOptionalAnywhere
+    from graphs import refusals
+    op = Drive((diffrax_run(),), (cx.Scales,))
+    assert [type(v) for v in refusals(op, declare(bare).graph)] == [NotOptionalAnywhere]
 
 
 # ================================================================ 9. two recording ODEs joined
@@ -421,15 +438,26 @@ def velocity(x, w):
 
 
 def test_9_two_odes_recording_alike_join_as_one_driven_problem():
-    '''Each declared driven by the same contract over one span and one set of times: their
-    join is one integration recording both.'''
-    at = problem('position')
-    g = (Plan(declare(position, velocity).graph)
-         + Combine(at, (at, problem('velocity')), OdeCondition)).graph
-    assert g[at].driver.data == ((s.place('times'),),)
-    assert g[at].driver.reports == ((s.place('xs'), s.place('vs')),)
+    '''Each declared driven by the same family over one span and one set of times: their
+    join, driven by that family, is one integration recording both. A fold is of
+    conditions, so the drivers come off first and the fold is driven after: at the one
+    times both take, recording each state where it was recorded.'''
+    from cottax.core.conditional import UnassignDriver
+    at, other = problem('position'), problem('velocity')
+    declared = declare(position, velocity).graph
+    one, two = declared[at].driver, declared[other].driver
+    assert one.family is two.family and one.data == two.data
+    folded = (Plan(declared) + UnassignDriver(at) + UnassignDriver(other)
+              + Combine(at, (at, other), OdeCondition)
+              + AssignDriver(at, DriverChoice(one.family, (Trajectory, Times)))).graph
+    named = folded[at].driver                       # each role's own names, then moved back
+    g = (Plan(folded) + Rename(at, (*zip(named.data[Times], one.data[Times]),
+                                    *zip(named.reports[Trajectory],
+                                         one.reports[Trajectory] + two.reports[Trajectory])))).graph
+    assert g[at].driver.data == OrderedMap({Times: (s.place('times'),)})
+    assert g[at].driver.reports == OrderedMap({Trajectory: (s.place('xs'), s.place('vs'))})
     ts = jnp.linspace(0.0, 1.5, 7)
-    out = run(GraphWithValues(CallableGraph((Plan(g) + drive(diffrax_run())).graph), values(
+    out = run(with_values((Plan(g) + drive(diffrax_run())).graph, values(
         w=2.0, x0=1.0, v0=0.0, span=(0.0, 1.5), times=ts)))
     assert jnp.allclose(out[s.place('xs')], jnp.cos(2 * ts), atol=1e-8)
     assert jnp.allclose(out[s.place('vs')], -2 * jnp.sin(2 * ts), atol=1e-8)
@@ -440,7 +468,7 @@ def test_9_two_odes_recording_alike_join_as_one_driven_problem():
 def test_10_a_report_is_read_by_role_at_its_state_and_written_keyed_by_the_states():
     '''`out[Trajectory, 'x']` is the history at whatever place it sits; `out.into(history,
     Trajectory)` writes each state's at the state's own place, so a history structure is
-    keyed as the state is. A per-problem role has no state's place.'''
+    keyed as the state is. A per-condition role has no state's place.'''
     from cottax.consumers.execution.refusals import NoRoleAt, NoSlotFor
     graph = driven(oscillator, implementation=diffrax_run())
     ts = jnp.linspace(0.0, 1.5, 7)
@@ -466,8 +494,8 @@ def test_11_the_declared_driven_ode_is_written_to_json_and_read_back():
     g = declare(decay, area).graph
     data = write_json(g)
     written = data['nodes'][1]['definition']
-    print(f'\n[9] contract written {written["contract"]}')
-    assert written['kind'] == 'driven' and written['contract']['fields'] == {'trajectory': True}
+    print(f'\n[9] family written {written["family"]}')
+    assert written['kind'] == 'driven' and [r['role'] for r in written['places']] == ['Trajectory', 'Times']
     assert read_json(data) == g
 
 

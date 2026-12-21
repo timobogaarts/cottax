@@ -1,16 +1,18 @@
 '''The ODE declarations, `OdeDeclaring`, chosen as a part of a study's surface, and its one kind, `Rate`.'''
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from typing import Any
 
-from ...core import ConditionalNode, Label, Mint, Place, PlaceToPlace, Violation, minted
-from ...core.frozen import OrderedMap, choice, name_of
-from ...core.driven import driven
+from ...core import ConditionalNode, Initial, Label, Mint, Place, PlaceOfNode, PlaceToPlace, Violation, minted
+from ...core.frozen import OrderedMap, answer, choice, name_of, converted, as_ordered_map
+from ...core.conditional import Driver
 from ...consumers.declaration.interface import Declaring
-from ...consumers.declaration.interface_types import Keyword, Paired, PlaceWithValue, Solve, declares
+from ...consumers.declaration.interface_types import (
+    Keyword, NamedWhenBound, Paired, PlaceWithValue, Solve, declares,
+)
 from ...consumers.surface.interface import Part
 from .. import mints
-from ..contracts import Integration
+from ..contracts import Integration, Times, Trajectory
 from ..ode_condition import Dt, OdeCondition
 
 
@@ -25,20 +27,20 @@ def check_named(rate: 'Rate') -> Iterator[Violation]:
                              'times' if rate.record else 'record')
 
 
-class Rate[N: Label, V: Place](Paired[N, V]):
+class Rate[N: Label, V: Place](Paired[N, V], NamedWhenBound[N, V]):
     '''A function writing `^rate.x` per state (its `outputs`), in that order, and at
     `^solve.at` the ODE determining the states from their initial values (`initial`, else
     `^initial.x`) over the span (`span`, else `^span` of the first state), giving its time
     where `time` names a place, stepping on the times it bends at (`kinks`) and jumps at
     (`jumps`). Where a study names
-    a history (`record`, at `times`) the ODE is declared driven, by `Integration(trajectory=True)`,
+    a history (`record`, at `times`) the ODE is declared driven, by `Integration` asked a `Trajectory`,
     so a model reading a history is coupled to it from the declaration on.'''
 
-    record  : OrderedMap[V, V]
+    record  : OrderedMap[V, V] = converted(as_ordered_map)
     '''The place each recorded state's history is written to.'''
     times   : PlaceWithValue[V] | None
     '''Where the times a history is saved at are read.'''
-    initial : OrderedMap[V, PlaceWithValue[V]]
+    initial : OrderedMap[V, PlaceWithValue[V]] = converted(as_ordered_map)
     '''Where each named state's initial value is read.'''
     span    : PlaceWithValue[V] | None
     '''Where the span is read.'''
@@ -64,7 +66,7 @@ class Rate[N: Label, V: Place](Paired[N, V]):
     @property
     def condition(self) -> OdeCondition[V]:
         def initial(x: V) -> V:
-            return self.initial[x].place if x in self.initial else minted(mints.Initial(), x)
+            return self.initial[x].place if x in self.initial else minted(Initial(), x)
         first = self.outputs[0]
         span = self.span.place if self.span is not None else minted(mints.Span(), first)
         breaks = lambda at: () if at is None else (at.place,)
@@ -78,10 +80,23 @@ class Rate[N: Label, V: Place](Paired[N, V]):
         times themselves.'''
         if not self.record:
             return ConditionalNode(self.condition)
-        histories = tuple(self.record.get(x) or minted(mints.Trajectory(), x)
+        histories = tuple(self.record.get(x) or Trajectory()(x)
                           for x in self.condition.owns_inside)
-        return driven(ConditionalNode(self.condition), Integration(trajectory=True), ((self.times.place,),),
-                      (histories,))
+        return ConditionalNode(self.condition, driver=Driver(
+            Integration, {Trajectory: histories, Times: (self.times.place,)}))
+
+    def renaming(self, at: N) -> Mapping[V, V]:
+        '''The places minted for a per-problem value written inline (`times=`, `span=`,
+        `kinks=`, `jumps=` given a value) named after the problem they belong to, once bound:
+        `^times.<problem>`, as `Drive` names a per-problem role. Until bound they are named
+        after the first state. A place a study gives by name (one it named, the default span
+        `^span.<first state>`) stays as it is: it must stay nameable from the surface.'''
+        first, problem = self.outputs[0], self.condition_at(at)
+        of = answer(PlaceOfNode, problem).place_of(problem)
+        written = {t.place for t in (self.times, self.span, self.kinks, self.jumps)
+                   if t is not None and t.value is not None}
+        return {src: minted(purpose, of) for purpose in PER_PROBLEM
+                if (src := minted(purpose, first)) in written}
 
     @property
     def problem(self) -> N:
@@ -112,13 +127,17 @@ def initial_of[V](surface: Declaring, fn: Any, outputs: tuple[V, ...], initial: 
     if initial is None:
         return OrderedMap()
     written = surface.per_place(outputs, initial)
-    return OrderedMap((x, given_at(surface, x, w, mints.Initial()))
+    return OrderedMap((x, given_at(surface, x, w, Initial()))
                       for x, w in written.items())
+
+
+PER_PROBLEM = (Times(), mints.Span(), mints.Kinks(), mints.Jumps())
+'''The purposes a rate names a place for per problem, not per state.'''
 
 
 def per_problem(purpose: Mint):
     '''`times=`, `span=`, `kinks=` or `jumps=`: a place, or a value given at `purpose`'s name
-    of the first state.'''
+    of the first state until the rate is bound, then of its problem (`Rate.renaming`).'''
     def read[V](surface: Declaring, fn: Any, outputs: tuple[V, ...], written: Any
                 ) -> PlaceWithValue[V] | None:
         if written is None:
@@ -148,7 +167,7 @@ class OdeDeclaring(Declaring):
         step on; a jump is found exactly only by a rate reading `time`. `record={'x': 'x_history'}` with `times='ts'`
         declares the ODE driven, writing each named state at every time.''',
         record=Keyword('record', record_of),
-        times=Keyword('times', per_problem(mints.Times())),
+        times=Keyword('times', per_problem(Times())),
         initial=Keyword('initial', initial_of),
         span=Keyword('span', per_problem(mints.Span())),
         kinks=Keyword('kinks', per_problem(mints.Kinks())),

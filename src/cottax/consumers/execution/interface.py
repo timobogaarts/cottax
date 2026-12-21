@@ -5,18 +5,18 @@ Execution asks of a place:
 
 Of a feature:
 
-2. Driver implementations, each implementing a DriverContract (Choice)
+2. Driver implementations, each serving a DriverFamily (Choice)
 '''
 
 from abc import abstractmethod
-from collections.abc import Iterable, Mapping
-from types import get_original_bases
-from typing import Any, TypeVar, get_args, get_origin
+from collections.abc import Iterable, Iterator, Mapping
+from typing import Any, ClassVar
 
-from ...core import Place
+from ...core import Label, Place, Violation
 from ...core.frozen import AbstractClassVar, Answer, Choice, Frozen, OrderedMap
-from ...core.driven import DriverContract, Role
-from .interface_types import ByRole, Context, Posed, Unknowns
+from ...core.conditional import DriverChoice, DriverFamily, Role
+from .interface_types import Answered, ByRole, Context, Posed, check_supports
+from .refusals import ImplementsAnother, NotSupported
 
 
 # ============================================================================ registered
@@ -49,51 +49,26 @@ class DataStructure[V: Place](Answer):
 
 # ============================================================================ chosen
 
-class DriverImplementation[D: DriverContract](Frozen, Choice):
+class DriverImplementation(Frozen, Choice):
     '''
-    Implementation for a DriverContract, named per contract in `ImplementDrivers`, per
-    problem in `Drive` or `Implement`.
+    A backend: what runs a driver of one family (`family`). It is always given what the
+    family requires, and may leave it unread (a solver starting itself). `supports` is what of
+    the family's `optional` it can serve -- optional data it reads, reports it makes; a driver
+    asking for anything else is refused before it runs, not silently dropped. Its options
+    (tolerances, step limits) are its own fields, not the graph's.
 
-    The type parameter is the contract it implements: `Newton(DriverImplementation[RootFinder])`
-    implements a `RootFinder`.
-
-    Needs and provides are with respect to that contract.
-
-    Handed in as:
-
-    Plan(graph) + ImplementDrivers({RootFinder : Newton()}) where the first is a DriverContract type (contract) and 
-    the latter is a DriverImplementation for that contract.
-
-    Plan(graph) + Implement({node_name : Newton()}) where the first is a node name and the latter is a DriverImplementation for that node.
-    
+    Handed in as: per problem, `Plan(graph) + Implement({name: Newton()})`, or for every
+    problem by `Drive`, which picks the first of its backends serving each.
     '''
 
-    implements : AbstractClassVar[type[DriverContract]]    
-    needs      : AbstractClassVar[frozenset[type[Role]]]
-    provides   : AbstractClassVar[frozenset[type[Role]]]    
+    family   : AbstractClassVar[type[DriverFamily]]
+    supports : ClassVar[tuple[type[Role], ...]] = ()
 
-    def __init_subclass__(cls, **kwargs: Any) -> None:
-        '''
-        Implementation of the type-annotation as `implements`.
-        '''
-        if 'implements' in cls.__dict__:
-            raise TypeError(f'{cls.__name__} binds `implements`, which is read off the type '
-                            f'parameter: write `DriverImplementation[<driver>]` instead')
-        for base in get_original_bases(cls):
-            origin = get_origin(base)
-            if not (isinstance(origin, type) and issubclass(origin, DriverImplementation)):
-                continue
-            for arg in get_args(base):
-                if isinstance(arg, type) and issubclass(arg, DriverContract):
-                    cls.implements = arg
-                elif not isinstance(arg, TypeVar):
-                    raise TypeError(f'{cls.__name__} implements {arg!r}, which is not a '
-                                    f'driver class')
-        super().__init_subclass__(**kwargs)
+    class_checks = (check_supports,)
 
     @abstractmethod
     def __call__[V: Place](self, posed: Posed[V], context: Context,
-                           data: ByRole) -> tuple[Unknowns, ByRole]:
+                           data: ByRole) -> tuple[Answered, ByRole]:
         '''
         Use the driver to solve.
 
@@ -101,19 +76,28 @@ class DriverImplementation[D: DriverContract](Frozen, Choice):
         ----------
 
         posed : Posed
-            What the values mean, the reports asked back, and the condition map they are
-            tried through. Static.
+            What the values mean, the reports asked back, and the interior they are tried
+            through (`posed.conditions`). Static.
         context : Context
-            Values that the ConditionMap needs (e.g. boundary inputs of interior graph)
+            A value per place of `posed.context_places`: what the interior reads from outside.
         data  : ByRole
             Values that the driver needs (tolerance, initial guess) keyed by role: one entry
             per role the driver takes, so `role in data` says whether it takes that role.
 
         Returns
         -----------
-        [tuple[Any], Mapping[type[Role], Any]] = [Unknowns, ByRole]
-        Unknown values and, per role in `posed.reports`, its values (e.g. trajectory.)
+        [tuple[Any], Mapping[type[Role], Any]] = [Answered, ByRole]
+        One value per place of `posed.answered` (the unknowns, for a solve) and,
+        per role in `posed.reports`, its values (e.g. trajectory.)
         '''
+
+    def check_serves(self, name: Label, choice: DriverChoice) -> Iterator[Violation]:
+        '''Whether this can run a driver of `choice` on the node `name`: of its family, every
+        option chosen supported. What the family requires it is always given.'''
+        if self.family is not choice.family:
+            yield ImplementsAnother(name, choice.family.__name__, self.family.__name__)
+        elif unsupported := tuple(r.__name__ for r in choice.optional if r not in self.supports):
+            yield NotSupported(name, type(self).__name__, unsupported)
 
 
 __all__ = ['DataStructure', 'DriverImplementation']

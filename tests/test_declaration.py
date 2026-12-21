@@ -1,8 +1,8 @@
 '''
 The declaration surface over the toy place `test_answers` declares in, with no pytree and no
-jax: every relational kind, a constraint, a bounded optimisation subject to it, and a
-declaration, all through a `Surface` of cottax's and relational's parts; a part of its own, stating two
-kinds with `declares` and a contract cottax does not ship, joined to the relational one; and
+jax: every algebraic kind, a constraint, a bounded optimisation subject to it, and a
+declaration, all through a `Surface` of cottax's and algebraic's parts; a part of its own, stating two
+kinds with `declares` and a driver family cottax does not ship, joined to the algebraic one; and
 conventions reading a term their way.
 '''
 
@@ -13,24 +13,25 @@ import pydoc
 
 import pytest
 
-from cottax.core import ConditionalNode, GraphWithValues, Mint, minted
+from cottax.core import ConditionalNode,  Mint, minted
 import purposes
 from cottax.core.frozen import OrderedMap, answer, choice
-from cottax.core.maths.plan import Plan
-from cottax.core.driven import Assign
-from cottax.core.driven import DriverContract, PerUnknown
-from cottax.core.driven import Start
-from cottax.relational.contracts import CONTRACTS, FixedPointIteration
-from cottax.consumers.execution import CallableGraph, Drive, run
+from cottax.core.plan import Plan
+from cottax.core.conditional import AssignDriver
+from cottax.core.conditional import DriverFamily, PerUnknown, Side
+from cottax.core.conditional import Start
+from cottax.algebraic.contracts import FixedPointIteration
+from cottax.consumers.execution import Runnable, Drive
+from cottax.core.valued import Value, WithValues, WithoutValues, values_of, with_values
 from cottax.consumers.execution.interface import DriverImplementation
 from cottax.consumers.declaration import (
-    Conventions, Shipped, declare, loose_at, tags_of, term_of,
+    Conventions, Shipped, declare, loose_at, term_of,
 )
-from cottax.consumers.surface import Purpose, RolePlaces, core_role_places
-from cottax.consumers.declaration.refusals import NotAnInput, Unnamed
+from cottax.consumers.surface import Purpose
+from cottax.consumers.declaration.refusals import Unnamed
 from cottax.consumers.declaration.interface import Declaring
 from cottax.consumers.declaration.interface_types import (
-    Keyword, Paired, PlaceWithValue, Tagged, Wrapper, declares,
+    Fact, Keyword, Paired, PlaceWithValue, Wrapper, declares,
 )
 from cottax.consumers.surface.interface import DerivedNames, Part
 from cottax.assemblies.jax import Scope, ShippedSurface, V, absolute
@@ -39,19 +40,20 @@ from cottax.pytree.consumers.surface import Under
 place_of = absolute.place
 from cottax.pytree.consumers.surface import node_of
 from cottax.pytree.path import GetAttrKey
-from cottax.relational.consumers.declaration.vocabulary import RelationalDeclaring
-from cottax.relational.consumers.declaration.declarations import Residual
-from cottax.relational import (
-    Eq, Le, Max, Objective, Relation, RelationalCondition, is_root_find,
+from cottax.algebraic.consumers.declaration.vocabulary import AlgebraicDeclaring
+from cottax.algebraic.consumers.declaration.declarations import Residual
+from cottax.algebraic import (
+    Eq, Le, Max, Objective, Relation, AlgebraicCondition, is_root_find,
 )
 from cottax.consumers.visualization.kinds import problem_type_of
 from test_answers import T, Tok, Toks
+from cottax.consumers.execution import run
 
 
 def toy(*parts, conventions=Shipped()):
-    '''The surface over the toy place, joining cottax's and relational's declarations and
+    '''The surface over the toy place, joining cottax's and algebraic's declarations and
     `parts`.'''
-    return type('Toy', (RelationalDeclaring, *parts), {})(Toks(), conventions)
+    return type('Toy', (AlgebraicDeclaring, *parts), {})(Toks(), conventions)
 
 
 def test_the_surface_declares_over_a_place_of_its_own():
@@ -75,7 +77,7 @@ def test_the_surface_declares_over_a_place_of_its_own():
     assert top.objectives == (Objective(T('u'), Max),)
     assert Relation(T('g'), T('^upper.g'), Le) in top.relations
     assert Relation(None, T('x'), Le) in top.relations
-    assert dict(d.given) == {T('^upper.x'): 10, T('^upper.g'): 5.0}
+    assert dict(values_of(d.graph)) == {T('^upper.x'): 10, T('^upper.g'): 5.0}
     assert d.graph[T('balance')].owns == (T('^cond.u'),)
 
 
@@ -134,51 +136,50 @@ def test_a_model_handed_over_loose_takes_the_name_it_says_and_stands_for_it_as_a
             loose(nameless)
 
 
-class Marked(Tagged):
-    '''A toy tag on a node, read by no one but this test.'''
+class Marked(Fact):
+    '''A toy fact on a node, read by no one but this test.'''
 
 
-def test_a_tag_around_a_model_in_a_slot_is_on_the_node_name_it_takes():
+def test_a_fact_around_a_model_in_a_slot_is_an_attribute_of_the_node_it_binds():
     s = toy()
     d = declare({'coils': Marked(s.function(lambda x: x, 'y')),
                  'r': s.residual(lambda u, y: y - u, 'u')})
     assert d.graph.nodes == (T('coils'), T('r'), T('^solve.r'))
-    assert d.node_tags == OrderedMap({T('coils'): (Marked(None),)})
-    assert tags_of(d, T('coils'), Marked) == (Marked(None),)
-    assert tags_of(d, T('r'), Marked) == ()
+    assert d.graph[T('coils')].attributes[Marked] == Marked(None)
+    assert Marked not in d.graph[T('r')].attributes
 
 
-def test_using_gives_a_boundary_input_its_value_and_refuses_anything_else():
+def test_a_value_written_is_on_the_graph_and_replaced_by_taking_it_off_first():
     s = toy()
     d = declare({'f': s.function(lambda x: x, 'y', reads={'x': 2.0})})
     k = s.place(Purpose(purposes.Given()).beside('y', 'x'))
-    assert dict(d.given) == {k: 2.0}
-    assert dict(d.using({k: 3.0}).given) == {k: 3.0} and d.using({k: 3.0}) == d
-    with pytest.raises(KeyError) as refused:
-        d.using({T('y'): 1.0})
-    assert refused.value.args[0] == NotAnInput((T('y'),)).message
+    assert dict(values_of(d.graph)) == {k: 2.0}
+    replaced = d + WithoutValues((k,)) + WithValues({k: 3.0})
+    assert dict(values_of(replaced.graph)) == {k: 3.0}
+    with pytest.raises(TypeError, match='already carry a Value'):
+        d + WithValues({k: 3.0})                                      # nothing replaced in silence
 
 
 # ---------------------------------------------------------------- a vocabulary of its own
 
 class Low(PerUnknown):
     '''Where each unknown's bracket starts.'''
+    side = Side.IN
 
 class High(PerUnknown):
     '''Where it ends.'''
+    side = Side.IN
 
 
-class Bisect(DriverContract):
-    '''A root find inside a bracket: a contract cottax does not ship.'''
+class Bisect(DriverFamily):
+    '''A root find inside a bracket: a family cottax does not ship.'''
     accepts = staticmethod(is_root_find)
-    takes   = (Low, High)
-    reports = ()
+    requires = (Low, High)
 
 
 @choice(DriverImplementation)
-class Bisection(DriverImplementation[Bisect]):
-    needs    = frozenset({Low, High})
-    provides = frozenset()
+class Bisection(DriverImplementation):
+    family = Bisect
 
     def __call__(self, posed, context, data):
         (lo,), (hi,) = data[Low], data[High]
@@ -190,9 +191,8 @@ class Bisection(DriverImplementation[Bisect]):
 
 
 @choice(DriverImplementation)
-class Picard(DriverImplementation[FixedPointIteration]):
-    needs    = frozenset({Start})
-    provides = frozenset()
+class Picard(DriverImplementation):
+    family = FixedPointIteration
 
     def __call__(self, posed, context, data):
         (u,) = data[Start]
@@ -213,12 +213,6 @@ class Scratch(Mint):
 class Tol(Mint):
     '''A tolerance written as a value: `^tol.y`.'''
 
-class Lo(Mint):
-    '''Where a bracket starts: `^lo.u`.'''
-
-class Hi(Mint):
-    '''Where it ends: `^hi.u`.'''
-
 
 class Bracketed(Paired):
     '''A residual per unknown (`^gap.u`), held at zero by the problem at `^bracket.at`.'''
@@ -235,7 +229,7 @@ class Bracketed(Paired):
 
     @property
     def condition(self):
-        return RelationalCondition(tuple(Relation(r, None, Eq) for r in self.function_outputs),
+        return AlgebraicCondition(tuple(Relation(r, None, Eq) for r in self.function_outputs),
                                    (), self.outputs, ())
 
 
@@ -273,7 +267,7 @@ class Bracketing(Declaring):
                          tolerance=Keyword('tol', tolerance_of))
 
 
-def test_a_second_vocabulary_joins_and_its_problems_are_driven_by_its_own_contract():
+def test_a_second_vocabulary_joins_and_its_problems_are_driven_by_its_own_family():
     s = toy(Bracketing)
     root = s.bracketed(lambda x, k: x * x - k, 'x')
     iterate = s.fixed_point(lambda u, k: 0.5 * (u + k / u), 'u')
@@ -281,16 +275,15 @@ def test_a_second_vocabulary_joins_and_its_problems_are_driven_by_its_own_contra
     assert d.graph.nodes == (T('root'), T('^bracket.root'), T('iterate'), T('^solve.iterate'))
     assert d.graph[T('root')].owns == (T('^gap.x'),)
 
-    places = core_role_places | RolePlaces(OrderedMap(((Low, Lo()), (High, Hi()))))
-    drive = Drive((Picard(), Bisection()), (Bisect(), *CONTRACTS), places)
-    assigned = [op for op in drive.composed(d.graph) if isinstance(op, Assign)]
-    assert [(op.problem, op.contract) for op in assigned] == [
-        (T('^bracket.root'), Bisect()), (T('^solve.iterate'), FixedPointIteration(steps=False))]
-    assert assigned[0].data == ((T('^lo.x'),), (T('^hi.x'),))
+    drive = Drive((Picard(), Bisection()))
+    assigned = [op for op in drive._ops(d.graph) if isinstance(op, AssignDriver)]
+    assert [(op.problem, op.choice.family) for op in assigned] == [
+        (T('^bracket.root'), Bisect), (T('^solve.iterate'), FixedPointIteration)]
 
     graph = (Plan(d.graph) + drive).graph
-    out = run(GraphWithValues(CallableGraph(graph), OrderedMap({
-        T('k'): 2.0, T('^lo.x'): 0.0, T('^hi.x'): 2.0, T('^start.u'): 1.0})))
+    assert graph[T('^bracket.root')].driver.places == OrderedMap({Low: (T('^low.x'),), High: (T('^high.x'),)})
+    out = run(with_values(graph, {
+        T('k'): 2.0, T('^low.x'): 0.0, T('^high.x'): 2.0, T('^start.u'): 1.0}))
     assert math.isclose(out[T('x')], math.sqrt(2.0), rel_tol=1e-12)
     assert math.isclose(out[T('u')], math.sqrt(2.0), rel_tol=1e-12)
 
@@ -346,8 +339,8 @@ def test_two_parts_offering_one_word_are_refused_where_they_are_joined():
 
     with pytest.raises(TypeError, match='both implement `residual`'):
         toy(Rival)
-    with pytest.raises(TypeError, match='overrides the one RelationalDeclaring implements'):
-        class Again(RelationalDeclaring):
+    with pytest.raises(TypeError, match='overrides the one AlgebraicDeclaring implements'):
+        class Again(AlgebraicDeclaring):
             residual = declares(Residual, '''Again.''')
 
 

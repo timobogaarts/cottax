@@ -5,24 +5,26 @@ variable name.
 Names are built by hand from key entries, as in `test_algebra.py`.
 '''
 
+from cottax.core import Dependencies
+
 import re
 
 import pytest
 from jax.tree_util import DictKey, GetAttrKey, SequenceKey
 
-from cottax.core.maths.executable import ExecutableGraph
-from cottax.relational import Min, Objective
-from cottax.core.maths.plan import Plan
+from cottax.core.maths.executable import Executable
+from cottax.algebraic import Min, Objective
+from cottax.core.plan import Plan
 from cottax.core.frozen import OrderedMap
-from cottax.core.maths.plan import Nest
-from cottax.relational import Eq, Le, Relation, RelationalCondition
-from cottax.core.maths.plan import Cut
-from cottax.relational.rewrites import FixedPointCut
+from cottax.core.plan import Nest
+from cottax.algebraic import Eq, Le, Relation, AlgebraicCondition
+from cottax.core.plan import Cut
+from cottax.algebraic.rewrites import FixedPointCut
 from cottax.pytree.path import NodePath, VarPath
 from cottax.core import FunctionalNode
-from cottax.core.realisation import implemented
+from cottax.core.implementation import implemented
 import purposes
-from cottax.relational.consumers.visualization import FIXED_POINT, OPTIMISE
+from cottax.algebraic.consumers.visualization import FIXED_POINT, OPTIMISE
 from cottax.consumers.visualization.style import DARK, PYXDSM, TERRACOTTA
 from cottax.pytree.consumers.visualization import NoFormat
 from cottax.consumers.visualization.naming import MARKUP, PlainFormat, marked, markup_html, shown
@@ -43,20 +45,20 @@ UNSOLVED = 'no/too many drivers'
 '''The key's entry for a grey ring cut open.'''
 
 
-def optimise(objective, unknowns, inequalities=()) -> RelationalCondition:
+def optimise(objective, unknowns, inequalities=()) -> AlgebraicCondition:
     '''Minimise one variable over `unknowns`, subject to `g <= 0`.'''
-    return RelationalCondition(tuple(Relation(g, None, Le) for g in inequalities),
+    return AlgebraicCondition(tuple(Relation(g, None, Le) for g in inequalities),
                                (Objective(objective, Min),), unknowns, ())
 
 
-def root_find(conditions, unknowns) -> RelationalCondition:
+def root_find(conditions, unknowns) -> AlgebraicCondition:
     '''Every condition vanishes, over as many unknowns.'''
-    return RelationalCondition(tuple(Relation(c, None, Eq) for c in conditions), (), unknowns, ())
+    return AlgebraicCondition(tuple(Relation(c, None, Eq) for c in conditions), (), unknowns, ())
 
 
-def fixed_point(conditions, unknowns) -> RelationalCondition:
+def fixed_point(conditions, unknowns) -> AlgebraicCondition:
     '''`u = g(u)` per pair: the condition *is* the next iterate.'''
-    return RelationalCondition(tuple(Relation(u, c, Eq) for u, c in zip(unknowns, conditions)),
+    return AlgebraicCondition(tuple(Relation(u, c, Eq) for u, c in zip(unknowns, conditions)),
                                (), unknowns, ())
 
 
@@ -109,7 +111,7 @@ def test_a_problem_leads_the_block_it_drives(sellar):
     drawing permutes it there -- within the block's own slots, so `.obj` (which sits
     between `.d1` and `.d2` in binding order) does not move.
     '''
-    g = FixedPointCut((Cut(V('y2'), (N('d1'),), HAT),), PROBLEM(N('y2')))(sellar)
+    g = FixedPointCut((Cut(V('y2'), (N('d1'),)),), PROBLEM(N('y2'))).apply(sellar)
     assert [n.spelling for n in g.nodes] == ['.z', '.d1', '.obj', '.d2', '^solve.y2']
 
     assert xdsm_struct(g)['steps'] == ['.z', '^solve.y2', '.obj', '.d1', '.d2']
@@ -123,7 +125,7 @@ def test_a_problem_leads_the_block_it_drives(sellar):
 def test_the_blocking_is_the_solver_blocking(sellar):
     blocked = [b['steps'] for b in xdsm_struct(sellar, blocks=True)['blocks']]
     assert blocked == [[n.spelling for n in c]
-                       for c in sellar.graph.components]
+                       for c in Dependencies.of(sellar).components]
 
 
 def test_only_a_coupled_block_is_ringed_as_one(sellar):
@@ -145,10 +147,11 @@ def test_the_figure_and_the_page_key_alike_and_once(sellar, nestable):
     from cottax.consumers.visualization.xdsm import key_entries
     from cottax.consumers.visualization.xdsm_html import xdsm_view
     two = graph_of(OrderedMap({**nestable.definitions, N('pre'): call([], ['k'])}))
-    nested = ExecutableGraph((Plan(two) + Nest(N('h'), N('opt'))).graph)
-    assert {(b['ring'], b['depth']) for b in xdsm_struct(two, blocks=nested)['blocks']
+    nested = (Plan(two) + Nest(N('h'), N('opt'))).graph
+    Executable.prove(nested)
+    assert {(b['ring'], b['depth']) for b in xdsm_struct(nested, blocks=True)['blocks']
             if b['ring'] == 'run'} == {('run', 0), ('run', 1)}
-    for graph, blocks in ((two, nested), (sellar, True)):
+    for graph, blocks in ((nested, True), (sellar, True)):
         for style in (PYXDSM, TERRACOTTA):
             struct = xdsm_struct(graph, blocks=blocks)
             texts = [e['text'] for e in key_entries(struct, style)]
@@ -176,7 +179,7 @@ def test_an_empty_graph_has_nothing_to_draw():
 @pytest.fixture
 def mdf():
     '''`d1` / `d2` closed by a fixed point on `^copy.y2`, under an optimiser on `.z`.'''
-    hat_y2 = Cut(V('y2'), [N('d1')], HAT).copy
+    hat_y2 = Cut(V('y2'), [N('d1')]).copy
     return graph_of(OrderedMap({
         N('opt'): optimise(V('f'), (V('z'),)),
         N('d1') : implemented(FunctionalNode((V('z'), hat_y2), (V('y1'),)), lambda *a: None),
@@ -197,7 +200,7 @@ def test_a_problems_conditions_are_slotted_by_what_each_one_says():
     the problem owns."""
     hat_y2 = HAT(V('y2'))
     g = graph_of(OrderedMap({
-        N('opt'): RelationalCondition(
+        N('opt'): AlgebraicCondition(
             (Relation(V('h'), None, Eq), Relation(V('g'), None, Le),
              Relation(hat_y2, V('y2'), Eq)),
             (Objective(V('f'), Min),), (V('z'), hat_y2), ()),
@@ -214,7 +217,7 @@ def test_an_inequality_between_two_places_is_slotted_as_one():
     """A bound is named for the unknown it bounds, and a limit held fixed is written as it
     stands: neither is a read at most zero."""
     g = graph_of(OrderedMap({
-        N('opt'): RelationalCondition(
+        N('opt'): AlgebraicCondition(
             (Relation(V('lo'), V('u'), Le), Relation(V('u'), V('hi'), Le),
              Relation(V('g'), V('g_max'), Le)),
             (Objective(V('f'), Min),), (V('u'),), (V('lo'), V('hi'), V('g_max'))),
@@ -231,7 +234,7 @@ def test_a_requirement_says_what_it_requires():
     category it will take: they are all it says of what it holds."""
     g = graph_of(OrderedMap({
         N('a')  : call([], ['x']),
-        N('req'): RelationalCondition((Relation(V('x'), None, Eq),), (), (), ()),
+        N('req'): AlgebraicCondition((Relation(V('x'), None, Eq),), (), (), ()),
     }))
     assert xdsm_struct(g)['slots'] == {'.req': [('= 0', ['.x'])]}
     assert 'class="slot"' in render_xdsm_svg(g, condition_slots=True)
@@ -243,7 +246,7 @@ def test_a_statement_with_no_unknowns_draws_as_stated():
     nothing has none yet -- the fallthrough, and what `Determine` gives it a shape.'''
     g = graph_of(OrderedMap({
         N('a')   : call([], ['x']),
-        N('prob'): RelationalCondition((Relation(V('x'), None, Eq),), (), (), ()),
+        N('prob'): AlgebraicCondition((Relation(V('x'), None, Eq),), (), (), ()),
         N('b')   : call(['u'], ['x2']),
     }))
     assert xdsm_struct(g)['problem_types'] == {'.prob': 'stated'}
@@ -330,12 +333,12 @@ def test_a_mark_that_cannot_be_drawn_is_a_combining_character():
 def test_the_struct_keys_by_spelling_and_carries_what_is_drawn(sellar):
     '''Every name keyed by its plain spelling, whatever a formatter makes of it, and what
     is drawn for each carried beside it -- so no renderer spells.'''
-    op     = FixedPointCut((Cut(V('y2'), (N('d1'),), HAT),), PROBLEM(N('y2')))
-    struct = xdsm_struct(op(sellar), formatter=PLAIN)
+    op     = FixedPointCut((Cut(V('y2'), (N('d1'),)),), PROBLEM(N('y2')))
+    struct = xdsm_struct(op.apply(sellar), formatter=PLAIN)
     assert '^solve.y2' in struct['steps'] and '^copy.y2' in struct['producer']
     assert struct['shown_steps']['^solve.y2'] == ('solve(.y2)', None)
     assert struct['shown_vars']['^copy.y2'] == ('hat(.y2)', None)
-    assert xdsm_struct(op(sellar), formatter=CARET)['shown_vars']['^copy.y2'] == ('.y2', 'hat')
+    assert xdsm_struct(op.apply(sellar), formatter=CARET)['shown_vars']['^copy.y2'] == ('.y2', 'hat')
 
 
 def test_two_places_spelled_alike_are_refused_naming_both():
@@ -361,7 +364,7 @@ def test_two_node_names_spelled_alike_are_refused_naming_both():
 
 
 def test_a_cut_copy_is_drawn_with_a_hat_when_the_formatter_says_so(sellar):
-    cut = Cut(V('y2'), [N('d1')], HAT)(sellar)
+    cut = Cut(V('y2'), [N('d1')]).apply(sellar)
     svg = render_xdsm_svg(cut, formatter=CARET)
     assert '^copy' not in svg                    # the namespace is a spelling, not a label
     assert svg.count('<polyline class="deco"') == 1
@@ -384,16 +387,17 @@ def nestable():
 def test_a_nested_solve_is_a_ring_inside_a_ring(nestable):
     '''The interior draws its own blocks, so nesting shows as containment and the colour
     is left to say *which level* -- level 0 the solver colour, level 1 the next.'''
-    nested = ExecutableGraph((Plan(nestable) + Nest(N('h'), N('opt'))).graph)
+    nested = (Plan(nestable) + Nest(N('h'), N('opt'))).graph
+    Executable.prove(nested)
 
     # Un-nested, the two problems share one block and no blocking exists; `blocks=True`
     # still rings the component, since the drawing walks `entries(graph.graph)`.
     assert [(b['ring'], b['depth']) for b in xdsm_struct(nestable, blocks=True)['blocks']] \
         == [('solve', 0)]
-    assert [(b['ring'], b['depth']) for b in xdsm_struct(nestable, blocks=nested)['blocks']] \
+    assert [(b['ring'], b['depth']) for b in xdsm_struct(nested, blocks=True)['blocks']] \
         == [('solve', 0), ('solve', 1), ('run', 1)]
 
-    svg = render_xdsm_svg(nestable, blocks=nested)
+    svg = render_xdsm_svg(nested, blocks=True)
     assert 'group-l0' in svg and 'group-l1' in svg
     assert 'solved together' in svg and 'solved one level in' in svg
 
@@ -403,15 +407,16 @@ def test_the_outer_problem_leads_so_every_interior_is_contiguous(nestable, sella
     contiguous run. Pinning the problem answered *outside* to the head is what leaves the
     interior occupying the rest of it -- at every depth. A block no problem answers leads
     with every problem it holds.'''
-    nested = ExecutableGraph((Plan(nestable) + Nest(N('h'), N('opt'))).graph)
-    assert xdsm_struct(nestable, blocks=nested)['steps'][0] == '.opt'   # the outer problem leads
+    nested = (Plan(nestable) + Nest(N('h'), N('opt'))).graph
+    Executable.prove(nested)
+    assert xdsm_struct(nested, blocks=True)['steps'][0] == '.opt'   # the outer problem leads
 
-    for graph, blocks in ((nestable, nested), (nestable, True), (sellar, True),
+    for graph, blocks in ((nested, True), (nestable, True), (sellar, True),
                           *((three_problems(*nesting), True)
                             for nesting in (NOTHING_NESTED, UNORDERED_IN_P, NESTED))):
         struct = xdsm_struct(graph, blocks=blocks)
         at = {s: i for i, s in enumerate(struct['steps'])}
-        ringed = walk(ordered_graph(blocks if isinstance(blocks, ExecutableGraph) else graph))
+        ringed = walk(ordered_graph(graph))
         assert len(ringed) == len(struct['blocks'])
         for b, block in zip(struct['blocks'], ringed):
             slots = sorted(at[s] for s in b['steps'])
@@ -425,8 +430,9 @@ def test_the_outer_problem_leads_so_every_interior_is_contiguous(nestable, sella
 
 
 def test_nesting_the_other_way_leads_with_the_other_problem(nestable):
-    nested = ExecutableGraph((Plan(nestable) + Nest(N('opt'), N('h'))).graph)
-    assert xdsm_struct(nestable, blocks=nested)['steps'][0] == '.h'
+    nested = (Plan(nestable) + Nest(N('opt'), N('h'))).graph
+    Executable.prove(nested)
+    assert xdsm_struct(nested, blocks=True)['steps'][0] == '.h'
 
 
 def test_the_rings_of_three_problems_on_one_cycle():
@@ -513,7 +519,7 @@ def prelude():
 
 
 def test_ordered_graph_is_the_binding_in_run_order():
-    """Run order is a presentation, so it is spelled here and not on `ExecutableGraph` --
+    """Run order is a presentation, so it is spelled here and not on `Executable` --
     a diagonal is one line, and a run never needs the whole graph in one order."""
     from cottax.consumers.visualization.sequencing import ordered_graph
 
@@ -522,7 +528,7 @@ def test_ordered_graph_is_the_binding_in_run_order():
         N('a'): call([],    ['a']),
         N('b'): call(['a'], ['b']),
     }))
-    assert [n.spelling for n in ordered_graph(ExecutableGraph(g)).nodes] == ['.a', '.b', '.c']
+    assert [n.spelling for n in ordered_graph(g).nodes] == ['.a', '.b', '.c']
 
 
 def test_an_interior_runs_in_its_own_order(prelude):

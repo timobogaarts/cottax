@@ -1,8 +1,12 @@
 """
 `entries(graph)`: what each component is -- a `Run`, a `Cycle`, a `Solve` or an
-`Unresolved` -- and `ExecutableGraph`, the graph proved to hold only the first and third, at
+`Unresolved` -- and `Executable`, the graph proved to hold only the first and third, at
 every depth. A graph always has entries; a blocking exists where they are executable.
 """
+
+from cottax.core import AbstractConditionalNode
+from cottax.core import outline, Dependencies
+from proofs import recalled
 
 from itertools import permutations
 
@@ -10,20 +14,20 @@ import pytest
 from jax.tree_util import GetAttrKey
 
 from cottax.core.frozen import OrderedMap
-from cottax.relational import Min, Objective
-from cottax.core import ExecutableGraph, Plan
+from cottax.algebraic import Min, Objective
+from cottax.core import Executable, Plan
 from cottax.consumers.visualization.sequencing import Cycle, Run, Solve, Unresolved, walk, entries
 from cottax.pytree.path import NodePath, VarPath
 from cottax.core import FunctionalNode
-from cottax.core.maths.plan import Nest
-from cottax.core.realisation import implemented
-from cottax.relational import Eq, Relation, RelationalCondition
+from cottax.core.plan import Nest
+from cottax.core.implementation import implemented
+from cottax.algebraic import Eq, Relation, AlgebraicCondition
 from cottax.consumers.visualization.sequencing import ordered_graph, sequence
 from cottax.consumers.visualization.xdsm import xdsm_struct
 from cottax.consumers.visualization.kinds import block_type
 from graphs import (NESTED, NESTED_BESIDE_P, NOTHING_NESTED, UNORDERED_IN_P, graph_of,
                     three_problems)
-from cottax.core.maths.nesting import NestingGraph
+from cottax.core.maths.graph import Graph
 
 
 def V(k): return VarPath((GetAttrKey(k),))
@@ -46,8 +50,8 @@ EVERY = tuple(N(k) for k in ('p', 'q', 'r', 'a', 'b', 'obj'))
 def two_problems():
     '''An optimiser and a root find on one cycle, nothing saying which is outer.'''
     return graph_of(OrderedMap({
-        N('opt'): RelationalCondition((), (Objective(V('f'), Min),), (V('z'),), ()),
-        N('h')  : RelationalCondition((Relation(V('r'), None, Eq),), (), (V('u'),), ()),
+        N('opt'): AlgebraicCondition((), (Objective(V('f'), Min),), (V('z'),), ()),
+        N('h')  : AlgebraicCondition((Relation(V('r'), None, Eq),), (), (V('u'),), ()),
         N('d')  : call(['z', 'u'], ['r']),
         N('obj'): call(['z', 'u'], ['f']),
     }))
@@ -62,19 +66,26 @@ def cycle_nobody_solves():
     }))
 
 
-def test_a_blocking_wraps_a_graph_and_nothing_else():
-    assert [f for f in ExecutableGraph.__dataclass_fields__] == ['graph']
+def test_a_proof_is_of_a_graph_and_adds_nothing_to_it(two_problems):
+    '''Proved, the graph is the same value: equal, the same hash, and copied cold.'''
+    import copy
+    nested = (Plan(two_problems) + Nest(N('h'), N('opt'))).graph
+    before = hash(nested)
+    Executable.prove(nested)
+    assert recalled(nested, Executable) and hash(nested) == before
+    assert not recalled(copy.deepcopy(nested), Executable)
+    assert copy.deepcopy(nested) == nested
 
 
 def test_a_graph_has_entries_where_a_blocking_refuses(two_problems, cycle_nobody_solves):
-    for g, message, kind in ((two_problems, 'several problems', Unresolved),
-                             (cycle_nobody_solves, 'no problem', Cycle)):
+    for g, message, kind in ((two_problems, 'several outermost enclosers', Unresolved),
+                             (cycle_nobody_solves, 'has no encloser', Cycle)):
         with pytest.raises(ValueError, match=message):
-            ExecutableGraph(g)
-        assert [e.nodes for e in entries(g)] == list(g.graph.components)
+            Executable.prove(g)
+        assert [e.nodes for e in entries(g)] == list(Dependencies.of(g).components)
         # No single problem is answered at the coupled component's level: nothing to
         # answer, or two with nothing saying which -- an entry that says so, not a refusal.
-        coupled, = [e for e in entries(g) if not e.subgraph.graph.is_acyclic]
+        coupled, = [e for e in entries(g) if not Dependencies.of(e.subgraph).is_acyclic]
         assert isinstance(coupled, kind)
 
 
@@ -92,7 +103,7 @@ def test_an_entry_is_the_components_type(two_problems, cycle_nobody_solves):
     nested = (Plan(two_problems) + Nest(N('h'), N('opt'))).graph
     (solve,) = entries(nested)
     assert isinstance(solve, Solve) and solve.problem == N('opt')
-    assert isinstance(solve.interior, NestingGraph)
+    assert isinstance(solve.interior, Graph)
     assert [type(e).__name__ for e in entries(solve.interior)] == ['Solve', 'Run']
     assert entries(solve.interior)[0].problem == N('h')
     # `walk`: every block a drawing rings, outermost first, with the depth it sits at --
@@ -105,11 +116,11 @@ def test_a_blocking_is_runs_and_solves_all_the_way_down(two_problems):
     '''That is what the executable rules say: every entry at every depth a `Run` or a
     `Solve`. The graph is the same graph -- the proof adds no data.'''
     nested = (Plan(two_problems) + Nest(N('h'), N('opt'))).graph
-    b = ExecutableGraph(nested)
-    assert b.graph is nested
-    assert all(isinstance(blk.entry, (Run, Solve)) for blk in walk(b.graph))
+    Executable.prove(nested)
+    assert all(isinstance(blk.entry, (Run, Solve)) for blk in walk(nested))
     # three deep: a solve per level, each holding its interior; the innermost's body runs
-    deep = ExecutableGraph(three_problems(*NESTED)).graph
+    deep = three_problems(*NESTED)
+    Executable.prove(deep)
     assert drawn(deep) == [('Solve', N('p'), 0, EVERY),
                            ('Solve', N('q'), 1, EVERY[1:]),
                            ('Run', None, 2, (N('a'),)),
@@ -154,13 +165,13 @@ def test_an_unresolved_diagonal_is_its_problems_then_its_body(two_problems):
 
 def test_a_proof_spells_where_a_rewrite_stands(two_problems):
     nested = (Plan(two_problems) + Nest(N('h'), N('opt'))).graph
-    assert repr(ExecutableGraph(nested)) == 'ExecutableGraph(solve(.opt)[.opt, .h, .d, .obj])'
+    assert outline(nested) == '.opt[.opt, .h, .d, .obj]'
 
 
 def test_the_drawing_takes_a_graph_or_a_blocking(two_problems):
     nested = (Plan(two_problems) + Nest(N('h'), N('opt'))).graph
     by_graph    = xdsm_struct(nested, blocks=True)
-    by_blocking = xdsm_struct(nested, blocks=ExecutableGraph(nested))
+    by_blocking = xdsm_struct(nested, blocks=True)
     assert by_graph['blocks'] == by_blocking['blocks']
     # and the un-nested graph is still drawn, its coupled component ringed as unanswered
     struct = xdsm_struct(two_problems, blocks=True)
@@ -185,7 +196,7 @@ def test_a_ring_is_drawn_only_where_a_statement_encloses_another(two_problems):
 def test_the_diagonal_is_the_entries_in_run_order_problem_first(two_problems):
     nested = (Plan(two_problems) + Nest(N('h'), N('opt'))).graph
     assert [n.spelling for n in sequence(nested)] == ['.opt', '.h', '.d', '.obj']
-    assert ordered_graph(nested).nodes == ordered_graph(ExecutableGraph(nested)).nodes == sequence(nested)
+    assert ordered_graph(nested).nodes == ordered_graph(nested).nodes == sequence(nested)
 
 
 # ---------------------------------------------------------------- inside a grey ring
@@ -200,9 +211,9 @@ def walked(g):
 def tree(t, into=(), out=()):
     '''A fixed point `q<t>`, the parent of a minimiser `r<t>`, on their own cycle, as `q` and
     `r` of `three_problems`: `a<t>` also reads `into`, `obj<t>` also owns `out`.'''
-    return {N(f'q{t}')  : RelationalCondition((Relation(V(f'yh{t}'), V(f'y1{t}'), Eq),), (),
+    return {N(f'q{t}')  : AlgebraicCondition((Relation(V(f'yh{t}'), V(f'y1{t}'), Eq),), (),
                                                (V(f'yh{t}'),), ()),
-            N(f'r{t}')  : RelationalCondition((), (Objective(V(f'f{t}'), Min),), (V(f'x{t}'),), ()),
+            N(f'r{t}')  : AlgebraicCondition((), (Objective(V(f'f{t}'), Min),), (V(f'x{t}'),), ()),
             N(f'a{t}')  : call([f'yh{t}', *into], [f'y2{t}']),
             N(f'b{t}')  : call([f'x{t}', f'y2{t}'], [f'y1{t}']),
             N(f'obj{t}'): call([f'x{t}', f'y1{t}', f'y2{t}'], [f'f{t}', *out])}
@@ -214,14 +225,14 @@ TREES = ((N('r1'), N('q1')), (N('r2'), N('q2')))
 
 def root_find(condition, unknown):
     '''A problem holding `condition = 0` over `unknown`.'''
-    return RelationalCondition((Relation(V(condition), None, Eq),), (), (V(unknown),), ())
+    return AlgebraicCondition((Relation(V(condition), None, Eq),), (), (V(unknown),), ())
 
 
 def four_problems():
     '''`three_problems` inside a fourth, `s`, which `a` reads too: `p` and `q` children of
     `s`, `r` of `q`.'''
     three = three_problems()
-    return graph_of({N('s'): RelationalCondition((), (Objective(V('f'), Min),), (V('w'),), ()),
+    return graph_of({N('s'): AlgebraicCondition((), (Objective(V('f'), Min),), (V('w'),), ()),
                      **three.definitions, N('a'): call(['z', 'yh', 'w'], ['y2'])},
                     ((N('p'), N('s')), (N('q'), N('s')), (N('r'), N('q'))))
 
@@ -375,7 +386,7 @@ def test_a_ring_is_unsettled_where_its_problem_is_part_of_the_grey_rings_decisio
 
 def rebound(g, order):
     '''`g` with its problems dealt into the binding positions they hold, in `order`.'''
-    dealt, problems = iter(order), set(g.enclosers)
+    dealt, problems = iter(order), set(tuple(g.definitions_of(AbstractConditionalNode)))
     return graph_of({(m := next(dealt) if n in problems else n): g[m] for n in g.nodes},
                     tuple(g.within.items()))
 
@@ -392,7 +403,7 @@ def test_the_boxes_do_not_depend_on_which_problem_is_bound_first(name):
     same depths, of the same types. Only the diagonal changes: the problems on each grey ring
     lead its stretch in binding order, so whichever is bound first comes first.'''
     g = ARRANGEMENTS[name]()
-    for order in permutations(g.enclosers):
+    for order in permutations(tuple(g.definitions_of(AbstractConditionalNode))):
         other = rebound(g, order)
         assert boxes(other) == boxes(g)
         diagonal = sequence(other)

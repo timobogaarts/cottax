@@ -4,23 +4,26 @@ stated over the models that compute its conditions; and `Drive` over a problem o
 language.
 '''
 
+from cottax.core import Dependencies
+
 import math
 
 import pytest
 
 import cottax.assemblies.jax as cx
-from cottax.core import enclosers, GraphWithValues
-from cottax.core.frozen import OrderedMap
-from cottax.core.maths.plan import Plan
-from cottax.core.driven import DriverContract
-from cottax.relational.contracts import CONTRACTS, RootFinding
-from cottax.consumers.execution import CallableGraph, run
+from cottax.core import AbstractConditionalNode
+from cottax.core.plan import Plan
+from cottax.core.conditional import DriverFamily
+from cottax.algebraic.contracts import RootFinding
+from cottax.consumers.execution import Runnable
+from cottax.core.valued import with_values
 from cottax.consumers.execution.interface import DriverImplementation
 from cottax.assemblies.jax import Drive, N, flat
-from cottax.relational import Le, is_root_find
+from cottax.algebraic import Le, is_root_find
 from cottax.consumers.visualization.sequencing import Solve, entries
-from cottax.relational.consumers.execution.jax_solvers import Newton
+from cottax.algebraic.consumers.execution.jax_solvers import Newton
 from test_answers import Raw                     # a condition node of no language cottax ships
+from cottax.consumers.execution import run
 
 v, n = flat.place, cx.absolute.node
 
@@ -56,8 +59,8 @@ def test_an_implicit_model_is_a_body_and_a_problem(sellar):
 
 def test_the_pair_is_a_coupled_block_with_a_problem(sellar):
     '''Implicitness is structural: nothing declares it, the cycle is it.'''
-    assert not sellar.graph.is_acyclic
-    assert enclosers(sellar.definitions) == (cx.absolute.node(cx.solve(N['disc1'])),)
+    assert not Dependencies.of(sellar).is_acyclic
+    assert tuple(sellar.definitions_of(AbstractConditionalNode)) == (cx.absolute.node(cx.solve(N['disc1'])),)
     solve, _ = entries(sellar)
     assert isinstance(solve, Solve) and solve.problem == cx.absolute.node(cx.solve(N['disc1']))
 
@@ -72,16 +75,14 @@ def test_one_residual_per_unknown():
 
 # ---------------------------------------------------------------- a driver for the tests
 
-class SelfStarting(DriverContract):
+class SelfStarting(DriverFamily):
     '''A root find taking no data: it starts from zeros.'''
     accepts = staticmethod(is_root_find)
-    takes   = ()
-    reports = ()
+    requires = ()
 
-class Relax(DriverImplementation[SelfStarting]):
+class Relax(DriverImplementation):
     '''`u <- u + r`, each residual against zero.'''
-    needs    = frozenset()
-    provides = frozenset()
+    family = SelfStarting
 
     def __call__(self, posed, context, data, tol=1e-12):
         x = (0.0,) * len(posed.condition.unknowns)
@@ -96,9 +97,9 @@ class Relax(DriverImplementation[SelfStarting]):
 def test_the_pair_runs(sellar):
     '''`r = z + 0.2*y2 - y1` has slope -1 in `y1`, so `u <- u + r` converges.'''
     problem = cx.absolute.node(cx.solve(N['disc1']))
-    driven  = (Plan(sellar) + cx.absolute.assign(problem, SelfStarting())
+    driven  = (Plan(sellar) + cx.absolute.assign(problem, SelfStarting)
                + cx.absolute.implement({problem: Relax()})).graph
-    out = run(GraphWithValues(CallableGraph(driven), OrderedMap({v('z'): 1.0})))
+    out = run(with_values(driven, {v('z'): 1.0}))
     assert out[v('y1')] == pytest.approx(1.0 + 0.2 * out[v('y2')])
     assert out[v('y2')] == pytest.approx(math.sqrt(abs(out[v('y1')])) + 1.0)
     assert out[v('f')]  == pytest.approx(out[v('y1')] + out[v('y2')])
@@ -108,8 +109,8 @@ def test_a_closure_is_assigned_where_it_binds(sellar):
     '''What a caller has in hand is the op, not the name it minted out of nothing.'''
     plan = Plan(sellar) + cx.absolute.fixed_point_cut(v('y2'), [n('disc1')])
     assert plan.ops[-1].at == cx.absolute.node(cx.closure(N['y2']))
-    driven = plan + cx.absolute.assign(plan.ops[-1].at, RootFinding(steps=False))
-    assert driven.graph[plan.ops[-1].at].driver.contract == RootFinding(steps=False)
+    driven = plan + cx.absolute.assign(plan.ops[-1].at, RootFinding)
+    assert driven.graph[plan.ops[-1].at].driver.family is RootFinding
 
 
 # ---------------------------------------------------------------- a design over models
@@ -127,22 +128,20 @@ def test_the_optimise_pairs_with_the_models_that_compute_its_conditions():
     graph = cx.absolute.declare({'cost':   flat.function(cost, 'cost'),
                          'margin': flat.function(margin, 'margin'),
                          'design': flat.optimise(minimise='cost', design=('R0', 'B0')).condition
-                                   + flat.requirement('margin', Le)}).graph
-    assert graph.graph.components == ((n('cost'), n('margin'), n('design')),)
-    assert graph.graph.boundary_inputs == ()
+                                   .join(flat.requirement('margin', Le))}).graph
+    assert Dependencies.of(graph).components == ((n('cost'), n('margin'), n('design')),)
+    assert graph.boundary_inputs == ()
 
 
 # ---------------------------------------------------------------- a problem of another language
 
-class Holding(DriverContract):
+class Holding(DriverFamily):
     accepts = staticmethod(lambda node: isinstance(node, Raw))
-    takes   = ()
-    reports = ()
+    requires = ()
 
 
-class Hold(DriverImplementation[Holding]):
-    needs    = frozenset()
-    provides = frozenset()
+class Hold(DriverImplementation):
+    family = Holding
     def __call__(self, posed, context, data): return (0.0,) * len(posed.condition.unknowns), {}
 
 
@@ -155,7 +154,7 @@ def test_drive_answers_each_problem_by_the_implementation_accepting_it(first_for
              'held': Raw((v('r'),), (v('b'),))}
     declared = cx.absolute.declare(model)
     implementations = (Hold(), Newton()) if first_foreign else (Newton(), Hold())
-    drive = Drive(implementations, (*CONTRACTS, Holding()), flat.role_places)
+    drive = Drive(implementations)
     graph = (declared + drive).graph
-    assert isinstance(graph[n('held')].driver.contract, Holding)
-    assert isinstance(graph[cx.absolute.node(cx.solve(n('f')))].driver.contract, RootFinding)
+    assert graph[n('held')].driver.family is Holding
+    assert graph[cx.absolute.node(cx.solve(n('f')))].driver.family is RootFinding

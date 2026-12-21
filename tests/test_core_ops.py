@@ -1,6 +1,6 @@
 '''
-`core/maths/plan/ops.py`'s edits on what a node reads and owns: `Cut`, which names no
-relation. `Determine` / `Undetermine` are relational's, and `test_rewrites.py`'s.
+`core/plan/composite_ops.py`'s edits on what a node reads and owns: `Cut`, which names no
+relation. `Determine` / `Undetermine` are algebraic's, and `test_rewrites.py`'s.
 
 Names are built by hand from key entries, as in `test_algebra.py` and `test_rewrites.py`.
 '''
@@ -8,8 +8,9 @@ Names are built by hand from key entries, as in `test_algebra.py` and `test_rewr
 import pytest
 from jax.tree_util import GetAttrKey
 
-from cottax.core import FunctionalNode
-from cottax.core.maths.plan import Cut, Insert, Plan, refusals
+from cottax.core import FunctionalNode, Dependencies
+from cottax.core.plan import Cut, Insert, Plan
+from graphs import refusals
 import purposes
 from cottax.core.frozen import OrderedMap
 from cottax.pytree.path import NodePath, VarPath
@@ -47,8 +48,8 @@ def names(graph):
 def contributing(graph, *wanted):
     '''What a run to `wanted` needs -- the ancestors of their producers -- as a graph.
     The hazard below is about what this drops.'''
-    owners = graph.graph.owners
-    return graph.subgraph(graph.graph.ancestors(owners[v] for v in wanted if v in owners))
+    owners = Dependencies.of(graph).owner
+    return graph.subgraph(Dependencies.of(graph).ancestors(owners[v] for v in wanted if v in owners))
 
 
 @pytest.fixture
@@ -76,29 +77,29 @@ def looped():
 # ---------------------------------------------------------------- Cut, and its hazard
 
 def opening(graph, var):
-    '''`Cut(var, ..., HAT)` aimed at whatever closes the cycle -- what a caller writes.'''
-    return Cut(var, graph.graph.closing_readers(var), HAT)
+    '''`Cut(var, ...)` aimed at whatever closes the cycle -- what a caller writes.'''
+    return Cut(var, Dependencies.of(graph).closing_readers(var))
 
 
 def test_a_bare_cut_leaves_the_producer_droppable(looped):
     '''The hazard: `d2` was the only reader of `y1`, so after the cut nothing reads it
     and restricting to what `f` needs drops `d1` -- the cut has silently become a delete.'''
-    assert names(contributing(opening(looped, Y1)(looped), F)) == ['.d2', '.obj']
+    assert names(contributing(opening(looped, Y1).apply(looped), F)) == ['.d2', '.obj']
 
 
 def test_a_residual_makes_the_pair_an_edge(looped):
     '''Reading both halves puts the producer back in the structure, where a restriction sees it.'''
     op = opening(looped, Y1)
-    g  = (looped + op + Insert(OrderedMap({N('res'): call([Y1, op.copy], [R])}))).graph
-    assert g.graph.is_acyclic
+    g  = (looped + op + Insert({N('res'): call([Y1, op.copy], [R])})).graph
+    assert Dependencies.of(g).is_acyclic
     assert names(contributing(g, F, R)) == ['.d1', '.d2', '.obj', '.res']
 
 
 def test_a_source_that_reads_nothing_leaves_the_producer_droppable(looped):
     '''Driving from outside: acyclic, but nothing inside needs the computed value.'''
     op = opening(looped, Y1)
-    g  = (looped + op + Insert(OrderedMap({N('guess'): source(op.copy)}))).graph
-    assert g.graph.is_acyclic
+    g  = (looped + op + Insert({N('guess'): source(op.copy)})).graph
+    assert Dependencies.of(g).is_acyclic
     assert '.d1' not in names(contributing(g, F))
 
 
@@ -106,8 +107,8 @@ def test_a_source_that_reads_the_computed_value_keeps_the_cycle(looped):
     '''`d1 -> mda -> d2 -> d1`. The loop is closed inside the graph, so cutting bought
     nothing that assigning a driver would not have.'''
     op = opening(looped, Y1)
-    g  = (looped + op + Insert(OrderedMap({N('mda'): call([Y1], [op.copy])}))).graph
-    assert not g.graph.is_acyclic
+    g  = (looped + op + Insert({N('mda'): call([Y1], [op.copy])})).graph
+    assert not Dependencies.of(g).is_acyclic
     assert '.d1' in names(contributing(g, F))
 
 
@@ -117,7 +118,7 @@ def test_a_variable_is_cut_at_most_once(sellar):
     name it would mint twice.'''
     plan = Plan(sellar) + opening(sellar, Y1)
     with pytest.raises(ValueError, match='already cut'):
-        plan + Cut(Y1, (N('obj'),), HAT)
+        plan + Cut(Y1, (N('obj'),))
 
 
 @pytest.fixture
@@ -132,24 +133,22 @@ def test_what_an_op_needs_of_the_graph_can_be_asked_for(boundary_fed, sellar):
     anything. `refusals` reports them as data where `apply` raises the first, so one is
     matched by kind exactly as a rule's is.
     """
-    unproduced = Cut(X, (N('a'),), HAT)
+    unproduced = Cut(X, (N('a'),))
     assert [type(v).__name__ for v in refusals(unproduced, boundary_fed)] == ['NotProduced']
-    assert list(refusals(Cut(Y1, (N('d2'),), HAT), sellar)) == []   # applies: nothing to say
+    assert list(refusals(Cut(Y1, (N('d2'),)), sellar)) == []   # applies: nothing to say
     with pytest.raises(KeyError, match='nothing to cut'):
         unproduced.apply(boundary_fed)
 
 
-def test_an_ops_own_precondition_is_asked_before_the_one_it_inherits(boundary_fed):
-    """`Rewire`'s check reads the renaming `Cut` computes, so the derived level is asked
-    first -- otherwise a cut of a place the reader has not got reports the inherited
-    refusal and never says nothing produces it."""
-    off = Cut(V('nope'), (N('a'),), HAT)          # `.a` does not read `.nope` either
+def test_a_cut_says_why_together(boundary_fed):
+    """A cut's own checks are one level, so both are said: nothing produces the place, and
+    the reader does not read it."""
+    off = Cut(V('nope'), (N('a'),))          # `.a` does not read `.nope` either
     assert [type(v).__name__ for v in refusals(off, boundary_fed)] == ['NotProduced',
-                                                                       'DoesNotRead',
-                                                                       'NotRenamed']
+                                                                       'DoesNotRead']
 
 
-def test_a_cut_names_its_copy_by_the_function_it_carries():
-    cut = Cut(Y1, (N('d2'),), purposes.Guess())
-    assert cut.copy.spelling == '^guess.y1'
-    assert repr(cut) == 'cut(.y1->^guess.y1)'
+def test_a_cut_names_its_copy_a_copy():
+    cut = Cut(Y1, (N('d2'),))
+    assert cut.copy.spelling == '^copy.y1'
+    assert repr(cut) == 'cut(.y1->^copy.y1)'

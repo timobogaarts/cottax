@@ -3,6 +3,8 @@
 a model run on it through the surface's `run(..., read_from=)` and written back.
 '''
 
+from toy_places import Segmented
+
 import dataclasses
 
 import equinox as eqx
@@ -13,21 +15,22 @@ from jax.tree_util import DictKey
 
 from cottax.core import FunctionalNode
 from cottax.core.frozen import OrderedMap
-from cottax.core.driven import driven
-from cottax.relational.contracts import RootFinding
-from cottax.core.driven import Start
+from cottax.core import ConditionalNode
+from cottax.algebraic.contracts import RootFinding
+from cottax.core.conditional import Start
 import cottax.assemblies.jax as cx
-from cottax.consumers.execution import CallableGraph
+from cottax.consumers.execution import Runnable
 from cottax.consumers.execution.refusals import ForeignPlace, Unvalued, ValuedTwice
 from cottax.consumers.execution.interface import DataStructure
+from cottax.consumers.execution.structures import address
 from cottax.core import answer_for_places
 from cottax.pytree.consumers.execution import PytreeStructure, completed
 import purposes
 from cottax.pytree.path import NodePath, VarPath
-from cottax.core.realisation import implemented
-from cottax.relational import Eq, Relation, RelationalCondition
-from cottax.relational.consumers.execution.jax_solvers import Newton
-from graphs import graph_of
+from cottax.core.implementation import implemented
+from cottax.algebraic import Eq, Relation, AlgebraicCondition
+from cottax.algebraic.consumers.execution.jax_solvers import Newton
+from graphs import graph_of, driven
 
 
 @pytest.fixture(autouse=True)
@@ -47,16 +50,17 @@ def N(name: str) -> NodePath:
 START = purposes.Start()
 
 
-def square(start=START(V('u'))) -> CallableGraph:
+def square(start=START(V('u'))) -> Runnable:
     '''`u * u == z`, a root find from a start at `start`.'''
-    condition = RelationalCondition((Relation(V('r'), None, Eq),), (), (V('u'),), ())
-    return CallableGraph(graph_of({
+    condition = AlgebraicCondition((Relation(V('r'), None, Eq),), (), (V('u'),), ())
+    graph = graph_of({
         N('res'): implemented(FunctionalNode((V('u'), V('z')), (V('r'),)),
                                       lambda u, z: u * u - z),
-        N('h')  : implemented(driven(condition, RootFinding(steps=False),
-                                           ((start,),), ()),
+        N('h')  : implemented(driven(ConditionalNode(condition), RootFinding, {Start: (start,)}),
                                     Newton(rtol=1e-10, atol=1e-10)),
-    }))
+    })
+    Runnable.prove(graph)
+    return graph
 
 
 def on_tree(graph, tree, values=OrderedMap()):
@@ -71,7 +75,7 @@ def test_a_pytree_reads_and_writes_by_place():
 
 
 def test_the_pytree_structure_is_registered_for_a_var_path():
-    assert type(answer_for_places(DataStructure, square().graph)) is PytreeStructure
+    assert type(answer_for_places(DataStructure, square())) is PytreeStructure
 
 
 def test_a_place_holding_none_reads_none_and_one_not_held_is_refused():
@@ -81,7 +85,7 @@ def test_a_place_holding_none_reads_none_and_one_not_held_is_refused():
 
 
 @dataclasses.dataclass(frozen=True)
-class Lookalike:
+class Lookalike(Segmented):
     '''Not a `VarPath`, with the segments of one.'''
     segments : tuple
 
@@ -89,10 +93,11 @@ class Lookalike:
 def test_a_lookalike_of_a_var_path_is_refused_by_name():
     '''Read at the `VarPath` of its keys, it would read `a` before the run computes it.'''
     a     = Lookalike((DictKey('a'),))
-    graph = CallableGraph(graph_of({
+    graph = graph_of({
         N('g'): implemented(FunctionalNode((V('c'),), (V('a'),)), lambda c: 10 * c),
         N('f'): implemented(FunctionalNode((a,), (V('b'),)), lambda a: a + 1),
-    }))
+    })
+    Runnable.prove(graph)
     with pytest.raises(TypeError) as refused:
         on_tree(graph, {'a': 1.0, 'b': 0.0, 'c': 2.0})
     assert refused.value.args[0] == ForeignPlace(
@@ -129,21 +134,23 @@ def test_a_start_given_by_name_and_read_from_the_tree_is_given_twice():
         START(V('u')), ("values[Start][VarPath(['u'])]", "read_from[Start] at VarPath(['u'])"))
 
 
-def test_a_per_problem_role_or_one_no_driver_takes_is_refused_from_a_structure():
-    from cottax.consumers.execution.refusals import NoneTakes, NoSlotFor
-    from cottax.core.driven import Steps
-    with pytest.raises(TypeError) as refused:
-        cx.flat.valued(square(), read_from={Steps: {}})
-    assert refused.value.violation == NoSlotFor('Steps')
+def test_a_role_no_driver_takes_is_refused_from_a_structure():
+    '''A report is no datum, and a role nothing here has is none either: neither is read from
+    a structure. (A per-condition datum is refused as `NoSlotFor`: `test_ode_trajectory`.)'''
+    from cottax.consumers.execution.refusals import NoneTakes
+    from cottax.core.conditional import Steps
     with pytest.raises(KeyError) as refused:
-        cx.flat.valued(square(), read_from={cx.Trajectory: {}})
+        cx.flat.resolve(square(), read_from={Steps: {}})
+    assert refused.value.violation == NoneTakes('Steps')
+    with pytest.raises(KeyError) as refused:
+        cx.flat.resolve(square(), read_from={cx.Trajectory: {}})
     assert refused.value.violation == NoneTakes('Trajectory')
 
 
 def test_what_the_tree_gives_is_valued_where_it_was_read():
     tree   = {'u': 1.0, 'z': 9.0, 'r': None}
-    valued = cx.flat.valued(square(), read_from={cx.Inputs: tree, Start: tree})
-    assert valued.values == OrderedMap({V('z'): 9.0, START(V('u')): 1.0})
+    given  = cx.flat.resolve(square(), read_from={cx.Inputs: tree, Start: tree})
+    assert given == OrderedMap({V('z'): 9.0, START(V('u')): 1.0})
 
 
 def test_a_missing_start_is_refused_by_name():
@@ -170,10 +177,10 @@ def test_an_input_of_two_rows_is_missing_once_saying_how_to_give_it():
     assert [(s.place, s.key) for s in assessed.missing] == [(COPIED, Start)]
     assert assessed.missing[0].how == f"`values[Start]` at {purposes.Copy()(V('b'))!r} ({COPIED!r})"
     with pytest.raises(KeyError) as refused:                # what `valued` says is the same
-        assessed.valued()
+        assessed.resolved()
     assert refused.value.violation == Unvalued(assessed.missing[0].how)
     with pytest.raises(KeyError) as refused:
-        cx.flat.valued(model, {cx.Inputs: {'k': 1.0}})
+        cx.flat.resolve(model, {cx.Inputs: {'k': 1.0}})
     assert refused.value.violation == Unvalued(assessed.missing[0].how)
 
 
@@ -185,7 +192,7 @@ def test_what_is_given_twice_is_asked_and_refused_by_valued():
     assert assessed.twice == OrderedMap({START(V('u')): (by_name, at_u)})
     assert assessed.missing == ()
     with pytest.raises(ValueError) as refused:
-        assessed.valued()
+        assessed.resolved()
     assert refused.value.violation == ValuedTwice(START(V('u')), (by_name, at_u))
 
 
@@ -195,7 +202,7 @@ def test_where_each_value_came_from_is_kept():
     assert dict(assessed.sources) == {V('z'): "read_from[Inputs] at VarPath(['z'])",
                                       START(V('u')): "read_from[Start] at VarPath(['u'])"}
     assert assessed.twice == OrderedMap() and assessed.missing == ()
-    assert assessed.valued().values == OrderedMap({V('z'): 9.0, START(V('u')): 1.0})
+    assert assessed.resolved() == OrderedMap({V('z'): 9.0, START(V('u')): 1.0})
 
 
 def test_what_a_structure_holds_is_unread_or_overwritten_where_no_open_slot_reads_it():
@@ -207,6 +214,12 @@ def test_what_a_structure_holds_is_unread_or_overwritten_where_no_open_slot_read
     tree  = {'a': 1.0, 'b': 2.0, 'k': 3.0}                  # a copy reads what it copies
     cycle = cx.flat.assess(_cycle(), read_from={cx.Inputs: tree, Start: tree})
     assert (cycle.unread, cycle.overwritten) == ((), (V('a'),))
+
+
+def test_a_copy_is_addressed_at_what_it_copies_and_no_other_purpose_is_dropped():
+    u, copy = V('u'), purposes.Copy()
+    assert [address(x) for x in (u, copy(u), copy(copy(u)))] == [u, u, u]
+    assert address(START(u)) == START(u) and address(copy(START(u))) == START(u)
 
 
 def test_only_what_was_given_is_assessed():
@@ -225,10 +238,12 @@ def test_a_place_is_read_under_the_key_it_is_given_under():
 
 
 def test_a_place_inside_what_a_slot_reads_whole_is_read():
-    inside = CallableGraph(graph_of({N('f'): implemented(FunctionalNode((V('area', 'x'),), (V('y'),)),
-                                                                 lambda x: x)}))
-    whole  = CallableGraph(graph_of({N('f'): implemented(FunctionalNode((V('area'),), (V('y'),)),
-                                                                 lambda area: area)}))
+    inside = graph_of({N('f'): implemented(FunctionalNode((V('area', 'x'),), (V('y'),)),
+                                                                 lambda x: x)})
+    Runnable.prove(inside)
+    whole = graph_of({N('f'): implemented(FunctionalNode((V('area'),), (V('y'),)),
+                                                                 lambda area: area)})
+    Runnable.prove(whole)
     tree   = {'area': {'x': 1.0, 'w': 2.0}}
     # what is beside the read, inside the area, is not read; all of an area read whole is.
     assert cx.flat.assess(inside, read_from={cx.Inputs: tree}).unread == (V('area', 'w'),)
@@ -238,7 +253,8 @@ def test_a_place_inside_what_a_slot_reads_whole_is_read():
 
 def test_a_start_the_graph_computes_reads_nothing():
     warm = implemented(FunctionalNode((V('z'),), (START(V('u')),)), lambda z: z)
-    graph = CallableGraph(graph_of({**square().graph.graph.definitions, N('warm'): warm}))
+    graph = graph_of({**square().definitions, N('warm'): warm})
+    Runnable.prove(graph)
     tree  = {'u': 1.0, 'z': 9.0}
     assessed = cx.flat.assess(graph, read_from={cx.Inputs: tree, Start: tree})      # `u` is the root find's unknown
     assert (assessed.unread, assessed.overwritten) == ((), (V('u'),))
@@ -248,7 +264,7 @@ def test_a_tree_completed_holds_a_slot_for_what_the_run_computes():
     tree = completed(square(), {'u': 1.0, 'z': 9.0})
     assert tree == {'u': 1.0, 'z': 9.0, 'r': None}             # no slot at the minted start
     assert on_tree(square(), tree)['u'] == pytest.approx(3.0, rel=1e-10)
-    assert completed(square().graph, tree) == tree             # a graph, or a proof of one
+    assert completed(square(), tree) == tree             # a completed tree is complete
 
 
 def test_completing_invents_no_start():

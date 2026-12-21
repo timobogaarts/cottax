@@ -1,9 +1,11 @@
 '''
-A purpose a name is derived for: a `Mint` is a value, its class the purpose, and calling it on
-a name gives the derived name (`Copy()(y)` is `^copy.y`), so it is the `PlaceToPlace` an op is
-handed. How a class of names wears one is its `Minting`, registered by the place.
-'''
+Minting new names from existing ones is in some cases required (i.e. a `Cut`). How to do this can differ 
+per Place type (append/prepend/etc). The interface to this is here: a Mint declares what it is (i.e. a Copy/trajectory/etc) and 
+a Place type how it takes such a Mint and the original name and creates a new one.
 
+An optional capability of a place class: places work without it; a class registering
+`Minting` can derive names.
+'''
 import dataclasses
 from abc import abstractmethod
 from typing import Any
@@ -13,8 +15,10 @@ from .places import Label, Place
 
 
 class Mint(Frozen):
-    '''A purpose, by its class: what a name is derived for. Its spelling (`^copy`) labels a
-    derived name; nothing finds a purpose by it.'''
+    '''A purpose.
+    
+    When a Place/Label type has registered a Minting answer, it can be called to convert a Place to a Place.
+    '''
 
     def __new__(cls, *_: Any, **__: Any) -> 'Mint':
         if cls is Mint:
@@ -23,7 +27,7 @@ class Mint(Frozen):
         return super().__new__(cls)
 
     def __call__[P](self, name: P) -> P:
-        '''`name` in this purpose's namespace: the derived name.'''
+        '''`name` in this purpose's namespace: the derived name (dispatch by Answer)'''
         return minted(self, name)
 
     def __hash__(self) -> int:
@@ -72,7 +76,7 @@ def unminted[P](name: P) -> P:
     return name if mint_of(name) is None else answer(Minting, name).unminted(name)
 
 
-# ---------------------------------------------------------------- the purposes the maths' ops derive names for
+# ---------------------------------------------------------------- the purposes core's ops are handed names for
 
 class Copy(Mint):
     '''A cut's copy of a variable: `^copy.y`.'''
@@ -80,3 +84,8 @@ class Copy(Mint):
 
 class Closure(Mint):
     '''Where a closure of cuts binds: `^closure.<the cycle's first member>`.'''
+
+
+class Initial(Mint):
+    '''Where a state's initial value is read, an ODE's or a recurrence's, unless it is named:
+    `^initial.x`.'''

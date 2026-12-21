@@ -13,10 +13,10 @@ from jax.tree_util import GetAttrKey
 
 from cottax.core import FunctionalNode
 from cottax.core.frozen import OrderedMap
-from cottax.core.maths.plan import Cut, Plan
+from cottax.core.plan import Cut, Plan
 import purposes
 from cottax.pytree.path import NodePath, VarPath
-from cottax.core.realisation import implemented
+from cottax.core.implementation import implemented
 from cottax.consumers.visualization.page import HtmlDoc
 from cottax.consumers.visualization.style import DARK
 from cottax.consumers.visualization.xdsm import render_xdsm_svg, xdsm_struct
@@ -86,16 +86,16 @@ def test_the_key_is_the_pages_and_does_not_pan(sellar):
     assert [e['text'] for e in xdsm['legend']] == ['fixed-point (u = g(u))', 'solved together']
     assert [e['text'] for e in n2['legend']] == [e['text'] for e in xdsm['legend']]
     assert [e['shape'] for e in n2['legend']] == ['hex', 'band']
-    assert '<div class="key"></div><div class="stage">' in _shell(doc)
+    assert '<div class="picks"></div><div class="key"></div><div class="stage">' in _shell(doc)
 
 
 def _cut_closed(sellar):
-    from cottax.relational.rewrites import FixedPointCut
-    return (Plan(sellar) + FixedPointCut((Cut(V('y2'), (N('d1'),), HAT),), purposes.Solve()(N('y2')))).graph
+    from cottax.algebraic.rewrites import FixedPointCut
+    return (Plan(sellar) + FixedPointCut((Cut(V('y2'), (N('d1'),)),), purposes.Solve()(N('y2')))).graph
 
 
 def test_a_plan_is_a_frame_per_prefix(sellar):
-    plan = Plan(sellar) + Cut(V('y2'), (N('d1'),), HAT)
+    plan = Plan(sellar) + Cut(V('y2'), (N('d1'),))
     frames = _frames(render_html(plan, blocks=True))
     assert [f['label'] for f in frames] == ['base', repr(plan.ops[0])]
     assert frames[0]['views'][0]['changed'] == []
@@ -106,7 +106,7 @@ def test_a_plan_is_a_frame_per_prefix(sellar):
 def test_a_picture_two_frames_share_is_shipped_once(sellar):
     '''An op that changes nothing drawn -- here, the same cut undone and redone would --
     costs a frame, not a picture: the frame points at the one already shipped.'''
-    plan = Plan(sellar) + Cut(V('y2'), (N('d1'),), HAT)
+    plan = Plan(sellar) + Cut(V('y2'), (N('d1'),))
     doc = render_html(plan)
     frames, svgs = _frames(doc), _svgs(doc)
     used = {v['svg'] for f in frames for v in f['views']}
@@ -128,6 +128,15 @@ def test_the_names_are_a_css_toggle(sellar):
     assert ' data-nonames' in render_html(sellar, names=False)
 
 
+def test_what_an_op_changed_is_haloed_only_if_asked(sellar):
+    '''A toggle of a plan's page, off unless said.'''
+    plan = Plan(sellar) + Cut(V('y2'), (N('d1'),))
+    assert 'data-toggle="changes" aria-pressed="false"' in _shell(render_html(plan))
+    assert ' data-nochanges' in render_html(plan)
+    assert 'data-toggle="changes" aria-pressed="true"' in _shell(render_html(plan, changes=True))
+    assert 'data-toggle="changes"' not in _shell(render_html(sellar))
+
+
 def test_the_bar_is_fit_the_other_picture_and_the_toggles(sellar):
     shell = _shell(render_html(sellar))
     assert re.findall(r'data-(?:act|toggle)="([a-z]+)"', shell) == ['fit', 'view', 'names', 'colour']
@@ -146,7 +155,7 @@ def test_views_say_which_pictures_and_which_first(sellar):
 
 def test_every_frame_carries_its_n2(sellar):
     '''The same graph as a matrix, a button away: its own picture, its own row order.'''
-    plan = Plan(sellar) + Cut(V('y2'), (N('d1'),), HAT)
+    plan = Plan(sellar) + Cut(V('y2'), (N('d1'),))
     doc = render_html(plan, blocks=True)
     assert _views(doc) == ['XDSM', 'N2']
     for f in _frames(doc):

@@ -7,15 +7,16 @@ from __future__ import annotations
 
 import networkx as nx
 
-from ...core import ExecutableGraph, NestingGraph, Plan
-from ...core import is_driven
-from ...core.realisation import is_implemented
+from ...core import Graph, Plan, Dependencies
+from ...core import ConditionalNode
+from ...core.implementation import is_implemented
 from .lookup import spelling
 from .sequencing import Block, graph_drawn, walk
 from .style import TERRACOTTA, Style, style_of
 from .interface import Formatter
 from .interface_types import Kind
-from .kinds import answered, block_type, by_name, category_of, problem_type_of, ring_stroke
+from .kinds import (answered, block_type, by_name, category_of, part_records,
+                    problem_type_of, ring_stroke)
 from .naming import MARKUP, PlainFormat, marked, shown
 from .svg import xesc
 
@@ -53,28 +54,28 @@ def _palette(style: 'Style | str', kinds: dict[str, tuple[str, str]]) -> dict:
 _BOUNDARY = ('free', 'sink')
 
 
-def networkx_graph(graph: NestingGraph, *, boundary: bool = False) -> nx.DiGraph:
+def networkx_graph(graph: Graph, *, boundary: bool = False) -> nx.DiGraph:
     '''
     The graph as a drawing sees it: a vertex per node (`node`, its definition) and, with
     `boundary`, one per boundary variable (`kind` `'free'` or `'sink'`); each edge carries
     the variables along it (`vars`). Refuses a boundary variable spelt as a node is.
     '''
-    owner = graph.graph.owners
+    owner = Dependencies.of(graph).owner
     g = nx.DiGraph()
     for name in graph.nodes:
         g.add_node(name, node=graph[name])
 
     if boundary:
         labels = {spelling(name) for name in graph.nodes}
-        clash  = {spelling(var) for var in graph.graph.boundary_inputs + graph.graph.boundary_outputs} & labels
+        clash  = {spelling(var) for var in graph.boundary_inputs + graph.boundary_outputs} & labels
         if clash:
             raise ValueError(
                 f'boundary variable(s) {sorted(clash)} are written the same as a node; '
                 f'they cannot both be drawn'
             )
-        for var in graph.graph.boundary_inputs:
+        for var in graph.boundary_inputs:
             g.add_node(var, kind='free', node=None)
-        for var in graph.graph.boundary_outputs:
+        for var in graph.boundary_outputs:
             g.add_node(var, kind='sink', node=None)
 
     for name in graph.nodes:
@@ -92,7 +93,7 @@ def networkx_graph(graph: NestingGraph, *, boundary: bool = False) -> nx.DiGraph
 
     if boundary:
         # One edge per sink, never merged: a sink vertex *is* one variable.
-        for var in graph.graph.boundary_outputs:
+        for var in graph.boundary_outputs:
             g.add_edge(owner[var], var, vars=(var,))
     return g
 
@@ -189,7 +190,7 @@ def _style(data: dict, c: dict) -> tuple[str, str, bool]:
     if node is None:
         return data.get('kind', 'free'), 'boundary', False
     if (kind := problem_type_of(node)) is not None:
-        return kind if kind in c else 'stated', 'h', is_driven(node)
+        return kind if kind in c else 'stated', 'h', isinstance(node, ConditionalNode) and node.driver is not None
 
     shape = 's' if node.reads else 'o'
     return 'node', shape, is_implemented(node)
@@ -250,7 +251,7 @@ def layered_pos(g: nx.DiGraph, *, horizontal: bool = True, sweeps: int = 4) -> d
 
 
 def draw(
-    graph            : NestingGraph | ExecutableGraph | Plan | nx.DiGraph,
+    graph            : Graph | Plan | nx.DiGraph,
     ax               = None,
     *,
     boundary         : bool = True,
@@ -266,7 +267,7 @@ def draw(
     formatter        : Formatter = PlainFormat(),
 ):
     '''
-    Draw a `NestingGraph`, a `Plan`, a proof (each as `graph_drawn` reads it) or an
+    Draw a `Graph`, a `Plan`, a proof (each as `graph_drawn` reads it) or an
     already-built `nx.DiGraph` onto a matplotlib axis (a new one if `ax` is `None`);
     returns the axis.
 
@@ -361,7 +362,7 @@ def draw(
 
 
 def _dot_source(g: nx.DiGraph, *, rankdir: str, formatter: Formatter,
-                style: 'Style | str' = TERRACOTTA, nesting: NestingGraph | None = None,
+                style: 'Style | str' = TERRACOTTA, nesting: Graph | None = None,
                 font: str | None = None, font_size: int = 10, edge_font_size: int = 9,
                 nodesep: float = 0.35, ranksep: float = 0.6, node_margin: str = '0.14,0.08',
                 margin: float | None = None) -> tuple[str, dict[str, object]]:
@@ -426,11 +427,12 @@ def _dot_source(g: nx.DiGraph, *, rankdir: str, formatter: Formatter,
     return '\n'.join(lines), ids
 
 
-def _clusters(graph: NestingGraph, g: nx.DiGraph, vertex, placed: set,
+def _clusters(graph: Graph, g: nx.DiGraph, vertex, placed: set,
               kinds: dict[str, Kind], sty: Style) -> list[str]:
     '''
     Every solve of `graph` as a `cluster`, nested as the solves nest: filled in its band,
-    edged in its ring colour (`ring_stroke`), dashed where no single problem solves it. Its
+    edged in its ring colour (`ring_stroke`), a part of one named and dashed in that
+    solve's colour, dashed grey where no single problem solves it. Its
     members are declared in it and added to `placed`.
     '''
     out : list[str] = []
@@ -447,19 +449,20 @@ def _clusters(graph: NestingGraph, g: nx.DiGraph, vertex, placed: set,
                     placed.add(name)
             out.append(f'{pad}}}')
 
-    count = 0
-    for b in walk(graph):
+    count, blocks = 0, walk(graph)
+    for b, part in zip(blocks, part_records(graph, blocks), strict=True):
         close(b.depth)
-        if not b.solved:                               # a `Run`: nothing solved together
+        if not b.solved and not part:                  # a `Run`: nothing solved together
             continue
-        btype = block_type(b)
-        fill = sty.band(b.depth) or sty.surface
+        btype = part['type'] if part else block_type(b)
+        fill = sty.band(b.level) or sty.surface
         edge = ring_stroke(btype, kinds, sty)
+        name = _dot_label(part['part']) if part else '""'
         count += 1
         pad = '  ' * (b.depth + 1)
         out.append(f'{pad}subgraph cluster_{count} {{')
-        out.append(f'{pad}  style="filled,rounded{"" if answered(btype) else ",dashed"}"; '
-                   f'fillcolor="{fill}"; color="{edge}"; penwidth=1.6; label="";')
+        out.append(f'{pad}  style="filled,rounded{"" if answered(btype) and not part else ",dashed"}"; '
+                   f'fillcolor="{fill}"; color="{edge}"; penwidth=1.6; label={name};')
         inner = set(b.held.nodes) if b.held is not None else set()
         for name in b.nodes:
             if name in g and name not in inner and name not in placed:
@@ -471,7 +474,7 @@ def _clusters(graph: NestingGraph, g: nx.DiGraph, vertex, placed: set,
 
 
 def to_dot(
-    graph            : NestingGraph | ExecutableGraph | Plan | nx.DiGraph,
+    graph            : Graph | Plan | nx.DiGraph,
     *,
     boundary         : bool = True,
     collapse_boundary: bool = False,
@@ -521,7 +524,7 @@ def to_dot(
                        margin=margin)[0]
 
 
-def render(graph: NestingGraph | ExecutableGraph | Plan | nx.DiGraph, **kw):
+def render(graph: Graph | Plan | nx.DiGraph, **kw):
     '''
     `to_dot(graph, **kw)` as a `graphviz.Source`, which Jupyter displays inline as SVG.
     '''

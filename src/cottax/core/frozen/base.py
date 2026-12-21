@@ -1,17 +1,18 @@
 '''
 `Frozen`, the base every frozen dataclass of the graph layer inherits from: `AbstractVar`
 and `AbstractClassVar` as in equinox, without jax; abstract-or-final enforced for them and
-for every method; `checks` accumulated per level rather than overridden.
+for every method; `checks` (per value) and `class_checks` (per concrete class) accumulated
+per level rather than overridden; `converted` fields, which take more than they hold;
+`Marker`, a class named and never built.
 '''
 
 import inspect
 from abc import ABC
-from contextlib import contextmanager
-from contextvars import ContextVar
-from dataclasses import dataclass, fields, replace
-from collections.abc import Callable, Iterator
+from dataclasses import MISSING, dataclass, field, fields
+from collections.abc import Callable, Hashable, Iterator
+import functools
 from functools import cached_property
-from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Self, get_origin
+from typing import TYPE_CHECKING, Annotated, Any, ClassVar, get_origin
 
 if TYPE_CHECKING:
     type AbstractVar[T] = Annotated[T, 'AbstractVar']
@@ -58,10 +59,13 @@ def _is_class_var(annotation) -> bool:
 
 
 def _abstract_kind(annotation) -> 'type | None':
-    '''`AbstractVar`, `AbstractClassVar`, or `None` for an ordinary annotation.'''
+    '''`AbstractVar`, `AbstractClassVar`, or `None` for an ordinary annotation. A marker
+    written as a string (`from __future__ import annotations`) is refused, not taken for a
+    field; any other string (a forward reference) is an ordinary annotation.'''
     if isinstance(annotation, str):
-        if annotation.startswith(('AbstractVar', 'AbstractClassVar')):
-            raise NotImplementedError('a stringified abstract annotation is not supported')
+        if annotation.startswith(('AbstractVar', 'AbstractClassVar', 'PerLevel')):
+            raise NotImplementedError(f'a stringified `{annotation.split("[")[0]}` annotation '
+                                      f'is not supported')
         return None
     if annotation in (AbstractVar, AbstractClassVar):
         raise TypeError(f'`{annotation.__name__}` must be subscripted with the type a final binds')
@@ -69,22 +73,15 @@ def _abstract_kind(annotation) -> 'type | None':
     return origin if origin in (AbstractVar, AbstractClassVar) else None
 
 
-_skipped : ContextVar['frozenset | None'] = ContextVar('skipped', default=frozenset())
-'''The checks not asked at construction: none, some by identity, or `None` for all.'''
-
-
-@contextmanager
-def unchecked(*skipped: Callable[[Any], object]):
-    '''
-    Disable Frozen `checks` for the scope of `with`: the callables in `skipped`, matched by
-    identity, or all if `skipped` is empty.
-    '''
-    token = _skipped.set(None if not skipped else _skipped.get() | frozenset(skipped)
-                         if _skipped.get() is not None else None)
-    try:
-        yield
-    finally:
-        _skipped.reset(token)
+def converted(convert: Callable[[Any], Any], *, default: Any = MISSING, **options: Any) -> Any:
+    '''A field whose value is passed through `convert` at construction, before any check: the
+    class says what it takes beside what it holds (`= converted(as_ordered_map)` takes a dict
+    too). `convert` gives back a value it already converted unchanged, since a copy or a
+    `dataclasses.replace` builds again from the fields. A default is converted once, here;
+    `options` are `dataclasses.field`'s.'''
+    if default is not MISSING:
+        options['default'] = convert(default)
+    return field(metadata={'convert': convert}, **options)
 
 
 class Frozen(ABC):
@@ -95,65 +92,62 @@ class Frozen(ABC):
 
     checks : PerLevel[tuple[Callable[[Any], object], ...]] = ()
     '''
-    Callable [self] -> iterable of violations, which are raised at construction unless skipped (see `unchecked`).
+    Callable [self] -> iterable of violations, raised at construction. A level's checks are
+    asked only once every level above it holds, as a rule group's are; siblings in one level
+    do not assume each other.
     '''
 
-    __per_level__ = frozenset({'checks'})
+    class_checks : PerLevel[tuple[Callable[[type], object], ...]] = ()
+    '''
+    Callable [cls] -> iterable of violations, raised when a concrete class (nothing left
+    abstract) is made, each subclass again; asked level by level as `checks` are.
+    '''
+
+    __per_level__ = frozenset({'checks', 'class_checks'})
     '''The names declared `PerLevel` here and above: what `per_level` may be asked.'''
 
+    __converted__ : ClassVar[tuple[tuple[str, Callable[[Any], Any]], ...]] = ()
+    '''Each `converted` field of the class, with its converter: set once per class.'''
+
     @classmethod
-    def per_level(cls, name: str, derived_first: bool = False) -> 'Iterator[Callable]':
+    def per_level(cls, name: str) -> 'Iterator[Callable]':
         '''
         Get the attribute `name` from each level in the MRO, in order from base to
-        implementation, or the reverse. `name` is one a level declared `PerLevel`.
+        implementation. `name` is one a level declared `PerLevel`.
         '''
         if name not in cls.__per_level__:
             raise TypeError(f'{cls.__name__}.{name} is not declared `PerLevel`, so no level '
                             f'accumulates it')
-        for level in (cls.__mro__ if derived_first else reversed(cls.__mro__)):
+        for level in reversed(cls.__mro__):
             yield from level.__dict__.get(name, ())
 
     def __post_init__(self) -> None:
         '''
-        Run the checks, unless skipped by `unchecked`.
+        Convert each `converted` field, then ask each level's checks, root first. At the first
+        level refusing anything, raise its first violation, carrying all of that level's as
+        `violations` and this value as `refused`; the levels below are not asked.
         '''
-        skipped = _skipped.get()
-        if skipped is None:
-            return
-        for check in type(self).per_level('checks'):
-            if check in skipped:
-                continue
-            for violation in check(self) or ():
-                raise violation.raised
+        for name, convert in type(self).__converted__:
+            object.__setattr__(self, name, convert(getattr(self, name)))
+        _refuse(type(self), 'checks', self)
 
-    def __getstate__(self) -> dict:
-        '''The fields alone: a cached answer in `__dict__` is a memo, not the value, so a
-        pickle or a copy comes back cold -- the same rule the cache follows for
-        equality and the jit key.'''
-        return {f.name: getattr(self, f.name) for f in fields(self)}
-
-    def __setstate__(self, state: dict) -> None:
-        for name, value in state.items():
-            object.__setattr__(self, name, value)
-
-    def _carried(self, **changes) -> 'Self':
-        '''
-        The same value with `changes` in place of those fields, and no rule asked.
-        For delta checking.
-
-        i.e. ._carried(x=1) is like `replace(self, x=1)` but without running checks.
-        '''
-        with unchecked():
-            return replace(self, **changes)
+    def __reduce__(self) -> tuple:
+        '''Rebuilt through the constructor from the fields alone, so a pickle or a copy is
+        checked like any other value and comes back cold: a cached answer in `__dict__` is
+        a memo, not the value -- the same rule the cache follows for equality and the jit
+        key.'''
+        return _rebuilt, (type(self), {f.name: getattr(self, f.name) for f in fields(self) if f.init})
 
     def __init_subclass__(cls, **kwargs) -> None:
         super().__init_subclass__(**kwargs)
 
-        if '__post_init__' in cls.__dict__:
-            raise TypeError(
-                f'{cls.__name__} defines `__post_init__`, which would bypass `Frozen`\'s '
-                f'runner: declare `checks = (...)` instead'
-            )
+        for name in ('__post_init__', '__init__'):
+            if name in cls.__dict__:
+                raise TypeError(
+                    f'{cls.__name__} defines `{name}`, which would bypass `Frozen`\'s '
+                    f'runner: declare `checks = (...)` instead, and build any other way '
+                    f'through a classmethod ending in `cls(...)`'
+                )
 
         # As equinox's `better_dataclass` does it: read through `inspect.get_annotations`
         # and *assign* the filtered dict back, since Python 3.14 (PEP 649) evaluates class
@@ -173,13 +167,27 @@ class Frozen(ABC):
         # `dataclass` writes a `__hash__` on every class without one in its own body, so
         # a hash a level wrote would be shadowed on each final. Carry it down instead: required
         # for properly writing custom jax-allowable hashes.
+        # An `__eq__` a level wrote is carried down too, and comes with a `__hash__` written
+        # beside it: equal values hash equal, which a generated hash over the fields would not
+        # promise against a written equality.
+        if '__eq__' in cls.__dict__:
+            if cls.__dict__.get('__hash__') is None:
+                raise TypeError(f'{cls.__name__} writes `__eq__` without a `__hash__` beside it: '
+                                f'equal values must hash equal, so write both on one level')
+            cls.__written_eq__ = True
         if '__hash__' in cls.__dict__:
             cls.__written_hash__ = cls.__dict__['__hash__']
         elif (written := getattr(cls, '__written_hash__', None)) is not None:
             cls.__hash__ = written
-        # A `__repr__` a level wrote is carried down the same way: `dataclass` leaves it alone.
-        written_repr = any('__repr__' in k.__dict__ for k in cls.__mro__[:-1] if k is not Frozen)
-        dataclass(frozen=True, repr=not written_repr)(cls)
+        # A `__repr__` a level wrote is carried down the same way, marked as the hash is: the
+        # one `dataclass` generated on a level above is in its `__dict__` too, and over that
+        # level's fields only, so it is never carried.
+        if '__repr__' in cls.__dict__:
+            cls.__written_repr__ = True
+        dataclass(frozen=True, eq=not getattr(cls, '__written_eq__', False),
+                  repr=not getattr(cls, '__written_repr__', False))(cls)
+        cls.__converted__ = tuple((f.name, f.metadata['convert']) for f in fields(cls)
+                                  if f.init and 'convert' in f.metadata)
         # The hash `dataclass` generated, over the eq fields, computed once per instance:
         # a value is frozen, so the memo can never be stale, and it lives in `__dict__`
         # like every cached query. A hash a level wrote is left as it is.
@@ -205,6 +213,25 @@ class Frozen(ABC):
                 f'{cls.__name__} rebinds {", ".join(sorted(rebound))}, which a level above it '
                 f'already bound: an `AbstractClassVar` is bound once, by a final'
             )
+        if not inspect.isabstract(cls):       # `dataclass` brought its abstract methods up to date
+            _refuse(cls, 'class_checks', cls)
+
+
+def _refuse(cls: type, name: str, subject: Any) -> None:
+    '''Ask each level's `name` checks of `subject`, root first. At the first level refusing
+    anything, raise its first violation, carrying all of that level's as `violations` and
+    `subject` as `refused`; the levels below are not asked.'''
+    for level in reversed(cls.__mro__):
+        found = [v for check in level.__dict__.get(name, ()) for v in check(subject)]
+        if found:
+            exception = found[0].raised
+            exception.violations, exception.refused = tuple(found), subject
+            raise exception
+
+
+def _rebuilt(cls: type, state: dict) -> Any:
+    '''What a pickle or a copy of a `Frozen` calls: `cls(**state)`, checks and all.'''
+    return cls(**state)
 
 
 def _cached_hash(self) -> int:
@@ -215,6 +242,26 @@ def _cached_hash(self) -> int:
     except KeyError:
         memo['_frozen_hash'] = value = self.__field_hash__()
         return value
+
+class remembered[T]:
+    '''
+    A cached property for a function defined off the class: `fn(value, *key)`, remembered
+    on `value` itself (its `__dict__`, so it lives and dies with the value; a copy or a
+    pickle starts empty). The answer must depend on `value` and `key` alone (a pure
+    function).
+    '''
+
+    def __init__(self, fn: Callable[..., T]) -> None:
+        self.fn = fn
+        functools.update_wrapper(self, fn)
+
+    def __call__(self, value: Any, *key: Hashable) -> T:
+        memo = value.__dict__.setdefault('_remembered', {})
+        try:
+            return memo[(self, *key)]
+        except KeyError:
+            memo[(self, *key)] = answer = self.fn(value, *key)
+            return answer
 
 
 def _implementation(value: object) -> 'Callable | None':
@@ -274,3 +321,11 @@ def _refuse_joined_twice(cls: type) -> None:
                     f'implement `{name}`: a level implements a name once. Make it abstract on '
                     f'a level both share, or implement it on one of them only'
                 )
+
+
+class Marker(Frozen):
+    '''Named by its class and never built, compared by identity: a relation's kind, a role,
+    a driver family. Its class variables say what it is; it has no fields.'''
+
+    def __new__(cls, *args: Any, **kwargs: Any) -> 'Marker':
+        raise TypeError(f'{cls.__name__} is a marker, not a value: name the class, never build it')

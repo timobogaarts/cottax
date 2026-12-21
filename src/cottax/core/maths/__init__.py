@@ -1,64 +1,60 @@
 r'''
-The mathematics: what a well-formed value is, said without naming a concrete type.
+The mathematics: the graph, and what can be said of it alone -- what a well-formed one is,
+said without naming a concrete type. No edit of one (`plan/`), and no concrete condition
+node (`conditional/`): a condition node is read through `AbstractConditionalNode`'s names.
 
 Dependency:
 
 places      frozen/          (places: Place, Label, PlaceToPlace, the prefix order;
- ||          ||               frozen/: the frozen values, and what a check yields)
- ||-------> mints            (Mint, a purpose a name is derived for; Minting, how a
- ||          ||               class of names wears one)
+ ||          ||               frozen/: the frozen values, what a check yields, `remembered`)
  \/          \/
-definition <-'               (NodeDefinition; Attribute, what a node carries opaquely)
- ||-----------
- \/          \/
-kinds       graph            (kinds: FunctionalNode; AbstractConditionalNode, what every rule
- ||          ||               reads of a condition node: its four names;
- ||          ||               graph: the bindings and the theory over them; no kind named)
- \/          ||
-conditional  ||              (Condition, the value a condition node states; Attachment, places
- ||          ||               attached to it -- a driver; ConditionalNode, holding both, the
- ||          ||               attachment's places joining the outside names; the join of two)
- \/          \/
-nesting <----'               (has a graph, and the nesting over it; `contract`, which builds
-                              a `FunctionalNode` per block; ProvedGraph, a proof's base)
- ||-------> dispatch         (the one `Answer` for a graph's places, or its node names)
- ||-------> valued           (GraphWithValues: a proved graph and a value at each input)
- ||------------------------
- \/         \/            \/
-plan/      cut_rules     executable      (plan/: algebra -> primitive -> ops, the edits as
-                          ||              records; cut_rules: which couplings a cut opens,
-                          ||              per functional cycle: CutRule and its finals;
-                          ||              executable: the structural proof -- cycles,
-                          \/              problems, and every problem's edges against its cycle)
-                         steps           (SteppedExecutableGraph: the steps, every interior the
-                                          same proof; a level below it checks each node)
+definition <-'               (NodeDefinition; Attribute(s), what a node or a place carries)
+ ||
+ \/
+kinds                        (FunctionalNode; AbstractConditionalNode, what every rule reads
+ ||                           of a condition node: its four names)
+ \/
+graph                        (Graph, the one stored graph: definitions, `within` and `places`, checked
+ ||                           at nothing; what is read off the bindings)
+ \/
+rules                        (Rules, per_node_check: what is proved of a graph, as classes;
+ ||                           Group.check / Group.prove, the answer remembered on the graph)
+ \/
+valid                        (Valid: ValidNesting, the nesting's three rules, and
+ ||                           ValidDependencies, the bindings' two -- each view asks its own)
+ \/
+dependencies                 (`Dependencies.of(graph)`, the view of the owner, edges, components,
+ ||                           order, reachability)
+ \/
+nesting                      (`Nesting.of(graph)`, the view of the outermost enclosers, what each
+ ||                           is nested in, its cycle and interior)
+ \/
+executable                   (the structural proof, a group implying Valid: cycles,
+ ||                           enclosers, and every encloser's edges against its cycle; outline)
+ \/
+steps                        (`Schedule.of(graph)`, the view of the steps in order: a Run per
+                              node, an Enclosed per cycle, holding its interior's schedule)
+
+Beside the chain, each over what it names:
+mints     (over places: an optional capability -- a purpose a name is derived for, `Mint`,
+           and how a class of names wears one, `Minting`)
+answers   (over graph: the one `Answer` for a graph, by its place class or its label class)
 
 '''
 
 from .places import (
-    Label, Place, PlaceToPlace, comparable, comparables_in, prefixes,
+    Label, Place, PlaceOfNode, PlaceToPlace, comparable, comparables_in,
 )
-from .mints import Closure, Copy, Mint, Minting, mint_of, minted, unminted
 from .definition import (
-    Attribute, NodeDefinition, Renaming, relabelled, misfits, with_attributes,
-    without_attribute,
+    Attribute, Attributes, NodeDefinition, Renaming, relabelled,
 )
-from .kinds import AbstractConditionalNode, FunctionalNode, is_encloser, enclosers
-from .conditional import Attachment, Condition, ConditionalNode, is_driven, kind_of
-from .graph import AbstractGraph
-from .nesting import NestingGraph, ProvedGraph
-from .dispatch import answer_for_labels, answer_for_places
-from .valued import GraphWithValues
-from .plan import (
-    Plan, ComposedOp, GraphOp, StagedOp, refusals,
-    Rebind, Rebinding, Combine, Cut, Delete, Insert, Nest, Redefine, Rename, Replace, Rewire,
-    SetOwnsInside, SetAttribute, RemoveAttribute,
-    Unnest,
-)
-from .executable import ExecutableGraph, body_of
-from .steps import Run, Solve, Step, SteppedExecutableGraph
-from .cut_rules import (
-    ByName, CutRule, GaussSeidel, GaussSeidelMinimal, GaussSeidelOrdered, Jacobi, NoCuts, Sweep,
-    Opened, ToCut, coupling_reads, cuts_per_cycle, gauss_seidel, minimal_feedback_order,
-    per_functional_cycle,
-)
+from .kinds import AbstractConditionalNode, FunctionalNode, enclosers, owns_inside
+from .graph import Box, Graph, View
+from .rules import Rules, per_node_check
+from .valid import Valid, ValidDependencies, ValidNesting
+from .dependencies import Dependencies
+from .nesting import Nesting
+from .executable import Executable, body, outline
+from .steps import Enclosed, Run, Schedule, Step
+from .mints import Closure, Copy, Initial, Mint, Minting, mint_of, minted, unminted
+from .answers import answer_for_labels, answer_for_places

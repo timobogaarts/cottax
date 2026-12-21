@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Mapping
-from ...core import NestingGraph, ExecutableGraph, Plan
+from ...core import Graph, Plan
 
 from .interface import Formatter
 from .lookup import spell_plain  # noqa: F401  (imported from here by the docs)
@@ -34,7 +34,7 @@ def xdsm_css(sty: Style, levels: int = RING_LEVELS) -> str:
     `sty` as the XDSM's stylesheet, colours only: `BASE_CSS` states the structure. The
     class names are `render_xdsm_svg`'s -- `.diag` a model, `.data` a coupling, `.ext`
     a boundary box, `.group` a solve ring's band (`.group-l<d>` its depth,
-    `.group-nested` below the top), `.group-ff` a block run in order. A problem's
+    `.group-nested` below the top), `.group-part` a part of a solve, `.group-ff` a block run in order. A problem's
     hexagon and a solve ring's contour are coloured on the shape, not here.
     '''
     weight = 600 if sty.bold else 'normal'
@@ -57,6 +57,7 @@ def xdsm_css(sty: Style, levels: int = RING_LEVELS) -> str:
     for depth in range(1, levels):
         if (fill := sty.band(depth)) is not None:
             css.append(f'.group.group-nested.group-l{depth}{{fill:{fill}}}')
+    css.append('.group-part{fill:none;stroke-dasharray:5 4}')       # shaded as what holds it
     css.append(f'.group-ff{{fill:none;stroke:{sty.run_ring or "none"}}}')
     return ''.join(css)
 
@@ -106,9 +107,9 @@ def stylesheet(sty: Style, *, follow_system: bool, css: str, font: str | None,
 
 
 def render_xdsm_svg(
-    graph : NestingGraph | ExecutableGraph | Plan | dict,
+    graph : Graph | Plan | dict,
     *,
-    blocks : bool | ExecutableGraph = False,
+    blocks : bool = False,
     file_name      : str = 'xdsm',
     outdir         : str = '.',
     style          : Style | str = TERRACOTTA,
@@ -150,10 +151,10 @@ def render_xdsm_svg(
     result leaving to the bottom-right one. Returns an `SvgDoc`, whose `.cell` is the widest
     step column and tallest row used and `.size` the drawing's `(width, height)`.
 
-    `graph`: a `NestingGraph`, a `Plan` (its graph), a proof (its graph, ringed as proved)
+    `graph`: a `Graph`, a `Plan` (its graph), a proof (its graph, ringed as proved)
     or an `xdsm_struct` already built.
-    `blocks`: ring every solve, and order the diagonal to run order (an `ExecutableGraph`:
-    ring as that proof has it); otherwise the diagonal is binding order.
+    `blocks`: ring every solve, and order the diagonal to run order; otherwise the diagonal
+    is binding order.
     `file_name`, `outdir`, `write`: with `write=True`, also write
     `<outdir>/<file_name>.svg` (`.path`).
     `style`: a `Style` or a name in `STYLES`.

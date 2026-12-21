@@ -8,47 +8,47 @@ fixtures and helpers here are shared with `test_mdao_architectures.py`.
 import pytest
 from jax.tree_util import GetAttrKey
 
-from cottax.core import FunctionalNode, is_encloser
-from cottax.relational import Min, Objective
-from cottax.core.maths.executable import ExecutableGraph
-from cottax.core.maths.plan import Cut, Nest, Plan
+from cottax.core import FunctionalNode, owns_inside, Nesting
+from cottax.algebraic import Min, Objective
+from cottax.core.maths.executable import Executable
+from cottax.core.plan import Cut, Nest, Plan
 from cottax.core.frozen import violations
-from cottax.core.realisation import implemented
+from cottax.core.implementation import implemented
 from cottax.consumers.architectures import IDF, MDF, SAND
-from cottax.core.maths.cut_rules import (
+from cottax.consumers.architectures.cut_rules import (
     ByName, CutRule, GaussSeidel, GaussSeidelMinimal, GaussSeidelOrdered, Jacobi, NoCuts,
     coupling_reads, cuts_per_cycle, gauss_seidel, minimal_feedback_order, per_functional_cycle,
 )
 from cottax.consumers.architectures import AtFirstMember, CloseFunctionalCycles, closed
-from cottax.relational.consumers.architectures import FixedPointClosing
+from cottax.algebraic.consumers.architectures import FixedPointClosing
 import purposes
 from cottax.core.frozen import OrderedMap
 from cottax.pytree.path import NodePath, VarPath
-from cottax.relational import Eq, Le, Relation, RelationalCondition, is_optimise
-from cottax.core.maths.plan import Combine
-from cottax.relational.rewrites import FixedPointCut
+from cottax.algebraic import Eq, Le, Relation, AlgebraicCondition, is_optimise
+from cottax.consumers.architectures import Combine
+from cottax.algebraic.rewrites import FixedPointCut
 from cottax.consumers.visualization.sequencing import Run, Solve, entries
-from graphs import graph_of
+from graphs import functional, graph_of
 
 HAT, MINT_MDA = purposes.Copy(), purposes.Closure()
 
 
-def optimise(objective, unknowns, inequalities=()) -> RelationalCondition:
-    return RelationalCondition(tuple(Relation(g, None, Le) for g in inequalities),
+def optimise(objective, unknowns, inequalities=()) -> AlgebraicCondition:
+    return AlgebraicCondition(tuple(Relation(g, None, Le) for g in inequalities),
                                (Objective(objective, Min),), unknowns, ())
 
 
-def root_find(conditions, unknowns) -> RelationalCondition:
-    return RelationalCondition(tuple(Relation(c, None, Eq) for c in conditions), (), unknowns, ())
+def root_find(conditions, unknowns) -> AlgebraicCondition:
+    return AlgebraicCondition(tuple(Relation(c, None, Eq) for c in conditions), (), unknowns, ())
 
 
-def fixed_point(conditions, unknowns) -> RelationalCondition:
-    return RelationalCondition(tuple(Relation(u, c, Eq) for u, c in zip(unknowns, conditions)),
+def fixed_point(conditions, unknowns) -> AlgebraicCondition:
+    return AlgebraicCondition(tuple(Relation(u, c, Eq) for u, c in zip(unknowns, conditions)),
                                (), unknowns, ())
 
 
-def requirement(condition, op=Le) -> RelationalCondition:
-    return RelationalCondition((Relation(condition, None, op),), (), (), ())
+def requirement(condition, op=Le) -> AlgebraicCondition:
+    return AlgebraicCondition((Relation(condition, None, op),), (), (), ())
 
 
 def V(*keys) -> VarPath:
@@ -74,17 +74,17 @@ def blocks(g):
 
 def cyc(g, *nodes):
     '''A block as the graph a rule reads: owns and reads, no nesting.'''
-    return g.graph.subgraph(nodes)
+    return g.subgraph(nodes)
 
 
 def bodies(g):
     '''The function nodes of `g`, as a rule sees them under `Bodies()`.'''
-    return g.graph.subgraph(n for n, d in g.definitions.items() if not is_encloser(d))
+    return g.graph.subgraph(n for n, d in g.definitions.items() if not owns_inside(d))
 
 
 OPT, D1, D2 = N('opt'), N('D1'), N('D2')
 H12 = (N('h1'), N('h2'))
-CLOSING = FixedPointClosing(HAT, AtFirstMember(MINT_MDA))
+CLOSING = FixedPointClosing(AtFirstMember(MINT_MDA))
 __all__ = ['optimise', 'root_find', 'fixed_point', 'requirement', 'V', 'N', 'call', 'names',
            'blocks', 'cyc', 'bodies', 'OPT', 'D1', 'D2', 'H12', 'HAT', 'MINT_MDA', 'CLOSING', 'Y2_MDA',
            'mdf', 'idf', 'sand', 'sellar', 'implicit', 'two_cycles', 'through_explicit']
@@ -178,8 +178,8 @@ def test_coupling_reads_holds_nothing_back(implicit):
     cycle = cyc(implicit, D1, N('h1'), D2, N('h2'))
     assert coupling_reads(cycle) == {V('r1'): (N('h1'),), V('y1'): (D1, D2),
                                      V('r2'): (N('h2'),), V('y2'): (D1, D2)}
-    folded = implicit.contract(((N('h1'), D1), (N('h2'), D2)))
-    assert coupling_reads(folded.graph) == {V('z'): (D1, D2, N('obj')),
+    folded = implicit.contracted({D1: (N('h1'), D1), D2: (N('h2'), D2)}, functional)
+    assert coupling_reads(folded) == {V('z'): (D1, D2, N('obj')),
                                             V('y1'): (D2, N('obj'), N('con')),
                                             V('y2'): (D1, N('obj')),
                                             V('f'): (OPT,), V('g'): (OPT,)}
@@ -232,8 +232,8 @@ def test_the_minimal_order_opens_fewest():
         N('a'): call(['vc'], ['va']),
         N('b'): call(['va'], ['vb']),
     }))
-    assert len(gauss_seidel(g.graph, g.nodes)) == 2
-    assert len(gauss_seidel(g.graph, minimal_feedback_order(g.graph, 18))) == 1
+    assert len(gauss_seidel(g, g.nodes)) == 2
+    assert len(gauss_seidel(g, minimal_feedback_order(g, 18))) == 1
     (group,) = per_functional_cycle(g, GaussSeidelMinimal(18))
     assert len(group) == 1
     with pytest.raises(ValueError, match='exact order search'):
@@ -250,7 +250,7 @@ def test_bodies_is_the_rule_over_the_function_nodes(sellar, implicit):
     assert per_functional_cycle(sellar, Jacobi()) == ({V('y1'): (D2,), V('y2'): (D1,)},)
     assert per_functional_cycle(implicit, Jacobi()) == ()          # all of it is state coupling
     g = graph_of(OrderedMap({**dict(sellar.definitions),
-                          N('req'): RelationalCondition((Relation(V('y1'), None, Le),), (), (), ())}))
+                          N('req'): AlgebraicCondition((Relation(V('y1'), None, Le),), (), (), ())}))
     assert per_functional_cycle(g, GaussSeidel()) == per_functional_cycle(sellar, GaussSeidel())
 
 
@@ -264,8 +264,8 @@ def test_a_leaf_rule_takes_one_cycle_as_one_closure(two_cycles):
 
 def test_a_closing_makes_one_closure_of_one_group():
     op = CLOSING((D1, D2), {V('y1'): (D2,), V('y2'): (D1,)})
-    assert op == FixedPointCut((Cut(V('y1'), (D2,), HAT), Cut(V('y2'), (D1,), HAT)), MINT_MDA(D1))
-    assert repr(CLOSING) == 'closing(^copy, at_first_member(^closure))'
+    assert op == FixedPointCut((Cut(V('y1'), (D2,)), Cut(V('y2'), (D1,))), MINT_MDA(D1))
+    assert repr(CLOSING) == 'closing(at_first_member(^closure))'
 
 
 def test_closures_records_a_rule(sellar):
@@ -274,8 +274,8 @@ def test_closures_records_a_rule(sellar):
     op = CloseFunctionalCycles(GaussSeidel(), CLOSING)
     other = graph_of(OrderedMap({**dict(sellar.definitions), D2: call(['z', 'y1', 'w'], ['y2']),
                               N('W'): call(['y2'], ['w'])}))
-    assert [len(c.cuts) for c in op.composed(sellar)] == [1]
-    assert [len(c.cuts) for c in op.composed(other)]  == [2]
+    assert [len(c.cuts) for c in op._ops(sellar)] == [1]
+    assert [len(c.cuts) for c in op._ops(other)]  == [2]
     g = (Plan(sellar) + op).graph
     assert names(g.nodes) == names(sellar.nodes) + ['^closure.D1']
     assert g[Y2_MDA].condition.unknowns == (HAT(V('y2')),)
@@ -285,7 +285,7 @@ def test_closures_records_a_rule(sellar):
 def test_a_closure_is_named_after_its_cycle_not_its_rule(sellar):
     '''Whichever reader a rule cuts first, the closure binds at the cycle's first member.'''
     for rule in (GaussSeidel(), Jacobi(), GaussSeidelOrdered((D2, D1))):
-        (op,) = CloseFunctionalCycles(rule, CLOSING).composed(sellar)
+        (op,) = CloseFunctionalCycles(rule, CLOSING)._ops(sellar)
         assert op.at == Y2_MDA
 
 

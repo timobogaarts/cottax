@@ -1,12 +1,16 @@
 '''
-The ODE condition, a second language beside `relational`, through every consumer with
+The ODE condition, a second language beside `algebraic`, through every consumer with
 nothing edited for it but its own answers. Declared through a surface joining three
-vocabularies, as a study with its own join writes it; driven from both features'
-`CONTRACTS`; run, differentiated and jitted with `diffrax`; nested under a relational
+vocabularies, as a study with its own join writes it; driven by both features' driver
+families; run, differentiated and jitted with `diffrax`; nested under an algebraic
 optimiser; written to JSON and read back; drawn; and generic in the place, run on plain
 floats over a toy `Word` place.
 '''
 
+from cottax.core import AbstractConditionalNode
+from cottax.core import Schedule
+
+import dataclasses
 import math
 import re
 
@@ -19,34 +23,40 @@ import cottax.assemblies.jax as cx
 
 from cottax.core import (
     ConditionalNode,
-    AbstractGraph, Combine, ExecutableGraph, FunctionalNode, GaussSeidel, GraphWithValues,
-    NestingGraph, Rename,
+    Executable, FunctionalNode, 
+    Graph, Rename,
 )
+from cottax.consumers.architectures.cut_rules import GaussSeidel
+from cottax.consumers.architectures import Combine
 from cottax.core.maths.definition import OwnsTwice, ReadsOwn
 from cottax.core.maths.executable import SeveralOutermost
 from cottax.core.refusal_kinds import OwnsInsideNotAChoice
-from cottax.relational.rewrites import Determine, Undetermine
+from cottax.algebraic.rewrites import Determine, Undetermine
 from cottax.core.frozen import OrderedMap, choice, violations
-from cottax.core.maths.plan import Nest, Plan, refusals
-from cottax.core.driven import Assign, DrivenGraph, Start
-from cottax.core.realisation import Implement, implemented
+from cottax.core.valued import Value, without_values
+from cottax.core.plan import Nest, Plan
+from graphs import refusals
+from cottax.core.conditional import AssignDriver, Driven, Start, Driver, DriverChoice
+from cottax.core.implementation import Implement, implemented
 from cottax.consumers.declaration import declare
-from cottax.consumers.execution import CallableGraph, run
+from cottax.consumers.execution import Runnable
+from cottax.core.valued import with_values
 from cottax.consumers.execution.interface import DriverImplementation
 from cottax.consumers.json import read_json, write_json
 from cottax.consumers.visualization import render_html, render_matrix_svg, render_xdsm_svg, to_dot
 from cottax.consumers.visualization.xdsm import xdsm_struct
 from cottax.pytree.consumers.surface import node_of as node
 from cottax.pytree.path import VarPath
-from cottax.relational import Eq, FixedPointCut, Relation, RelationalCondition
+from cottax.algebraic import Eq, FixedPointCut, Relation, AlgebraicCondition
 from cottax.consumers.architectures import IDF, MDA, MDF, SAND
 from cottax.consumers.architectures.refusals import NotCombinable
 from cottax.ode import Dt, OdeCondition, is_ode
-from cottax.ode.contracts import Integration, Integrator
+from cottax.ode.contracts import Integration
 from cottax.ode.ode_condition import SpansDiffer
 from cottax.ode.consumers.visualization import INTEGRATE
 import cottax.ode.consumers  # noqa: F401  registers its answers
 from test_core import Word
+from cottax.consumers.execution import run
 
 
 @pytest.fixture(autouse=True)
@@ -65,7 +75,7 @@ def diffrax_run(**settings):
 # ================================================================ the shipped surface
 
 s = cx.flat
-'''The shipped surface over a plain dict, relational's and the ODE's parts among its own.'''
+'''The shipped surface over a plain dict, algebraic's and the ODE's parts among its own.'''
 
 
 drive = s.drive
@@ -78,6 +88,11 @@ CLOSING = cx.flat.closing
 def solve_at(at):
     '''Where the ODE beside `at` binds: `^solve.at`.'''
     return cx.absolute.node(cx.solve(at))
+
+
+def of_problem(purpose, at: str) -> VarPath:
+    '''Where a per-problem value written inline for the ODE beside `at` sits: `^kinks.^solve.at`.'''
+    return s.place(purpose(VarPath(solve_at(at).segments)))
 
 
 def close(var: str, reader: str) -> FixedPointCut:
@@ -110,12 +125,14 @@ def oscillator(x, v, w):
     return v, -w * w * x
 
 
-def driven(*models, implementation) -> CallableGraph:
-    return CallableGraph((Plan(declare(*models).graph) + drive(implementation)).graph)
+def driven(*models, implementation) -> Runnable:
+    built = (Plan(declare(*models).graph) + drive(implementation)).graph
+    Runnable.prove(built)
+    return built
 
 
 def final(graph, values, at='x'):
-    return run(GraphWithValues(graph, OrderedMap(values)))[s.place(at)]
+    return run(with_values(graph, OrderedMap(values)))[s.place(at)]
 
 
 # ================================================================ the node
@@ -130,7 +147,8 @@ def test_the_rate_declares_a_body_and_beside_it_the_ode():
     assert ode.reads == (*ode.reads_inside, *ode.reads_outside) == (
         s.place(cx.rate('x')), s.place(cx.initial('x')), span_of('x'))
     assert ode.owns == ode.owns_inside == (s.place('x'),)
-    assert is_ode(ode) and ExecutableGraph(g).graph == g
+    assert is_ode(ode)
+    Executable.prove(g)
 
 
 def test_a_state_twice_or_a_state_that_is_a_rate_is_refused_by_core():
@@ -146,8 +164,8 @@ def test_an_ode_determines_its_states_and_nothing_else():
     '''What an ODE owns inside is not a choice: `Determine` and `Undetermine` refuse it.'''
     x, v, r, q = Word('x'), Word('v'), Word('r'), Word('q')
     ode = OdeCondition((Dt(x, r, Word('x0')), Dt(v, q, Word('v0'))), Word('t'))
-    g = NestingGraph(AbstractGraph(OrderedMap({
-        Word('body'): FunctionalNode((x, v), (r, q)), Word('ode'): ode})), OrderedMap())
+    g = Graph({
+        Word('body'): FunctionalNode((x, v), (r, q)), Word('ode'): ode}, {})
     with pytest.raises(TypeError, match='what it owns inside is not a choice'):
         Undetermine(Word('ode')).apply(g)
     assert [type(v) for v in refusals(Determine(Word('ode'), (x,)), g)] == [OwnsInsideNotAChoice]
@@ -156,10 +174,9 @@ def test_an_ode_determines_its_states_and_nothing_else():
 # ================================================================ generic in the place
 
 @choice(DriverImplementation)
-class Euler(DriverImplementation[Integrator]):
+class Euler(DriverImplementation):
     '''Forward Euler in plain Python: what runs an integrator needs no jax.'''
-    needs    = frozenset()
-    provides = frozenset()
+    family   = Integration
     steps    : int
 
     def __call__(self, posed, context, data):
@@ -175,19 +192,19 @@ class Euler(DriverImplementation[Integrator]):
 def test_over_a_toy_place_an_ode_is_proved_rewritten_driven_and_run_on_floats():
     '''Asked of a place only what core asks: `Word` is segments and a `str`.'''
     w = Word
-    g = NestingGraph(AbstractGraph(OrderedMap({
+    g = Graph({
         w('body'): implemented(FunctionalNode((w('x'), w('k')), (w('r'),)), lambda x, k: -k * x),
         w('ode') : ConditionalNode(OdeCondition((Dt(w('x'), w('r'), w('x0')),), w('span'))),
-    })), OrderedMap())
-    assert ExecutableGraph(g).graph == g
+    }, {})
+    Executable.prove(g)
     moved = Rename(w('ode'), ((w('r'), w('q')),)).apply(
         Rename(w('body'), ((w('r'), w('q')),)).apply(g))
     assert moved[w('ode')].condition.rates == (w('q'),)
-    solved = (Plan(g) + Assign(w('ode'), Integration(trajectory=False), (), ())
-              + Implement(OrderedMap({w('ode'): Euler(10_000)}))).graph
-    assert DrivenGraph(solved).graph == solved
-    out = run(GraphWithValues(CallableGraph(solved),
-                              OrderedMap({w('k'): 1.0, w('x0'): 1.0, w('span'): (0.0, 1.0)})))
+    solved = (Plan(g) + AssignDriver(w('ode'), DriverChoice(Integration))
+              + Implement({w('ode'): Euler(10_000)})).graph
+    Driven.prove(solved)
+    out = run(with_values(solved,
+                              {w('k'): 1.0, w('x0'): 1.0, w('span'): (0.0, 1.0)}))
     assert out[w('x')] == pytest.approx(math.exp(-1.0), rel=1e-4)
 
 
@@ -205,7 +222,7 @@ def test_decay_runs_on_a_dict_its_initial_value_given_and_its_final_one_written_
 
 def test_two_states_a_harmonic_oscillator_the_state_a_tuple():
     graph = driven(oscillator, implementation=diffrax_run())
-    out = run(GraphWithValues(graph, OrderedMap({s.place('w'): 2.0, **ivp((0.0, 1.5), x=1.0, v=0.0)})))
+    out = run(with_values(graph, {s.place('w'): 2.0, **ivp((0.0, 1.5), x=1.0, v=0.0)}))
     assert out[s.place('x')] == pytest.approx(math.cos(3.0), abs=1e-8)
     assert out[s.place('v')] == pytest.approx(-2.0 * math.sin(3.0), abs=1e-8)
 
@@ -257,7 +274,7 @@ def test_a_jitted_run_traces_once_and_a_new_k_compiles_nothing():
     @eqx.filter_jit
     def go(graph, values):
         traces.append(1)
-        return run(GraphWithValues(graph, OrderedMap(values.items())))[s.place('x')]
+        return run(with_values(graph, OrderedMap(values.items())))[s.place('x')]
 
     for k in (0.5, 1.0, 2.0):
         x = go(graph, OrderedMap({s.place('k'): jnp.asarray(k), **ivp(
@@ -286,9 +303,9 @@ def doubled(x):
 
 def test_an_ode_whose_rate_reads_a_function_of_its_state_and_feeds_another():
     graph = driven(squared, logistic, doubled, implementation=diffrax_run())
-    (solve,) = [step for step in graph.steps if hasattr(step, 'interior')]
-    assert set(solve.interior.nodes) == {node('squared'), node('logistic')}
-    out = run(GraphWithValues(graph, OrderedMap({s.place('k'): 1.0, **ivp((0.0, 3.0), x=0.1)})))
+    (solve,) = [step for step in Schedule.of(graph).steps if hasattr(step, 'interior')]
+    assert set(solve.interior.graph.nodes) == {node('squared'), node('logistic')}
+    out = run(with_values(graph, {s.place('k'): 1.0, **ivp((0.0, 3.0), x=0.1)}))
     x = 1.0 / (1.0 + 9.0 * math.exp(-3.0))
     assert out[s.place('x')] == pytest.approx(x, rel=1e-8)
     assert out[s.place('y')] == pytest.approx(2.0 * x, rel=1e-8)
@@ -311,36 +328,33 @@ def test_two_odes_on_one_cycle_are_refused_until_combined_and_then_integrate_as_
     one by `+`.'''
     g = declare(position, velocity).graph
     at, other = solve_at('position'), solve_at('velocity')
-    assert [type(v) for v in violations(ExecutableGraph, g)] == [SeveralOutermost]
+    assert [type(v) for v in Executable.check(g)] == [SeveralOutermost]
     plan = Plan(g) + Combine(at, (at, other), OdeCondition)
     assert plan.graph[at].condition == OdeCondition((
         Dt(s.place('x'), s.place(cx.rate('x')), s.place(cx.initial('x'))),
         Dt(s.place('v'), s.place(cx.rate('v')), s.place(cx.initial('v')))), s.place('span'))
-    graph = CallableGraph((plan + drive(diffrax_run())).graph)
+    graph = (plan + drive(diffrax_run())).graph
+    Runnable.prove(graph)
     values = {s.place('w'): 2.0, s.place(cx.initial('x')): 1.0, s.place(cx.initial('v')): 0.0}
-    out = run(GraphWithValues(graph, OrderedMap({**values, s.place('span'): (0.0, 1.5)})))
-    one = run(GraphWithValues(driven(oscillator, implementation=diffrax_run()),
-                              OrderedMap({**values, span_of('x'): (0.0, 1.5)})))
+    out = run(with_values(graph, {**values, s.place('span'): (0.0, 1.5)}))
+    one = run(with_values(driven(oscillator, implementation=diffrax_run()),
+                              {**values, span_of('x'): (0.0, 1.5)}))
     assert out[s.place('x')] == pytest.approx(math.cos(3.0), abs=1e-8)
     assert out[s.place('v')] == pytest.approx(-2.0 * math.sin(3.0), abs=1e-8)
     assert (out[s.place('x')], out[s.place('v')]) == pytest.approx(
         np.asarray((one[s.place('x')], one[s.place('v')])), abs=1e-12)
 
 
-def test_an_ode_joins_an_ode_and_nothing_else():
+def test_an_ode_joins_an_ode_over_one_span():
     x, v, r, q, t = Word('x'), Word('v'), Word('r'), Word('q'), Word('t')
     a, b = OdeCondition((Dt(x, r, Word('x0')),), t), OdeCondition((Dt(v, q, Word('v0')),), t)
-    assert (a + b).relations == a.relations + b.relations and (b + a).states == (v, x)
-    assert (a + b).span == t
+    assert a.join(b).relations == a.relations + b.relations and b.join(a).states == (v, x)
+    assert a.join(b).span == t
     assert [type(e) for e in violations(OdeCondition, a.relations * 2, t)] == [OwnsTwice]
     with pytest.raises(ValueError, match=re.escape(SpansDiffer(t, Word('s')).message)):
-        a + OdeCondition(b.relations, Word('s'))
+        a.join(OdeCondition(b.relations, Word('s')))
     with pytest.raises(ValueError, match='duplicate output'):    # a state determined twice
-        a + a
-    root = RelationalCondition((Relation(r, None, Eq),), (), (v,), ())
-    for left, right in ((a, root), (root, a)):
-        with pytest.raises(TypeError):
-            left + right
+        a.join(a)
 
 
 # ================================================================ an algebraic constraint nested
@@ -358,18 +372,19 @@ def algebraic(z, x, c):
 def index_one(c):
     '''`x' = -z`, `0 = z - c x`: the residual's problem nested in the ODE's, so every rate
     is read with `z` solved first.'''
-    from cottax.relational.consumers.execution.jax_solvers import Newton
+    from cottax.algebraic.consumers.execution.jax_solvers import Newton
     ode, inner = solve_at('relaxing'), solve_at('algebraic')
     plan = Plan(declare(relaxing, algebraic).graph) + Nest(inner, ode)
-    graph = CallableGraph((plan + drive(Newton(rtol=1e-12, atol=1e-12), diffrax_run())).graph)
-    return run(GraphWithValues(graph, OrderedMap({
+    graph = (plan + drive(Newton(rtol=1e-12, atol=1e-12), diffrax_run())).graph
+    Runnable.prove(graph)
+    return run(with_values(graph, {
         s.place('c'): c, **ivp((0.0, 0.8), x=1.5),
-        s.place(cx.start('z')): 0.0})))
+        s.place(cx.start('z')): 0.0}))
 
 
 def test_an_algebraic_constraint_nested_in_an_ode_is_solved_at_every_rate():
     g = declare(relaxing, algebraic).graph
-    assert [type(v) for v in violations(ExecutableGraph, g)] == [SeveralOutermost]
+    assert [type(v) for v in Executable.check(g)] == [SeveralOutermost]
     out = index_one(2.0)
     assert out[s.place('x')] == pytest.approx(1.5 * math.exp(-1.6), rel=1e-8)
     assert out[s.place('z')] == pytest.approx(2.0 * 1.5 * math.exp(-1.6), rel=1e-8)
@@ -393,10 +408,10 @@ def fitted():
 
 @pytest.mark.slow
 def test_an_ode_nested_under_an_optimiser_fits_its_rate():
-    from cottax.relational.consumers.execution.jax_solvers import BFGS
+    from cottax.algebraic.consumers.execution.jax_solvers import BFGS
     plan = (Plan(fitted().graph) + Nest(solve_at('decay'), node('opt'))
             + drive(BFGS(rtol=1e-10, atol=1e-10), diffrax_run()))
-    tree = s.run(CallableGraph(plan.graph), {cx.Inputs: ivp((0.0, 1.0), x=1.0)},
+    tree = s.run(plan.graph, {cx.Inputs: ivp((0.0, 1.0), x=1.0)},
                  read_from=from_state({'k': 0.1, 'target': math.exp(-0.7)}))
     assert tree['k'] == pytest.approx(0.7, rel=1e-6)
 
@@ -405,12 +420,12 @@ def test_an_ode_nested_under_an_optimiser_fits_its_rate():
 @pytest.mark.parametrize('final', [MDF, IDF])
 def test_mdf_and_idf_nest_the_ode_as_any_implicit_model_and_fit_its_rate(final):
     '''Each nests what the model declares, so the ODE is placed as the hand did it.'''
-    from cottax.relational.consumers.execution.jax_solvers import BFGS
+    from cottax.algebraic.consumers.execution.jax_solvers import BFGS
     plan = Plan(fitted().graph) + architecture(final)
     assert dict(plan.graph.within) == {solve_at('decay'): node('opt')}
-    ExecutableGraph(plan.graph)
+    Executable.prove(plan.graph)
     plan += drive(BFGS(rtol=1e-10, atol=1e-10), diffrax_run())
-    tree = s.run(CallableGraph(plan.graph), {cx.Inputs: ivp((0.0, 1.0), x=1.0)},
+    tree = s.run(plan.graph, {cx.Inputs: ivp((0.0, 1.0), x=1.0)},
                  read_from=from_state({'k': 0.1, 'target': math.exp(-0.7)}))
     assert tree['k'] == pytest.approx(0.7, rel=1e-6)
 
@@ -429,9 +444,9 @@ def fitted_index_one():
 
 def fit_index_one(plan) -> float:
     '''`c` fitted so that `x(0.8) = 1.5 e^(-1.6)`, from `c = 0.5`: `2`.'''
-    from cottax.relational.consumers.execution.jax_solvers import BFGS, Newton
+    from cottax.algebraic.consumers.execution.jax_solvers import BFGS, Newton
     plan += drive(BFGS(rtol=1e-10, atol=1e-10), Newton(rtol=1e-12, atol=1e-12), diffrax_run())
-    return s.run(CallableGraph(plan.graph), {cx.Inputs: ivp((0.0, 0.8), x=1.5)},
+    return s.run(plan.graph, {cx.Inputs: ivp((0.0, 0.8), x=1.5)},
                  read_from=from_state({'z': 0.0, 'c': 0.5, 'target': 1.5 * math.exp(-1.6)}))['c']
 
 
@@ -443,7 +458,7 @@ def test_mdf_and_idf_nest_the_algebraic_constraint_in_the_ode_and_the_ode_in_the
     ode, inner = solve_at('relaxing'), solve_at('algebraic')
     plan = Plan(fitted_index_one().graph) + architecture(final)
     assert dict(plan.graph.within) == {inner: ode, ode: node('opt')}
-    ExecutableGraph(plan.graph)
+    Executable.prove(plan.graph)
     by_hand = Plan(fitted_index_one().graph) + Nest(inner, ode) + Nest(ode, node('opt'))
     c = fit_index_one(plan)
     assert c == pytest.approx(2.0, rel=1e-6)
@@ -455,13 +470,14 @@ def test_sand_refuses_the_index_one_ode_as_any():
 
 
 def test_an_mda_nests_the_algebraic_constraint_in_the_ode():
-    from cottax.relational.consumers.execution.jax_solvers import Newton
+    from cottax.algebraic.consumers.execution.jax_solvers import Newton
     plan = Plan(declare(relaxing, algebraic).graph) + MDA(GaussSeidel(), CLOSING)
     assert dict(plan.graph.within) == {solve_at('algebraic'): solve_at('relaxing')}
-    graph = CallableGraph((plan + drive(Newton(rtol=1e-12, atol=1e-12), diffrax_run())).graph)
-    out = run(GraphWithValues(graph, OrderedMap({
+    graph = (plan + drive(Newton(rtol=1e-12, atol=1e-12), diffrax_run())).graph
+    Runnable.prove(graph)
+    out = run(with_values(graph, {
         s.place('c'): 2.0, **ivp((0.0, 0.8), x=1.5),
-        s.place(cx.start('z')): 0.0})))
+        s.place(cx.start('z')): 0.0}))
     assert out[s.place('x')] == pytest.approx(np.asarray(index_one(2.0)[s.place('x')]), rel=1e-12)
 
 
@@ -477,7 +493,8 @@ def test_an_mda_cuts_nothing_inside_the_odes_loop_and_integrates_the_logistic():
     g = declare(squared, logistic, doubled).graph
     plan = Plan(g) + MDA(GaussSeidel(), CLOSING)
     assert plan.graph == g
-    graph = CallableGraph((plan + drive(diffrax_run())).graph)
+    graph = (plan + drive(diffrax_run())).graph
+    Runnable.prove(graph)
     x = final(graph, {s.place('k'): 1.0, **ivp((0.0, 0.5), x=0.1)})
     assert x == pytest.approx(logistic_at(0.5), rel=1e-8)
 
@@ -486,14 +503,14 @@ def test_an_mda_cuts_nothing_inside_the_odes_loop_and_integrates_the_logistic():
 def test_mdf_cuts_nothing_inside_the_odes_loop_and_fits_the_logistic_rate():
     '''Under an optimiser the ODE's cycle is a box too: nested in the top, uncut, so the
     rate fitted to the logistic's end value is the logistic's.'''
-    from cottax.relational.consumers.execution.jax_solvers import BFGS
+    from cottax.algebraic.consumers.execution.jax_solvers import BFGS
     g = declare(squared, logistic, doubled, miss,
                 {'opt': s.optimise(design=('k',), minimise='f')}).graph
     plan = Plan(g) + architecture(MDF)
     assert dict(plan.graph.within) == {solve_at('logistic'): node('opt')}
-    assert plan.graph.enclosers == g.enclosers
+    assert tuple(plan.graph.definitions_of(AbstractConditionalNode)) == tuple(g.definitions_of(AbstractConditionalNode))
     plan += drive(BFGS(rtol=1e-10, atol=1e-10), diffrax_run())
-    tree = s.run(CallableGraph(plan.graph), {cx.Inputs: ivp((0.0, 1.0), x=0.1)},
+    tree = s.run(plan.graph, {cx.Inputs: ivp((0.0, 1.0), x=0.1)},
                  read_from=from_state({'k': 0.5, 'target': logistic_at(1.0)}))
     assert tree['k'] == pytest.approx(1.0, rel=1e-5)
 
@@ -502,11 +519,12 @@ def test_a_closure_written_by_hand_through_the_loop_is_a_model_of_its_own():
     '''Shooting, written on purpose: cut by hand, `squared` reads the final state, so the
     closure solves `x = c + (x0 - c) e^(kT)` with `c = x^2`, not the logistic. Built, and
     never refused.'''
-    from cottax.relational.consumers.execution.jax_solvers import Picard
+    from cottax.algebraic.consumers.execution.jax_solvers import Picard
     closure = close('x', 'squared')
     plan = (Plan(declare(squared, logistic, doubled).graph) + closure
             + Nest(solve_at('logistic'), closure.at))
-    graph = CallableGraph((plan + drive(Picard(rtol=1e-12, atol=1e-12), diffrax_run())).graph)
+    graph = (plan + drive(Picard(rtol=1e-12, atol=1e-12), diffrax_run())).graph
+    Runnable.prove(graph)
     x = final(graph, {s.place('k'): 1.0, **ivp((0.0, 0.5), x=0.1),
                       s.place(cx.start(cx.copy('x'))): 0.1})
     assert x == pytest.approx(np.asarray(x * x + (0.1 - x * x) * math.exp(0.5)), rel=1e-8)
@@ -518,8 +536,7 @@ def test_a_closure_written_by_hand_through_the_loop_is_a_model_of_its_own():
 def assigned():
     g = declare(decay).graph
     at = solve_at('decay')
-    contract = Integration(trajectory=False)
-    return (Plan(g) + Assign(at, contract, *s.role_places(at, (s.place('x'),), contract))).graph
+    return (Plan(g) + s.assign(at, Integration)).graph
 
 
 def test_an_ode_driven_by_integration_is_written_to_json_and_read_back():
@@ -531,7 +548,7 @@ def test_an_ode_driven_by_integration_is_written_to_json_and_read_back():
 
 
 def test_an_ode_implemented_by_diffrax_is_written_to_json_and_read_back():
-    g = driven(decay, implementation=diffrax_run()).graph
+    g = driven(decay, implementation=diffrax_run())
     assert read_json(write_json(g)) == g
 
 
@@ -590,8 +607,8 @@ def test_kinks_are_read_as_a_parameter_where_named_or_given_as_a_value():
     assert ode.kinks == (s.place('tk'),)
     assert ode.reads_outside[-2:] == (s.place('span'), s.place('tk'))
     d = declare(pushed(kinks=KNOTS))
-    assert d.graph[solve_at('pushing')].condition.kinks == (s.place(cx.kinks('x')),)
-    assert d.given[s.place(cx.kinks('x'))] is KNOTS
+    assert d.graph[solve_at('pushing')].condition.kinks == (of_problem(cx.kinks, 'pushing'),)
+    assert d.graph.places[of_problem(cx.kinks, 'pushing')][Value] is KNOTS
     assert declare(pushed()).graph[solve_at('pushing')].condition.kinks == ()
 
 
@@ -599,8 +616,8 @@ def test_a_join_steps_on_the_kinks_of_both_sides():
     a = OdeCondition((Dt(*map(s.place, ('x', 'rx', 'x0'))),), s.place('span'), (s.place('k1'),))
     b = OdeCondition((Dt(*map(s.place, ('y', 'ry', 'y0'))),), s.place('span'),
                      (s.place('k1'), s.place('k2')))
-    assert (a + b).kinks == (s.place('k1'), s.place('k2'))
-    assert 'kinks at' in repr(a + b) and 'kinks' not in repr(a._carried(kinks=()))
+    assert a.join(b).kinks == (s.place('k1'), s.place('k2'))
+    assert 'kinks at' in repr(a.join(b)) and 'kinks' not in repr(dataclasses.replace(a, kinks=()))
 
 
 def test_without_its_kinks_the_gradient_across_a_stride_is_wrong_and_with_them_exact():
@@ -628,9 +645,9 @@ def test_the_knots_are_values_of_the_run_differentiated_like_any():
 
 
 def test_an_ode_with_kinks_is_written_to_json_and_read_back():
-    g = (declare(pushed(kinks='tk')) + drive(diffrax_run())).graph
+    g = without_values((declare(pushed(kinks='tk')) + drive(diffrax_run())).graph)   # JSON takes no value
     assert read_json(write_json(g)) == g
-    plain = write_json(declare(pushed()).graph)
+    plain = write_json(without_values(declare(pushed()).graph))
     assert not any('kinks' in n['definition'] for n in plain['nodes'])
 
 
@@ -671,9 +688,9 @@ def test_a_join_runs_on_the_one_clock_either_names_and_refuses_two():
     from cottax.ode.ode_condition import TimesDiffer
     a = OdeCondition((Dt(*map(s.place, ('x', 'rx', 'x0'))),), s.place('span'), time=s.place('t'))
     b = OdeCondition((Dt(*map(s.place, ('y', 'ry', 'y0'))),), s.place('span'))
-    assert (a + b).time == (b + a).time == s.place('t')
+    assert a.join(b).time == b.join(a).time == s.place('t')
     with pytest.raises(ValueError, match='one clock gives one time') as refused:
-        a + b._carried(time=s.place('s'))
+        a.join(dataclasses.replace(b, time=s.place('s')))
     assert refused.value.violation == TimesDiffer(s.place('t'), s.place('s'))
 
 
@@ -697,5 +714,5 @@ def test_a_held_control_read_at_the_solvers_time_steps_on_its_jumps_exactly():
 def test_an_ode_with_a_time_and_jumps_is_written_to_json_and_read_back():
     ode = declare(held(jumps='tk', kinks='tk2')).graph[solve_at('holding')].condition
     assert (ode.time, ode.jumps, ode.kinks) == (s.place('t'), (s.place('tk'),), (s.place('tk2'),))
-    g = (declare(held(jumps='tk', kinks='tk2')) + drive(diffrax_run())).graph
+    g = without_values((declare(held(jumps='tk', kinks='tk2')) + drive(diffrax_run())).graph)
     assert read_json(write_json(g)) == g

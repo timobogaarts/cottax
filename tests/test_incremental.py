@@ -1,6 +1,6 @@
 '''
 Construction by edits: what must stay true of a graph built by `Insert`, `Delete`, `Rewire` and
-`NestingGraph.subgraph` from an already-valid parent, against the same graph built whole.
+`Graph.subgraph` from an already-valid parent, against the same graph built whole.
 
 Every operation is pinned three ways -- the result equals the graph built the long way
 through the public constructor (warm or cold), every derived query agrees *in order*, and
@@ -15,17 +15,19 @@ from typing import Any, NamedTuple
 import pytest
 from jax.tree_util import GetAttrKey, SequenceKey
 
-from cottax.core import AbstractGraph, NestingGraph, Rename
-from cottax.core.maths.plan import Combine, ComposedOp, GraphOp, Nest, Primitive, Rebind, StagedOp, Unnest
-from cottax.core.maths.plan import Delete, Insert, Redefine
-from cottax.relational import Eq, Relation, RelationalCondition
-from cottax.core.maths.plan import Cut
+from cottax.core import Graph, Plan, Rename, Valid, ValidNesting, Dependencies
+from proofs import recalled
+from cottax.core.plan import Composite, GraphOp, PrimitiveOp, Nest, Unnest
+from cottax.consumers.architectures import Combine
+from cottax.core.plan import Delete, Insert
+from cottax.algebraic import Eq, Relation, AlgebraicCondition
+from cottax.core.plan import Cut
 from cottax.pytree.path import NodePath, VarPath
 from cottax.core import FunctionalNode
-from cottax.core.realisation import implemented
+from cottax.core.implementation import implemented
 import purposes
 from cottax.core.frozen import OrderedMap
-from cottax.core import enclosers
+from cottax.core import AbstractConditionalNode
 from graphs import graph_of
 
 
@@ -78,7 +80,7 @@ COND_NODE = COND(N('y1'))
 
 # ---------------------------------------------------------------- the fixture graphs
 
-def chain() -> NestingGraph:
+def chain() -> Graph:
     '''`.a -> .b -> .c`, bound out of order, so binding order is not dependency order.'''
     return graph_of(OrderedMap({
         N('c'): call([B], [Y]),
@@ -87,7 +89,7 @@ def chain() -> NestingGraph:
     }))
 
 
-def deep() -> NestingGraph:
+def deep() -> Graph:
     '''Nested paths, three keys deep, and one nested node name.'''
     return graph_of(OrderedMap({
         N('mesh'): source(MESH),
@@ -96,7 +98,7 @@ def deep() -> NestingGraph:
     }))
 
 
-def wide() -> NestingGraph:
+def wide() -> Graph:
     '''A node with several inputs and several outputs.'''
     return graph_of(OrderedMap({
         N('src')  : source(Z, M),
@@ -105,7 +107,7 @@ def wide() -> NestingGraph:
     }))
 
 
-def repeated() -> NestingGraph:
+def repeated() -> Graph:
     '''`fn(x, x)` is legitimate; `readers` de-duplicates it and `read` does too.'''
     return graph_of(OrderedMap({
         N('src')  : source(X),
@@ -114,17 +116,17 @@ def repeated() -> NestingGraph:
     }))
 
 
-def implicit() -> NestingGraph:
+def implicit() -> Graph:
     '''A problem inside a cycle: `.prob` owns `.u`, `.body` produces the residual.'''
     return graph_of(OrderedMap({
         N('z')   : source(Z),
         N('body'): call([U, Z], [R_U]),
-        N('prob'): RelationalCondition((Relation(R_U, None, Eq),), (), (U,), ()),
+        N('prob'): AlgebraicCondition((Relation(R_U, None, Eq),), (), (U,), ()),
         N('obj') : call([U], [F]),
     }))
 
 
-def minted() -> NestingGraph:
+def minted() -> Graph:
     '''A cut already opened: `^copy.y1` guessed from outside, `^cond.y1` the comparison.'''
     return graph_of(OrderedMap({
         N('d1')  : call([Y2],          [Y1]),
@@ -138,16 +140,16 @@ def minted() -> NestingGraph:
 
 class Case(NamedTuple):
     id       : str
-    graph    : NestingGraph        # the parent, already valid
-    produced : NestingGraph        # what the operation made of it
-    expected : NestingGraph        # the same thing, built the long way
+    graph    : Graph        # the parent, already valid
+    produced : Graph        # what the operation made of it
+    expected : Graph        # the same thing, built the long way
 
 
-def op_case(id: str, graph: NestingGraph, op: Any, expected: NestingGraph) -> Case:
-    return Case(id, graph, op(graph), expected)
+def op_case(id: str, graph: Graph, op: Any, expected: Graph) -> Case:
+    return Case(id, graph, op.apply(graph), expected)
 
 
-def sub_case(id: str, graph: NestingGraph, keep, expected: NestingGraph) -> Case:
+def sub_case(id: str, graph: Graph, keep, expected: Graph) -> Case:
     return Case(id, graph, graph.subgraph(keep), expected)
 
 
@@ -155,7 +157,7 @@ CASES : list[Case] = [
 
     # -------------------------------------------------- chain
     op_case('chain-insert', chain(),
-            Insert(OrderedMap({N('d'): call([Y], [W])})),
+            Insert({N('d'): call([Y], [W])}),
             graph_of(OrderedMap({
                 N('c'): call([B], [Y]),
                 N('b'): call([A], [B]),
@@ -183,7 +185,7 @@ CASES : list[Case] = [
              }))),
 
     op_case('chain-cut', chain(),
-            Cut(B, (N('c'),), HAT),
+            Cut(B, (N('c'),)),
             graph_of(OrderedMap({
                 N('c'): call([HAT_B], [Y]),
                 N('b'): call([A], [B]),
@@ -208,7 +210,7 @@ CASES : list[Case] = [
 
     # -------------------------------------------------- deep
     op_case('deep-insert', deep(),
-            Insert(OrderedMap({N('probe'): call([FLUX], [OUT2])})),
+            Insert({N('probe'): call([FLUX], [OUT2])}),
             graph_of(OrderedMap({
                 N('mesh') : source(MESH),
                 FEM       : call([MESH],   [PSI, Q]),
@@ -230,7 +232,7 @@ CASES : list[Case] = [
              }))),
 
     op_case('deep-cut', deep(),
-            Cut(PSI, (N('post'),), purposes.Copy()),
+            Cut(PSI, (N('post'),)),
             graph_of(OrderedMap({
                 N('mesh'): source(MESH),
                 FEM      : call([MESH], [PSI, Q]),
@@ -239,7 +241,7 @@ CASES : list[Case] = [
 
     # -------------------------------------------------- wide
     op_case('wide-insert', wide(),
-            Insert(OrderedMap({N('extra'): call([Y2], [G])})),
+            Insert({N('extra'): call([Y2], [G])}),
             graph_of(OrderedMap({
                 N('src')  : source(Z, M),
                 N('multi'): call([Z, M, W], [Y1, Y2, F]),
@@ -248,10 +250,10 @@ CASES : list[Case] = [
             }))),
 
     op_case('wide-insert-two', wide(),
-            Insert(OrderedMap({
+            Insert({
                 N('extra'): call([Y2], [G]),
                 N('more') : call([G],  [K]),     # the delta reads what the delta owns
-            })),
+            }),
             graph_of(OrderedMap({
                 N('src')  : source(Z, M),
                 N('multi'): call([Z, M, W], [Y1, Y2, F]),
@@ -273,7 +275,7 @@ CASES : list[Case] = [
     sub_case('wide-subgraph-empty', wide(), [], graph_of(OrderedMap())),
 
     op_case('wide-cut', wide(),
-            Cut(Y1, (N('sink'),), HAT),
+            Cut(Y1, (N('sink'),)),
             graph_of(OrderedMap({
                 N('src')  : source(Z, M),
                 N('multi'): call([Z, M, W], [Y1, Y2, F]),
@@ -282,7 +284,7 @@ CASES : list[Case] = [
 
     # -------------------------------------------------- repeated reads
     op_case('repeated-insert', repeated(),
-            Insert(OrderedMap({N('again'): call([X, X], [K])})),
+            Insert({N('again'): call([X, X], [K])}),
             graph_of(OrderedMap({
                 N('src')  : source(X),
                 N('twice'): call([X, X],  [Y1]),
@@ -292,7 +294,7 @@ CASES : list[Case] = [
 
     # A relabel is keyed by variable, so `fn(x, x)` has both reads renamed.
     op_case('repeated-cut', repeated(),
-            Cut(X, (N('twice'),), HAT),
+            Cut(X, (N('twice'),)),
             graph_of(OrderedMap({
                 N('src')  : source(X),
                 N('twice'): call([HAT_X, HAT_X], [Y1]),
@@ -314,11 +316,11 @@ CASES : list[Case] = [
 
     # -------------------------------------------------- a problem in a cycle
     op_case('implicit-cut', implicit(),
-            Cut(U, (N('body'),), HAT),
+            Cut(U, (N('body'),)),
             graph_of(OrderedMap({
                 N('z')   : source(Z),
                 N('body'): call([HAT_U, Z], [R_U]),
-                N('prob'): RelationalCondition((Relation(R_U, None, Eq),), (), (U,), ()),
+                N('prob'): AlgebraicCondition((Relation(R_U, None, Eq),), (), (U,), ()),
                 N('obj') : call([U], [F]),
             }))),
 
@@ -331,11 +333,11 @@ CASES : list[Case] = [
             }))),
 
     op_case('implicit-insert', implicit(),
-            Insert(OrderedMap({N('con'): call([U], [C])})),
+            Insert({N('con'): call([U], [C])}),
             graph_of(OrderedMap({
                 N('z')   : source(Z),
                 N('body'): call([U, Z], [R_U]),
-                N('prob'): RelationalCondition((Relation(R_U, None, Eq),), (), (U,), ()),
+                N('prob'): AlgebraicCondition((Relation(R_U, None, Eq),), (), (U,), ()),
                 N('obj') : call([U], [F]),
                 N('con') : call([U], [C]),
             }))),
@@ -343,12 +345,12 @@ CASES : list[Case] = [
     sub_case('implicit-subgraph', implicit(), [N('prob'), N('body')],
              graph_of(OrderedMap({
                  N('body'): call([U, Z], [R_U]),
-                 N('prob'): RelationalCondition((Relation(R_U, None, Eq),), (), (U,), ()),
+                 N('prob'): AlgebraicCondition((Relation(R_U, None, Eq),), (), (U,), ()),
              }))),
 
     # -------------------------------------------------- minted namespaces
     op_case('minted-insert', minted(),
-            Insert(OrderedMap({N('probe'): call([COND_Y1], [NEW])})),
+            Insert({N('probe'): call([COND_Y1], [NEW])}),
             graph_of(OrderedMap({
                 N('d1')   : call([Y2],         [Y1]),
                 N('d2')   : call([HAT_Y1],     [Y2]),
@@ -366,7 +368,7 @@ CASES : list[Case] = [
             }))),
 
     op_case('minted-cut', minted(),
-            Cut(Y2, (N('d1'),), HAT),
+            Cut(Y2, (N('d1'),)),
             graph_of(OrderedMap({
                 N('d1')   : call([HAT_Y2],     [Y1]),
                 N('d2')   : call([HAT_Y1],     [Y2]),
@@ -383,17 +385,24 @@ CASES : list[Case] = [
 
 IDS = [c.id for c in CASES]
 
-QUERIES = ('nodes', 'owners', 'readers', 'owned_variables', 'read_variables',
+QUERIES = ('nodes', 'owner', 'owners', 'readers', 'owned_variables', 'read_variables',
            'variables', 'boundary_inputs', 'boundary_outputs')
 
 TUPLE_QUERIES = ('nodes', 'owned_variables', 'read_variables', 'variables', 'boundary_inputs', 'boundary_outputs')
 
+ON_THE_EDGES = {'owner'}
+'''The queries the dependency view answers; the rest are read off the stored graph.'''
 
-def ask_everything(g: NestingGraph) -> None:
+
+def ask(g: Graph, name: str):
+    return getattr(Dependencies.of(g) if name in ON_THE_EDGES else g, name)
+
+
+def ask_everything(g: Graph) -> None:
     '''Answer every query, so every layer of cache is warm.'''
     for name in QUERIES:
-        getattr(g.graph, name)
-    g.graph.components, g.graph.is_acyclic, enclosers(g.definitions)
+        ask(g, name)
+    Dependencies.of(g).components, Dependencies.of(g).is_acyclic, tuple(g.definitions_of(AbstractConditionalNode))
 
 
 # ---------------------------------------------------------------- the result itself
@@ -401,7 +410,7 @@ def ask_everything(g: NestingGraph) -> None:
 @pytest.mark.parametrize('case', CASES, ids=IDS)
 def test_the_result_equals_the_graph_built_the_long_way(case):
     '''An incrementally built graph must be indistinguishable from the constructed one,
-    down to binding order -- `NestingGraph` equality is order-sensitive, and it must be --
+    down to binding order -- `Graph` equality is order-sensitive, and it must be --
     and stays so once every query has warmed its caches.'''
     assert case.produced == case.expected
     assert hash(case.produced) == hash(case.expected)
@@ -414,7 +423,7 @@ def test_every_derived_query_agrees_in_binding_order(case):
     '''Order is load-bearing everywhere in this package, so the tuple queries are
     compared as sequences and never as sets.'''
     for name in QUERIES:
-        got, exp = getattr(case.produced.graph, name), getattr(case.expected.graph, name)
+        got, exp = ask(case.produced, name), ask(case.expected, name)
         assert got == exp, name
         if name in TUPLE_QUERIES:
             assert isinstance(got, tuple) and list(got) == list(exp), name
@@ -433,12 +442,12 @@ def test_a_definition_the_op_did_not_touch_is_the_same_object(case):
 
 def test_a_rewire_refuses_a_node_that_is_not_there():
     with pytest.raises(KeyError, match='not a node of this graph'):
-        Cut(B, (N('nope'),), HAT)(chain())
+        Cut(B, (N('nope'),)).apply(chain())
 
 
 def test_a_rename_refuses_a_place_the_node_does_not_carry():
     with pytest.raises(KeyError, match='neither reads nor owns'):
-        Rename(N('a'), ((B, W),))(chain())
+        Rename(N('a'), ((B, W),)).apply(chain())
 
 
 # ------------------------------------------- the four refusals, reached through an op
@@ -447,7 +456,7 @@ def test_a_rewire_that_would_give_a_variable_two_producers_is_refused():
     '''Duplicate owner. `Rewire` has no check of its own for this, so the refusal is the
     constructor's.'''
     with pytest.raises(ValueError, match='owned by both'):
-        Rename(N('b'), ((B, Y),))(chain())
+        Plan(chain(), keeps=Valid) + Rename(N('b'), ((B, Y),))
 
 
 def test_an_insert_owning_something_enclosing_an_existing_output_is_refused():
@@ -458,7 +467,7 @@ def test_an_insert_owning_something_enclosing_an_existing_output_is_refused():
         N('b'): call([V('s', 'u')], [Y]),
     }))
     with pytest.raises(ValueError, match='lies inside'):
-        Insert(OrderedMap({N('c'): source(V('s'))}))(base)
+        Plan(base, keeps=Valid) + Insert({N('c'): source(V('s'))})
 
 
 def test_an_insert_reading_inside_an_existing_output_is_refused():
@@ -468,7 +477,7 @@ def test_an_insert_reading_inside_an_existing_output_is_refused():
         N('b'): call([V('s')], [Y]),
     }))
     with pytest.raises(ValueError, match='would silently be a boundary input'):
-        Insert(OrderedMap({N('c'): call([V('s', 'u')], [W])}))(base)
+        Plan(base, keeps=Valid) + Insert({N('c'): call([V('s', 'u')], [W])})
 
 
 def test_a_rewire_reading_inside_an_existing_output_is_refused():
@@ -478,14 +487,14 @@ def test_a_rewire_reading_inside_an_existing_output_is_refused():
         N('b'): call([V('s')], [Y]),
     }))
     with pytest.raises(ValueError, match='would silently be a boundary input'):
-        Rename(N('b'), ((V('s'), V('s', 'u')),))(base)
+        Plan(base, keeps=Valid) + Rename(N('b'), ((V('s'), V('s', 'u')),))
 
 
 def test_an_insert_owning_inside_an_existing_read_is_refused():
     '''The mirror: `.b` reads `.s` wholesale, so it would silently miss `.s.u`.'''
     base = graph_of(OrderedMap({N('b'): call([V('s')], [Y])}))
     with pytest.raises(ValueError, match='would silently miss this output'):
-        Insert(OrderedMap({N('c'): source(V('s', 'u'))}))(base)
+        Plan(base, keeps=Valid) + Insert({N('c'): source(V('s', 'u'))})
 
 
 def test_an_insert_reading_around_an_existing_output_is_refused():
@@ -497,7 +506,7 @@ def test_an_insert_reading_around_an_existing_output_is_refused():
         N('b'): call([V('s', 'u')], [Y]),
     }))
     with pytest.raises(ValueError, match='would silently miss this output'):
-        Insert(OrderedMap({N('c'): call([V('s')], [W])}))(base)
+        Plan(base, keeps=Valid) + Insert({N('c'): call([V('s')], [W])})
 
 
 def test_a_rewire_reading_around_an_existing_output_is_refused():
@@ -507,7 +516,7 @@ def test_a_rewire_reading_around_an_existing_output_is_refused():
         N('b'): call([V('s', 'u')], [Y]),
     }))
     with pytest.raises(ValueError, match='would silently miss this output'):
-        Rename(N('b'), ((V('s', 'u'), V('s')),))(base)
+        Plan(base, keeps=Valid) + Rename(N('b'), ((V('s', 'u'), V('s')),))
 
 
 def test_a_rewire_owning_inside_an_existing_read_is_refused():
@@ -516,55 +525,62 @@ def test_a_rewire_owning_inside_an_existing_read_is_refused():
         N('b'): call([V('s')], [Y]),
     }))
     with pytest.raises(ValueError, match='would silently miss this output'):
-        Rename(N('a'), ((V('s'), V('s', 'u')),))(base)
+        Plan(base, keeps=Valid) + Rename(N('a'), ((V('s'), V('s', 'u')),))
 
 
 # ---------------------------------------------------------------- the induction
 
 '''
-Every primitive builds its graph through the checked constructors, so a rule a final adds,
-which no op can name, is asked of every result.
+A plan keeping `Valid` proves every result it, once, so a rule it holds, which no op can
+name, is asked of every result.
 '''
 
-def _probe_asked_during(action) -> int:
-    '''How often a rule a final adds, on `AbstractGraph.checks`, runs during
-    `action`.'''
-    real  = AbstractGraph.checks
+def _probe_asked_during(action, graph) -> int:
+    '''How often `Valid` is asked of a graph other than `graph` during `action`.'''
+    real  = ValidNesting.rules
     calls = []
-    AbstractGraph.checks = (lambda g: calls.append(1), *real)
+    def counting(g):                                    # the first rule: once per ask
+        if g is not graph:
+            calls.append(1)
+        return real[0](g)
+    ValidNesting.rules = (counting, *real[1:])
     try:
         action()
     finally:
-        AbstractGraph.checks = real
+        ValidNesting.rules = real
     return len(calls)
 
 
 EDITS = [
-    pytest.param(lambda g: Insert(OrderedMap({N('d'): call([Y], [W])})).apply(g),
+    pytest.param(lambda g: Plan(g, keeps=Valid) + Insert({N('d'): call([Y], [W])}),
                  id='insert'),
-    pytest.param(lambda g: Delete((N('c'),)).apply(g),        id='delete'),
-    pytest.param(lambda g: Cut(B, (N('c'),), HAT).apply(g),       id='rewire'),
+    pytest.param(lambda g: Plan(g, keeps=Valid) + Delete((N('c'),)),        id='delete'),
+    pytest.param(lambda g: Plan(g, keeps=Valid) + Cut(B, (N('c'),)),   id='rewire'),
 ]
 
 
 @pytest.mark.parametrize('edit', EDITS)
 def test_a_rule_a_final_adds_is_asked_of_every_result(edit):
     graph = chain()
-    assert _probe_asked_during(lambda: edit(graph)) == 1
+    assert _probe_asked_during(lambda: edit(graph), graph) == 1
 
 
-PRIMITIVES = (Rebind, Nest, Unnest)
-'''The ops that build a graph: the binding primitive and the two
-nesting ones. `Insert`, `Delete`, `Redefine` and `Combine` derive from `Rebind`.'''
-
-
-def test_every_op_is_a_primitive_or_composes_them():
-    """An op builds a graph (a `Primitive`: the three above) or composes ops
-    (`ComposedOp`, `StagedOp`); nothing else subclasses `GraphOp`."""
+def test_every_op_is_a_leaf_or_a_composite():
+    """An op is one edit (`PrimitiveOp`) or ops in turn (`Composite`); nothing else subclasses
+    `GraphOp`, so no op writes `_changed` itself: one decided in stages nests `Composite`s."""
     import importlib, pkgutil, cottax
     for info in pkgutil.walk_packages(cottax.__path__, 'cottax.'):
         importlib.import_module(info.name)
     ours = lambda cls: {c for c in cls.__subclasses__() if c.__module__.startswith('cottax.')}
-    assert ours(GraphOp) == {Primitive, ComposedOp, StagedOp}
-    assert ours(Primitive) == set(PRIMITIVES)
-    assert ours(Rebind) == {Insert, Delete, Redefine, Combine}
+    assert ours(GraphOp) == {PrimitiveOp, Composite}
+
+
+def test_a_plan_keeps_the_graph_well_formed_and_says_so_where_it_breaks_it():
+    '''A plan keeping `Valid` proves every result: a second producer of a place is refused
+    at the op that binds it, not by whatever next reads an edge.
+    '''
+    twice = Insert({N('d'): source(Y)})
+    with pytest.raises(ValueError, match='owned by both'):
+        Plan(chain(), keeps=Valid) + twice
+    kept = (Plan(chain(), keeps=Valid) + Insert({N('d'): call([Y], [W])})).graph
+    assert recalled(kept, Valid)

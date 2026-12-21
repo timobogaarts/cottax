@@ -10,14 +10,14 @@ import pytest
 from jax.tree_util import GetAttrKey
 
 from cottax.core import FunctionalNode
-from cottax.relational import Min, Objective
+from cottax.algebraic import Min, Objective
 from cottax.core.frozen import OrderedMap
-from cottax.core.maths.plan import Cut
+from cottax.core.plan import Cut
 import purposes
 from cottax.pytree.path import NodePath, VarPath
-from cottax.core.realisation import implemented
-from cottax.relational import Eq, Relation, RelationalCondition
-from cottax.relational.consumers.visualization import FIXED_POINT, KINDS, OPTIMISE, ROOT_FIND
+from cottax.core.implementation import implemented
+from cottax.algebraic import Eq, Relation, AlgebraicCondition
+from cottax.algebraic.consumers.visualization import FIXED_POINT, KINDS, OPTIMISE, ROOT_FIND
 from cottax.consumers.visualization.latex import LatexFormatter, tex
 from cottax.consumers.visualization.naming import PlainFormat, shown
 from cottax.consumers.visualization.interface_types import Text
@@ -57,8 +57,8 @@ def sellar():
 @pytest.fixture
 def closed(sellar):
     '''`d1` / `d2` closed by a fixed point on `^copy.y2`: a problem with no driver.'''
-    cut = Cut(V('y2'), (N('d1'),), HAT)(sellar)
-    fp = RelationalCondition((Relation(HAT(V('y2')), V('y2'), Eq),), (), (HAT(V('y2')),), ())
+    cut = Cut(V('y2'), (N('d1'),)).apply(sellar)
+    fp = AlgebraicCondition((Relation(HAT(V('y2')), V('y2'), Eq),), (), (HAT(V('y2')),), ())
     return graph_of(OrderedMap({**cut.definitions, N('fp'): fp}))
 
 
@@ -205,7 +205,7 @@ def test_a_relation_between_two_unknowns_is_slotted_as_written(closed):
     '''A problem owning a copy and its original holds `ŷ = y` between two of its own
     unknowns: nothing to receive, so the slot says the relation.'''
     fp = closed[N('fp')].condition
-    both = RelationalCondition(fp.relations, (Objective(V('z'), Min),), (HAT(V('y2')), V('y2')), ())
+    both = AlgebraicCondition(fp.relations, (Objective(V('z'), Min),), (HAT(V('y2')), V('y2')), ())
     g = graph_of(OrderedMap({N('z'): call([], ['z']), N('fp'): both}))
     assert xdsm_struct(g)['slots']['.fp'][-1] == ('hat(.y2) = .y2', [])
 
@@ -215,7 +215,7 @@ def test_every_picture_rings_a_solve_alike(sellar, closed):
     for a problem with no category, `unanswered` where no single problem solves it.'''
     from cottax.consumers.visualization.matrix import render_matrix_svg
     fp = closed[N('fp')].condition
-    two = RelationalCondition(fp.relations, (Objective(V('y1'), Min), Objective(V('z'), Min)),
+    two = AlgebraicCondition(fp.relations, (Objective(V('y1'), Min), Objective(V('z'), Min)),
                               fp.unknowns, ())
     uncategorised = graph_of(OrderedMap({**closed.definitions, N('fp'): two}))
     hex_ = '(#[0-9a-fA-F]+)'

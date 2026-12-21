@@ -407,10 +407,10 @@ def layout(struct: dict, sty: Style, keys: list[dict], *, formatter: Formatter,
     # per boundary side, the innermost ring's clearance: `ring_gap`, or `head_gap` from a
     # problem's chevron
     inner : dict[tuple[str, int, str], float] = {}
-    # only a solve ring takes a lane
+    # a solve's ring and a part's take a lane, a run's none
     for b in struct.get('blocks', []):
         ds, depth = [g.idx[s] for s in b['steps'] if s in g.idx], b['depth']
-        if not ds or b['ring'] != 'solve':
+        if not ds or b['ring'] == 'run':
             continue
         lo, hi = min(ds), max(ds)
         for key, end in ((('x', head_col[lo], 'L'), lo), (('x', head_col[hi] + span[hi], 'R'), hi),

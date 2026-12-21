@@ -56,7 +56,7 @@ def xdsm_view(graph, pictures: Pictures, before=None, *, blocks=False,
     lit = [steps[w] for n in changed(before, graph_drawn(graph)) if (w := spell_plain(n)) in steps]
     sty = style_of(kw.get('style', TERRACOTTA))
     return {'svg': pictures.add(svg), 'rows': _rows(struct), 'changed': lit,
-            'legend': key_entries(struct, sty)}
+            'picks': struct['picks'], 'legend': key_entries(struct, sty)}
 
 
 __all__ = ['NAMES_CSS', 'xdsm_view']

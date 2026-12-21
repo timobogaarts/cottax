@@ -1,29 +1,38 @@
 r'''
-The core: `frozen/` (the frozen values), `maths/` (the mathematics), and beside them
-`driven/` and `realisation/`, which this front door does not import.
+The core, in layers, each importing only those before it:
 
-`from cottax.core import X` is the maths' names and `frozen`'s `Violation`, `first`,
-`violations`.
+frozen/        the frozen values, what a check yields, answers
+maths/         the graph, and what can be said of it alone: places, node definitions, the
+               two kinds as the rules read them, the stored graph, the rule groups, the
+               dependency and nesting views, the executable proof, the steps; beside them
+               the mints (an optional capability of the places) and the answers for a graph
+plan/          edits of a graph, as records
+conditional/   the condition node: a condition, the driver answering it, assigning one
+implementation/   what runs a node: implementations
+valued         values on the graph's inputs: `Value`, `Valued`, `WithValues` (over the door)
+
+`from cottax.core import X` is the names of `maths/` (its mints and answers too), `plan/` and `conditional/`, and
+`frozen`'s `Violation`, `first`, `violations`; the driver's vocabulary (`conditional/`) and
+`implementation/` and `valued` are imported from their own doors.
 '''
 
 from .frozen import Violation, first, violations
 from .maths import (
-    Label, Place, PlaceToPlace, comparable, comparables_in, prefixes,
-    Closure, Copy, Mint, Minting, mint_of, minted, unminted,
-    NodeDefinition, Renaming, relabelled, Attribute, misfits, with_attributes, without_attribute,
-    AbstractConditionalNode, Attachment, Condition, ConditionalNode, FunctionalNode,
-    is_encloser, enclosers, is_driven, kind_of,
-    AbstractGraph,
-    NestingGraph, ProvedGraph,
-    answer_for_labels, answer_for_places,
-    GraphWithValues,
-    Plan, ComposedOp, GraphOp, StagedOp, refusals,
-    Rebind, Rebinding, Combine, Cut, Delete, Insert, Nest, Redefine, Rename, Replace, Rewire,
-    SetOwnsInside, SetAttribute, RemoveAttribute,
-    Unnest,
-    ExecutableGraph, body_of,
-    Run, Solve, Step, SteppedExecutableGraph,
-    ByName, CutRule, GaussSeidel, GaussSeidelMinimal, GaussSeidelOrdered, Jacobi, NoCuts, Sweep,
-    Opened, ToCut, coupling_reads, cuts_per_cycle, gauss_seidel, minimal_feedback_order,
-    per_functional_cycle,
+    Label, Place, PlaceOfNode, PlaceToPlace, comparable, comparables_in,
+    NodeDefinition, Renaming, relabelled, Attribute, Attributes,
+    AbstractConditionalNode, FunctionalNode, enclosers, owns_inside,
+    Graph, View, Box,
+    Rules, per_node_check,
+    Dependencies, Valid, ValidDependencies, ValidNesting, Nesting, Executable, body, outline,
+    Enclosed, Run, Schedule, Step,
+)
+from .maths.mints import Closure, Copy, Initial, Mint, Minting, mint_of, minted, unminted
+from .maths.answers import answer_for_labels, answer_for_places
+from .plan import (
+    Plan, GraphOp, PrimitiveOp, Composite, Edit, in_turn,
+    Contract, Cut, Delete, Insert, Nest, Prune, Rename, Replace, SetAttribute, RemoveAttribute, Unnest,
+    SetPlaceAttribute, RemovePlaceAttribute,
+)
+from .conditional import (
+    ChoosesUnknowns, Condition, ConditionalNode, SetOwnsInside, drivers_in,
 )

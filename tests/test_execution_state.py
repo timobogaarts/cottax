@@ -1,9 +1,11 @@
 '''
-`Running`'s run on a caller's structures (`run(..., read_from=)`, `valued`, `Results.into`), in plain
+`Running`'s run on a caller's structures (`run(..., read_from=)`, `resolve`, `Results.into`), in plain
 Python over `test_execution`'s `Word` place and model -- no jax, no pytree. The state is an
 `OrderedMap`, held by `Table`, the structure registered for `Word`; the surface is a toy one,
 its locator reading a string as a `Word`.
 '''
+
+from toy_places import Segmented
 
 from dataclasses import dataclass
 
@@ -11,17 +13,20 @@ import pytest
 
 from cottax.core.frozen import OrderedMap, answers, violations
 from cottax.consumers.surface.interface import Locator
-from cottax.consumers.execution import CallableGraph, Inputs, Running, read_from, slots
+from cottax.consumers.execution import Runnable, Inputs
+from cottax.consumers.execution.part import Running
 from cottax.consumers.execution.interface import DataStructure
 from cottax.consumers.execution.refusals import ValuedTwice
-from cottax.core import AbstractGraph, FunctionalNode, NestingGraph, answer_for_places
+from cottax.core import FunctionalNode, Graph, answer_for_places
 from cottax.core.frozen.answer import Unanswered
-from cottax.core.maths.dispatch import NothingToAsk
-from cottax.core.driven import driven
-from cottax.core.realisation import implemented
-from cottax.relational import Eq, Relation, RelationalCondition
+from cottax.core.maths.answers import NothingToAsk
+from cottax.core import ConditionalNode
+from cottax.core.implementation import implemented
+from cottax.core.valued import Value, ValuedButComputed, with_values
+from cottax.algebraic import Eq, Relation, AlgebraicCondition
+from graphs import driven
 from test_execution import (
-    CLOSE, F, Newton, Start, U, W, Word, X, call, definitions, exact_u, flat, nested, newton,
+    CLOSE, F, Budget, Newton, Start, Steps, U, W, Word, X, call, definitions, exact_u, flat, nested, newton,
 )
 
 
@@ -55,18 +60,7 @@ class Words(Locator):
     def node(self, s):  return W(s)
 
 
-@dataclass(frozen=True)
-class Hat:
-    '''A cut's copy of a word: `^hat.<word>`.'''
-
-    def __call__(self, word): return W(f'^hat.{word}')
-
-
-class OnWords(Running):
-    copies = Hat()
-
-
-s = OnWords(Words())
+s = Running(Words())
 
 
 START, BUDGET, STEPS = W('^start.u'), W('^budget.DiscA.close'), W('^steps.DiscA.close')
@@ -79,29 +73,21 @@ def held(state) -> dict:
 
 
 def test_a_state_values_each_input_it_holds_and_each_start_at_its_unknown():
-    valued = s.valued(flat(), BUDGETED, held(OrderedMap({X: 1.0, U: 2.0})))
-    assert dict(valued.values) == {X: 1.0, BUDGET: 50, START: 2.0}
+    valued = s.resolve(flat(), BUDGETED, held(OrderedMap({X: 1.0, U: 2.0})))
+    assert dict(valued) == {X: 1.0, BUDGET: 50, START: 2.0}
 
 
 def test_only_what_is_read_from_a_structure_is_read():
     state = OrderedMap({X: 1.0, U: 2.0})
-    assert dict(s.valued(flat(), BUDGETED | {Start: {U: 3.0}}, {Inputs: state}).values) \
+    assert dict(s.resolve(flat(), BUDGETED | {Start: {U: 3.0}}, {Inputs: state})) \
         == {X: 1.0, BUDGET: 50, START: 3.0}
 
 
-def test_where_a_datum_is_read_is_the_at_handed_in():
-    state = OrderedMap({X: 1.0, U: 2.0, W('guess'): 5.0})
-    graph = flat().graph
-    found = read_from(graph, slots(graph, at=lambda unknown: W('guess')), {Start: state})
-    assert found == ((START, 5.0, "read_from[Start] at Word(segments=('guess',)), "
-                                  "for Word(segments=('u',))"),)
-
-
 def test_a_datum_the_graph_computes_is_not_read():
-    warm = flat().graph.definitions[W('Mesh')]
+    warm = flat().definitions[W('Mesh')]
     fed  = flat(OrderedMap({W('Warm'): implemented(type(warm)((X,), (START,)), lambda x: x)}))
-    valued = s.valued(fed, BUDGETED, held(OrderedMap({X: 1.0, U: 2.0})))
-    assert dict(valued.values) == {X: 1.0, BUDGET: 50}
+    valued = s.resolve(fed, BUDGETED, held(OrderedMap({X: 1.0, U: 2.0})))
+    assert dict(valued) == {X: 1.0, BUDGET: 50}
 
 
 def test_a_start_shared_by_two_unknowns_is_valued_twice():
@@ -109,13 +95,15 @@ def test_a_start_shared_by_two_unknowns_is_valued_twice():
     the state's to say.'''
     v, r_v = W('v'), W('r_v')
     other  = implemented(
-        driven(RelationalCondition((Relation(r_v, None, Eq),), (), (v,), ()), Newton(),
-               ((START,), (W('^budget.Other'),)), ((W('^steps.Other'),),)), newton)
-    graph  = CallableGraph(NestingGraph(AbstractGraph(
+        driven(ConditionalNode(AlgebraicCondition((Relation(r_v, None, Eq),), (), (v,), ())), Newton,
+               {Start: (START,), Budget: (W('^budget.Other'),), Steps: (W('^steps.Other'),)}),
+        newton)
+    graph = Graph(
         definitions() | {W('DiscC'): call([v, X], [r_v], lambda v, x: v - x),
-                         W('Other'): other}), OrderedMap()))
+                         W('Other'): other}, {})
+    Runnable.prove(graph)
     with pytest.raises(ValueError) as refused:
-        s.valued(graph, read_from=held(OrderedMap({X: 1.0, U: 2.0, v: 3.0})))
+        s.resolve(graph, read_from=held(OrderedMap({X: 1.0, U: 2.0, v: 3.0})))
     assert refused.value.violation == ValuedTwice(START, ('read_from[Start] at ' + repr(U),
                                                           'read_from[Start] at ' + repr(v)))
 
@@ -141,7 +129,7 @@ def test_a_value_held_at_an_owned_place_is_never_read_and_is_overwritten():
 
 def test_an_input_given_by_name_and_read_from_a_structure_is_given_twice():
     with pytest.raises(ValueError) as refused:
-        s.valued(flat(), {Inputs: {BUDGET: 50, 'x': 2.0}}, held(OrderedMap({X: 1.0, U: 1.0})))
+        s.resolve(flat(), {Inputs: {BUDGET: 50, 'x': 2.0}}, held(OrderedMap({X: 1.0, U: 1.0})))
     assert refused.value.violation == ValuedTwice(
         X, ("values[Inputs]['x']", 'read_from[Inputs] at ' + repr(X)))
 
@@ -163,28 +151,43 @@ def test_a_run_is_valued_run_and_written_back():
     '''The steps taken apart give what `run` gives; an input is never written.'''
     from cottax.consumers.execution import run, write_back
     state  = OrderedMap({X: 1.0, U: 1.0, F: -99.0})
-    values = run(s.valued(flat(), BUDGETED, held(state)))
-    back   = write_back(flat().graph, state, values)
+    values = run(with_values(flat(), s.resolve(flat(), BUDGETED, held(state))))
+    back   = write_back(flat(), state, values)
     assert back == s.run(flat(), BUDGETED, held(state)).into(state)
     assert back[X] == 1.0 and back[F] == values[F] != -99.0
 
 
+def test_values_on_the_graph_are_one_more_source():
+    '''Beside names and structures: run with them, given twice with another, and refused at a place
+    the graph computes rather than dropped.'''
+    carrying = with_values(flat(), {X: 1.0})
+    state    = OrderedMap({U: 1.0})
+    assert s.run(carrying, BUDGETED, {Start: state})['f'] == pytest.approx(2.0 * exact_u(1.0) + 1.0, rel=1e-10)
+    with pytest.raises(ValueError) as refused:
+        s.resolve(carrying, BUDGETED | {Inputs: {BUDGET: 50, 'x': 2.0}}, {Start: state})
+    assert refused.value.violation == ValuedTwice(X, ('the graph', "values[Inputs]['x']"))
+    stale = Graph(flat().definitions, places={F: {Value: 3.0}})
+    with pytest.raises(ValueError) as refused:
+        s.run(stale, BUDGETED, held(OrderedMap({X: 1.0, U: 1.0})))
+    assert refused.value.violation == ValuedButComputed((F,))
+
+
 # ---------------------------------------------------------------- where a problem takes a role
 
-def test_role_slots_pair_each_place_with_its_problem_and_unknown():
-    from cottax.core.driven import role_slots
+def test_role_placements_pair_each_place_with_its_problem_and_unknown():
+    from cottax.core.conditional import ConditionItself, role_placements
     from test_execution import Budget, History
-    graph = nested().graph
-    assert role_slots(graph, Start) == ((START, CLOSE, U), (W('^start.x'), W('target'), X))
-    assert role_slots(graph, Budget) == ((BUDGET, CLOSE, None),
-                                         (W('^budget.target'), W('target'), None))
-    assert role_slots(graph, History) == ()                     # a role no driver takes
+    graph = nested()
+    assert role_placements(graph, Start) == ((START, CLOSE, U), (W('^start.x'), W('target'), X))
+    assert role_placements(graph, Budget) == ((BUDGET, CLOSE, ConditionItself),
+                                         (W('^budget.target'), W('target'), ConditionItself))
+    assert role_placements(graph, History) == ()                     # a role no driver takes
 
 
 # ---------------------------------------------------------------- the structure registered
 
 def test_the_structure_is_the_one_registered_for_the_places_class():
-    assert type(answer_for_places(DataStructure, flat().graph)) is Table
+    assert type(answer_for_places(DataStructure, flat())) is Table
 
 
 def test_a_place_class_indexed_twice_is_refused():
@@ -199,7 +202,7 @@ def test_a_place_class_indexed_twice_is_refused():
         answers(Word)(Again)
 
 
-class Other:
+class Other(Segmented):
     '''A place: `Unindexed` has no structure.'''
 
     def __init__(self, s): self.s = s
@@ -215,10 +218,10 @@ class Unindexed(Other):
     pass
 
 
-def over(cls) -> NestingGraph:
+def over(cls) -> Graph:
     '''A graph whose places are of `cls`.'''
-    return NestingGraph(AbstractGraph(OrderedMap({W('f'): FunctionalNode((cls('x'),), (cls('y'),))})),
-                        OrderedMap())
+    return Graph({W('f'): FunctionalNode((cls('x'),), (cls('y'),))},
+                        {})
 
 
 def test_a_place_class_nobody_indexes_is_refused_by_name():
@@ -230,5 +233,5 @@ def test_a_place_class_nobody_indexes_is_refused_by_name():
 
 
 def test_a_graph_with_no_place_is_refused():
-    empty = NestingGraph(AbstractGraph(OrderedMap()), OrderedMap())
+    empty = Graph({}, {})
     assert [type(v) for v in violations(answer_for_places, DataStructure, empty)] == [NothingToAsk]
